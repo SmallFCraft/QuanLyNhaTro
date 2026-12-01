@@ -1,5 +1,7 @@
 /* auth: tab đăng nhập / đăng ký, dùng biến từ tokens.css */
 .auth-tabs { display: flex; gap: 4px; padding: 4px; margin: 0 0 18px; background: var(--navy-soft); border-radius: 999px; }
+.auth-home { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -8px 0 2px -8px; color: var(--ink); background: rgba(255, 255, 255, .7); border: 1px solid var(--border); border-radius: 12px; transition: background .16s, border-color .16s; }
+.auth-home:is(:hover, :focus-visible) { background: #fff; border-color: var(--border-strong); }
 .auth-tab { flex: 1; padding: 8px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; transition: background .16s, color .16s; }
 .auth-tab:hover { color: var(--ink); }
 .auth-tab.active { background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(15, 23, 42, .10); }
