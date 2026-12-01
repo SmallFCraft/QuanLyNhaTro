@@ -28,8 +28,9 @@ function renderResidence(rows) {
 
 async function exportResidence() {
   const pending = residenceRows(policeCache);
+  const all = document.getElementById('p-res-status-filter')?.value === 'all';
   if (pending.length === 0) {
-    toast('Không có bản ghi chưa đăng ký tạm trú nào để xuất.', 'info');
+    toast('Không có bản ghi phù hợp bộ lọc để xuất.', 'info');
     return;
   }
   const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Số phòng', 'Trạng thái'];
@@ -39,7 +40,7 @@ async function exportResidence() {
     t.cccd || '',
     t.queQuan ?? t.que_quan ?? '',
     t.soPhong || '',
-    'Chưa đăng ký'
+    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'
   ]);
   const csv = '﻿' + [header, ...rows]
     .map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(','))
@@ -47,10 +48,10 @@ async function exportResidence() {
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `ChuaDangKyTamTru_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `${all ? 'TamTru' : 'ChuaDangKyTamTru'}_${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(a.href);
-  toast(`Đã xuất ${pending.length} công dân chưa đăng ký ra file CSV`, 'ok');
+  toast(`Đã xuất ${pending.length} công dân${all ? '' : ' chưa đăng ký'} ra file CSV`, 'ok');
 }

@@ -29,12 +29,13 @@ async function loadHistory() {
     const loai = h.loaiBienDong ?? h.LoaiBienDong ?? h.eventType ?? 'Đang ở';
     const ngay = h.ngayBienDong ?? h.eventDate;
     const ghiChu = h.ghiChu ?? h.ghi_chu ?? '—';
-    const tagClass = loai === 'Trả phòng' ? 'warn' : (loai === 'Chuyển phòng' ? 'avail' : 'rent');
+    const label = { NhanPhong: 'Nhận phòng', ChuyenDen: 'Chuyển đến', ChuyenDi: 'Chuyển đi', TraPhong: 'Trả phòng' }[loai] || loai;
+    const tagClass = loai === 'TraPhong' ? 'warn' : (loai === 'ChuyenDen' || loai === 'ChuyenDi' ? 'avail' : 'rent');
     return `
       <tr>
         <td><b>${esc(h.hoTen)}</b></td>
         <td><b>${esc(h.soPhong)}</b></td>
-        <td><span class="tag ${tagClass}">${esc(loai)}</span></td>
+        <td><span class="tag ${tagClass}">${esc(label)}</span></td>
         <td class="mono">${fmtDateOnly(ngay)}</td>
         <td class="mono">—</td>
         <td>${esc(ghiChu)}</td>

@@ -26,6 +26,7 @@
               <li><button type="button" class="nav-btn" data-police-tab="residence"><span>Tạm trú</span></button></li>
               <li><button type="button" class="nav-btn" data-police-tab="residence" data-police-filter="unregistered"><span>Chưa đăng ký</span></button></li>
               <li><button type="button" class="nav-btn" data-police-tab="citizens"><span>Thống kê phường</span></button></li>
+              <li><button type="button" class="nav-btn" data-police-tab="history"><span>Lịch sử biến động</span></button></li>
               <li><button type="button" class="nav-btn" id="policeSidebarExport"><span>Xuất báo cáo</span></button></li>
             </ul>
           </aside>
@@ -95,7 +96,7 @@
           <input class="inp mono" id="p-from" type="date" style="width:150px">
           <span style="color:var(--dim)">→</span>
           <input class="inp mono" id="p-to" type="date" style="width:150px">
-          <select class="inp" id="p-hist-type" style="width:190px" onchange="loadHistory()"><option value="">Tất cả biến động</option><option value="Đang ở">Đang ở</option><option value="Trả phòng">Trả phòng</option><option value="Chuyển phòng">Chuyển phòng</option></select>
+          <select class="inp" id="p-hist-type" style="width:190px" onchange="loadHistory()"><option value="">Tất cả biến động</option><option value="NhanPhong">Nhận phòng</option><option value="ChuyenDen">Chuyển đến</option><option value="ChuyenDi">Chuyển đi</option><option value="TraPhong">Trả phòng</option></select>
           <select class="inp" id="p-hist-room" style="width:140px" onchange="loadHistory()"><option value="">Tất cả phòng</option></select>
           <span class="spacer"></span>
           <button class="btn btn-outline btn-sm" onclick="loadHistory()"><i class="fas fa-eye"></i> Xem trước</button>
