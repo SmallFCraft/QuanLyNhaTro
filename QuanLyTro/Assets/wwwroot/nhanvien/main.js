@@ -98,15 +98,34 @@ async function napSuCo() {
   } catch (err) { toast(err.message, 'err'); }
 }
 
-function openStaffIssueModal() {
+async function openStaffIssueModal() {
+  let rooms = [];
+  try {
+    const tasks = await window.bridge.call('LICH_KIEM_TRA_CUA_TOI', {});
+    const seen = new Set();
+    rooms = (Array.isArray(tasks) ? tasks : [])
+      .filter(t => Number(t?.phongId) > 0)
+      .filter(t => { const id = Number(t.phongId); if (seen.has(id)) return false; seen.add(id); return true; })
+      .map(t => ({ value: String(Number(t.phongId)), label: t.soPhong ? `Phòng ${t.soPhong}` : `Phòng #${t.phongId}` }));
+  } catch (err) {
+    toast(err.message || 'Không tải được danh sách phòng được giao.', 'err');
+    return;
+  }
+  if (!rooms.length) {
+    toast('Bạn chưa được giao phòng nào nên chưa thể báo sự cố.', 'err');
+    return;
+  }
   openModal({
     title: 'Báo sự cố khu trọ',
     fields: [
+      { name: 'phongId', label: 'Phòng', type: 'select', options: rooms, value: rooms[0].value, required: true },
       { name: 'mucDo', label: 'Mức độ', type: 'select', options: [{ value: 'Thap', label: 'Thấp' }, { value: 'TrungBinh', label: 'Trung bình' }, { value: 'Cao', label: 'Cao' }, { value: 'KhanCap', label: 'Khẩn cấp' }], value: 'TrungBinh' },
       { name: 'moTa', label: 'Mô tả sự cố', type: 'textarea', required: true, placeholder: 'VD: hành lang bị hư đèn, cống thoát nước tắc...' }
     ],
     onSubmit: async v => {
-      await window.bridge.call('SU_CO_TAO', { mucDo: v.mucDo, moTa: v.moTa });
+      const phongId = Number(v.phongId);
+      if (!Number.isFinite(phongId) || phongId <= 0) throw new Error('Vui lòng chọn phòng hợp lệ.');
+      await window.bridge.call('SU_CO_TAO', { phongId, mucDo: v.mucDo, moTa: v.moTa });
       toast('Đã gửi báo cáo sự cố.', 'ok');
       await napSuCo();
     }

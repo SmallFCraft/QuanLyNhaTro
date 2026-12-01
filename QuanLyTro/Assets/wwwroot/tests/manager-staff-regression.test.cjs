@@ -1,0 +1,168 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { runInNewContext } = require('node:vm');
+
+const root = join(__dirname, '..');
+const staffJs = readFileSync(join(root, 'nhanvien', 'main.js'), 'utf8');
+const managerJs = readFileSync(join(root, 'quanly', 'main.js'), 'utf8');
+
+function makeElement(id) {
+  return {
+    id, innerHTML: '', textContent: '', value: '', disabled: false, hidden: false,
+    classList: { add() {}, remove() {}, toggle() {} },
+    addEventListener() {}, querySelectorAll: () => [], querySelector: () => null,
+  };
+}
+
+function makeDocument(ids) {
+  const els = {};
+  for (const id of ids) els[id] = makeElement(id);
+  return {
+    els,
+    getElementById: id => els[id] ?? null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+}
+
+const tasks = [
+  { id: 1, phongId: 11, soPhong: 'A101', trangThai: 'DangLam' },
+  { id: 2, phongId: 11, soPhong: 'A101', trangThai: 'DaDuyet' },
+  { id: 3, phongId: 12, soPhong: 'A102', trangThai: 'HoanThanh' },
+];
+
+async function staffContext(taskRows) {
+  const document = makeDocument(['incident-body', 'pname', 'cnt-viec', 'ntab-viec']);
+  const modals = [];
+  const calls = [];
+  const toasts = [];
+  const ctx = {
+    document,
+    window: { bridge: { call: async (action, data) => {
+      calls.push({ action, data: structuredClone(data) });
+      if (action === 'LICH_KIEM_TRA_CUA_TOI') return taskRows;
+      return [];
+    } } },
+    openModal: options => { modals.push(options); return () => {}; },
+    toast: (msg, kind) => toasts.push({ msg, kind }),
+    esc: s => String(s ?? ''),
+    startAutoRefresh() {},
+    setInterval: () => 0,
+    console,
+  };
+  runInNewContext(staffJs, ctx);
+  return { ctx, modals, calls, toasts };
+}
+
+test('Nhân viên chọn phòng từ việc được giao và gửi SU_CO_TAO kèm phongId số', async () => {
+  const { ctx, modals, calls } = await staffContext(tasks);
+  await ctx.openStaffIssueModal();
+  assert.equal(modals.length, 1);
+  const roomField = modals[0].fields.find(f => f.name === 'phongId');
+  assert.equal(roomField?.type, 'select');
+  assert.deepEqual(Array.from(roomField.options, o => o.value), ['11', '12']);
+
+  await modals[0].onSubmit({ phongId: '12', mucDo: 'Cao', moTa: 'Hỏng đèn hành lang' });
+  const sent = calls.find(c => c.action === 'SU_CO_TAO').data;
+  assert.equal(sent.phongId, 12);
+  assert.equal(typeof sent.phongId, 'number');
+  assert.equal(sent.mucDo, 'Cao');
+  assert.equal(sent.moTa, 'Hỏng đèn hành lang');
+});
+
+test('Nhân viên chưa được giao phòng nào thì báo lỗi rõ, không mở form thiếu phòng', async () => {
+  const { ctx, modals, toasts } = await staffContext([]);
+  await ctx.openStaffIssueModal();
+  assert.equal(modals.length, 0);
+  assert.match(toasts[0].msg, /chưa được giao phòng/);
+});
+
+const rooms = [
+  { id: 5, soPhong: 'A5', giaThue: 2500000, soNguoiToiDa: 2, soNguoiHienTai: 1, trangThai: 'DaThue' },
+  { id: 6, soPhong: 'A6', giaThue: 2000000, soNguoiToiDa: 1, soNguoiHienTai: 0, trangThai: 'Trong' },
+];
+
+const tenantsByRoom = {
+  5: [{ id: 70, tenDangNhap: 'khach5', hoTen: 'Lê Văn Năm', cccd: '012345678901', ngaySinh: '1990-01-01', soDienThoai: '0900000005', queQuan: 'HN', phongId: 5, daDangKyTamTru: true }],
+  6: [{ id: 71, tenDangNhap: 'khach6', hoTen: 'Trần Thị Sáu', cccd: '012345678902', ngaySinh: '1995-02-02', soDienThoai: '0900000006', queQuan: 'HP', phongId: 6, daDangKyTamTru: false }],
+};
+
+async function managerContext() {
+  const document = makeDocument(['phong-body', 'phong-count', 'room-search', 'room-trang_thai',
+    'btn-edit-room', 'khach_thue-body', 'tenant-count', 'tenant-search']);
+  const modals = [];
+  const calls = [];
+  const toasts = [];
+  const ctx = {
+    document,
+    window: { bridge: { call: async (action, data) => {
+      calls.push({ action, data: structuredClone(data) });
+      if (action === 'PHONG_LAY_TAT_CA') return rooms;
+      if (action === 'KHACH_THUE_LAY_THEO_PHONG') return tenantsByRoom[data.phongId] || [];
+      if (action === 'KHU_TRO_LAY_TAT_CA') return [{ id: 1, tenKhuTro: 'Khu A' }];
+      return [];
+    } } },
+    openModal: options => { modals.push(options); return () => {}; },
+    UIChrome: { showToast: msg => toasts.push(msg), openModal() {}, closeModal() {} },
+    toast: (msg, kind) => toasts.push({ msg, kind }),
+    esc: s => String(s ?? ''),
+    fmtMoney: n => String(Number(n) || 0),
+    startAutoRefresh() {},
+    setInterval: () => 0,
+    setTimeout,
+    console,
+  };
+  let ready;
+  document.addEventListener = (event, fn) => { if (event === 'DOMContentLoaded') ready = fn; };
+  ctx.window.location = { search: '' };
+  ctx.URLSearchParams = URLSearchParams;
+  runInNewContext(managerJs, ctx);
+  await ready();
+  return { ctx, document, modals, calls, toasts };
+}
+
+test('Quản lý tải người thuê của từng phòng trong khu, không hỏi danh sách chưa gán phòng toàn hệ thống', async () => {
+  const { ctx, document, calls } = await managerContext();
+  await ctx.window.renderManagerTenants();
+  const tenantCalls = calls.filter(c => c.action === 'KHACH_THUE_LAY_THEO_PHONG');
+  assert.deepEqual(tenantCalls.map(c => c.data.phongId).sort(), [5, 6]);
+  assert.ok(!tenantCalls.some(c => c.data.phongId === 0), 'không được gọi phongId=0 vì server trả khách chưa gán của mọi khu');
+  assert.match(document.els['khach_thue-body'].innerHTML, /Lê Văn Năm/);
+  assert.match(document.els['khach_thue-body'].innerHTML, /Trần Thị Sáu/);
+  assert.match(document.els['khach_thue-body'].innerHTML, /A5/);
+  assert.equal(document.els['tenant-count'].textContent, 'Tổng: 2 bản ghi');
+});
+
+test('Đặt lại mật khẩu người thuê gửi tenDangNhap lấy từ dữ liệu đã tải, không gửi taiKhoanId', async () => {
+  const { ctx, modals, calls } = await managerContext();
+  await ctx.window.renderManagerTenants();
+  ctx.window.resetTenantPasswordUI(70);
+  assert.equal(modals.length, 1);
+  await modals[0].onSubmit({ matKhauMoi: 'abcdef' });
+  const sent = calls.find(c => c.action === 'TAI_KHOAN_DAT_LAI_MAT_KHAU').data;
+  assert.deepEqual(sent, { tenDangNhap: 'khach5', matKhauMoi: 'abcdef' });
+});
+
+test('Nút sửa trong dòng sửa đúng phòng vừa bấm, không phụ thuộc dòng đang chọn trước đó', async () => {
+  const { ctx, document, modals } = await managerContext();
+  await ctx.window.renderManagerRooms();
+  assert.match(document.els['phong-body'].innerHTML, /editSelectedManagerRoom\(6\)/);
+  ctx.window.editSelectedManagerRoom(6);
+  assert.equal(modals.length, 1);
+  assert.match(modals[0].title, /A6/);
+  assert.equal(document.els['btn-edit-room'].disabled, false);
+});
+
+test('Nút Sửa trên thanh công cụ tắt khi chưa chọn phòng và khi phòng đang chọn bị lọc khỏi bảng', async () => {
+  const { ctx, document } = await managerContext();
+  await ctx.window.renderManagerRooms();
+  assert.equal(document.els['btn-edit-room'].disabled, true);
+  ctx.window.selectManagerRoom(5, { parentNode: null, classList: { add() {}, remove() {} } });
+  assert.equal(document.els['btn-edit-room'].disabled, false);
+  document.els['room-search'].value = 'A6';
+  await ctx.window.renderManagerRooms();
+  assert.equal(document.els['btn-edit-room'].disabled, true);
+});

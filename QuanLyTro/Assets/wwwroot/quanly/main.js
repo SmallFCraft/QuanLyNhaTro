@@ -79,6 +79,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ── Màn Phòng khu tôi / Người thuê: dùng dữ liệu server, không còn bảng mẫu cứng ──
   let managerRooms = [];
+  let selectedRoomId = null;
+
+  function selectManagerRoom(id) {
+    selectedRoomId = managerRooms.some(r => Number(r.id) === Number(id)) ? Number(id) : null;
+    document.getElementById('phong-body')?.querySelectorAll('tr[data-id]').forEach(tr =>
+      tr.classList.toggle('sel', Number(tr.dataset.id) === selectedRoomId));
+    const edit = document.getElementById('btn-edit-room');
+    if (edit) edit.disabled = selectedRoomId === null;
+  }
+
   async function renderManagerRooms() {
     const body = document.getElementById('phong-body');
     if (!body) return;
@@ -90,29 +100,38 @@ document.addEventListener('DOMContentLoaded', async () => {
         const st = r.trangThai ?? r.trang_thai;
         return (!q || String(r.soPhong ?? r.so_phong ?? '').toLowerCase().includes(q)) && (!filter || st === filter);
       });
+      if (selectedRoomId !== null && !rows.some(r => Number(r.id) === selectedRoomId)) selectedRoomId = null;
       body.innerHTML = rows.map(r => {
         const st = r.trangThai ?? r.trang_thai;
+        const id = Number(r.id);
         const label = st === 'DaThue' ? 'Đang thuê' : st === 'BaoTri' ? 'Bảo trì' : 'Phòng trống';
         const cls = st === 'DaThue' ? 'rent' : st === 'BaoTri' ? 'warn' : 'avail';
-        return `<tr data-id="${Number(r.id)}" onclick="this.parentNode.querySelectorAll('tr').forEach(x=>x.classList.remove('sel'));this.classList.add('sel')">
+        return `<tr data-id="${id}" class="${selectedRoomId === id ? 'sel' : ''}" onclick="selectManagerRoom(${id})">
           <td><b>${esc(r.soPhong ?? r.so_phong ?? '')}</b></td>
           <td class="num">${fmtMoney(r.giaThue ?? r.gia_thue)}</td>
           <td class="num">${esc(r.soNguoiToiDa ?? r.so_nguoi_toi_da ?? '')}</td>
           <td class="num">${esc(r.soNguoiHienTai ?? 0)}/${esc(r.soNguoiToiDa ?? '')}</td>
           <td><span class="tag ${cls}">${label}</span></td>
           <td>${esc(r.moTa ?? r.mo_ta ?? '')}</td>
-          <td><button class="btn btn-outline btn-sm" onclick="event.stopPropagation();editSelectedManagerRoom()"><i class="fas fa-edit"></i></button></td>
+          <td><button class="btn btn-outline btn-sm" onclick="event.stopPropagation();editSelectedManagerRoom(${id})"><i class="fas fa-edit"></i></button></td>
         </tr>`;
       }).join('') || '<tr><td colspan="7">Chưa có phòng nào trong khu được gán.</td></tr>';
       const count = document.getElementById('phong-count');
       if (count) count.textContent = `Tổng: ${rows.length} bản ghi`;
-    } catch (e) { body.innerHTML = `<tr><td colspan="7">${esc(e.message)}</td></tr>`; }
+      selectManagerRoom(selectedRoomId);
+    } catch (e) {
+      body.innerHTML = `<tr><td colspan="7">${esc(e.message)}</td></tr>`;
+      selectedRoomId = null;
+      const edit = document.getElementById('btn-edit-room');
+      if (edit) edit.disabled = true;
+    }
   }
 
-  function editSelectedManagerRoom() {
-    const tr = document.querySelector('#phong-body tr.sel');
-    const room = managerRooms.find(r => Number(r.id) === Number(tr?.dataset.id));
+  function editSelectedManagerRoom(roomId) {
+    const targetId = Number.isFinite(Number(roomId)) ? Number(roomId) : selectedRoomId;
+    const room = managerRooms.find(r => Number(r.id) === targetId);
     if (!room) { UIChrome.showToast('Vui lòng chọn một phòng.'); return; }
+    selectManagerRoom(Number(room.id));
     openModal({
       title: 'Sửa phòng ' + (room.soPhong ?? room.so_phong),
       fields: [
@@ -133,19 +152,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  let managerTenants = [];
   async function renderManagerTenants() {
     const body = document.getElementById('khach_thue-body');
     if (!body) return;
     try {
-      const tenants = await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: 0 }) || [];
+      managerTenants = [];
+      const rooms = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
+      // ponytail: API đọc theo phòng nên dùng N+1; thêm endpoint theo khu nếu số phòng lớn.
+      // Không gọi phongId=0: danh sách chưa gán phòng hiện không có ranh giới khu.
+      const lists = await Promise.all(rooms.map(async r => {
+        const tenants = await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: Number(r.id) }) || [];
+        return tenants.map(t => ({ ...t, phongId: Number(r.id), soPhong: r.soPhong ?? r.so_phong }));
+      }));
+      managerTenants = lists.flat();
+      const roomFilter = document.getElementById('tenant-room');
+      if (roomFilter) {
+        const keep = roomFilter.value;
+        roomFilter.innerHTML = '<option value="">Tất cả phòng trong khu</option>' + rooms.map(r =>
+          `<option value="${Number(r.id)}">${esc(r.soPhong ?? r.so_phong ?? r.id)}</option>`).join('');
+        roomFilter.value = rooms.some(r => String(r.id) === keep) ? keep : '';
+      }
       const q = (document.getElementById('tenant-search')?.value || '').toLowerCase().trim();
-      const rows = tenants.filter(t => !q || [t.hoTen, t.cccd, t.soDienThoai].some(v => String(v ?? '').toLowerCase().includes(q)));
+      const rows = managerTenants.filter(t => (!roomFilter?.value || String(t.phongId) === roomFilter.value) &&
+        (!q || [t.hoTen, t.cccd, t.soDienThoai].some(v => String(v ?? '').toLowerCase().includes(q))));
       body.innerHTML = rows.map(t => `<tr data-id="${Number(t.id)}">
         <td>${esc(t.soPhong ?? '—')}</td><td><span class="tag done">Đang thuê</span></td>
         <td><b>${esc(t.hoTen ?? '')}</b></td><td class="mono">${esc(t.cccd ?? '')}</td>
         <td class="mono">${esc(t.ngaySinh ?? '')}</td><td class="mono">${esc(t.soDienThoai ?? '')}</td>
         <td>${esc(t.queQuan ?? '')}</td><td><span class="tag done">Hoạt động</span></td>
-        <td><span class="tag ${t.trangThaiTamTru === 'DaDangKy' ? 'done' : 'warn'}">${t.trangThaiTamTru === 'DaDangKy' ? 'Đã nộp' : 'Chưa nộp'}</span></td>
+        <td><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span></td>
         <td><button class="btn btn-outline btn-sm" onclick="resetTenantPasswordUI(${Number(t.id)})"><i class="fas fa-key"></i></button></td>
       </tr>`).join('') || '<tr><td colspan="10">Chưa có người thuê trong khu.</td></tr>';
       const count = document.getElementById('tenant-count');
@@ -154,11 +190,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function resetTenantPasswordUI(id) {
+    const tenant = managerTenants.find(t => Number(t.id) === Number(id));
+    if (!tenant?.tenDangNhap) { UIChrome.showToast('Không tìm thấy tên đăng nhập của người thuê.'); return; }
     openModal({
-      title: 'Đặt lại mật khẩu',
+      title: 'Đặt lại mật khẩu — ' + (tenant.hoTen ?? ''),
       fields: [{ name: 'matKhauMoi', label: 'Mật khẩu mới (tối thiểu 6 ký tự)', type: 'text', required: true }],
       onSubmit: async v => {
-        await window.bridge.call('TAI_KHOAN_DAT_LAI_MAT_KHAU', { taiKhoanId: id, matKhauMoi: v.matKhauMoi });
+        if ((v.matKhauMoi || '').length < 6) throw new Error('Mật khẩu mới phải có ít nhất 6 ký tự.');
+        await window.bridge.call('TAI_KHOAN_DAT_LAI_MAT_KHAU', { tenDangNhap: tenant.tenDangNhap, matKhauMoi: v.matKhauMoi });
         UIChrome.showToast('Đã đặt lại mật khẩu.');
       }
     });
@@ -166,6 +205,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.renderManagerRooms = renderManagerRooms;
   window.renderManagerTenants = renderManagerTenants;
   window.editSelectedManagerRoom = editSelectedManagerRoom;
+  window.selectManagerRoom = selectManagerRoom;
   window.resetTenantPasswordUI = resetTenantPasswordUI;
 
   // ── loadOverview ──────────────────────────────────────────────────────────
@@ -399,6 +439,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ── Modal: Gửi đề xuất (DE_XUAT_TAO) ──────────────────────────────────────
   function openNewProposalModal() {
+    const minDate = new Date();
+    minDate.setDate(minDate.getDate() + 30);
+    const minHandover = `${minDate.getFullYear()}-${String(minDate.getMonth() + 1).padStart(2, '0')}-${String(minDate.getDate()).padStart(2, '0')}`;
+    let contracts;
     const html = `
       <div class="field">
         <label for="dx-loai">Loại đề xuất</label>
@@ -409,6 +453,16 @@ document.addEventListener('DOMContentLoaded', async () => {
           <option value="ChamDutHopDong">Chấm dứt hợp đồng</option>
           <option value="Khac">Khác</option>
         </select>
+      </div>
+      <div id="dx-termination-fields" hidden>
+        <div class="field">
+          <label for="dx-hopDongId">Hợp đồng cần chấm dứt (bắt buộc)</label>
+          <select id="dx-hopDongId" class="select"><option value="">Chọn hợp đồng</option></select>
+        </div>
+        <div class="field">
+          <label for="dx-ngayBanGiao">Ngày bàn giao dự kiến (báo trước ≥ 30 ngày)</label>
+          <input id="dx-ngayBanGiao" class="input" type="date" min="${minHandover}" value="${minHandover}" required />
+        </div>
       </div>
       <div class="field">
         <label for="dx-noiDung">Nội dung đề xuất</label>
@@ -421,18 +475,53 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     UIChrome.openModal('Gửi đề xuất lên Chủ trọ', html);
     document.getElementById('dx-cancel-btn')?.addEventListener('click', () => UIChrome.closeModal());
+    const type = document.getElementById('dx-loai');
+    const fields = document.getElementById('dx-termination-fields');
+    const contract = document.getElementById('dx-hopDongId');
+    const handover = document.getElementById('dx-ngayBanGiao');
+    type.addEventListener('change', async () => {
+      fields.hidden = type.value !== 'ChamDutHopDong';
+      if (fields.hidden || contracts || contract.disabled) return;
+      contract.disabled = true;
+      contract.innerHTML = '<option value="">Đang tải hợp đồng…</option>';
+      try {
+        const rows = await window.bridge.call('HOP_DONG_LAY_TAT_CA', {});
+        contracts = (rows || []).filter(c => c.trangThai !== 'ChamDut');
+        contract.innerHTML = `<option value="">${contracts.length ? 'Chọn hợp đồng' : 'Không có hợp đồng có thể chọn'}</option>` +
+          contracts.map(c => `<option value="${Number(c.id)}">Phòng ${esc(c.soPhong)} — ${esc(c.tenNguoiDaiDien)} (#${Number(c.id)})</option>`).join('');
+      } catch (e) {
+        contract.innerHTML = '<option value="">Không tải được — chọn lại loại đề xuất để thử</option>';
+        UIChrome.showToast('Không tải được hợp đồng: ' + e.message);
+      } finally {
+        contract.disabled = false;
+      }
+    });
     const submitBtn = document.getElementById('dx-submit-btn');
-    submitBtn?.addEventListener('click', async () => {
-      const loai = document.getElementById('dx-loai')?.value || 'Khac';
-      const noiDung = (document.getElementById('dx-noiDung')?.value || '').trim();
+    submitBtn.addEventListener('click', async () => {
+      const loai = type.value || 'Khac';
+      const noiDung = document.getElementById('dx-noiDung').value.trim();
       if (!noiDung) {
         UIChrome.showToast('Vui lòng nhập nội dung đề xuất.');
         return;
       }
+      const payload = { loai, noiDung };
+      if (loai === 'ChamDutHopDong') {
+        const hopDongId = Number(contract.value);
+        if (!contracts?.some(c => c.id === hopDongId)) {
+          UIChrome.showToast(contract.disabled ? 'Đang tải danh sách hợp đồng.' : 'Vui lòng chọn hợp đồng cần chấm dứt.');
+          return;
+        }
+        const ngayBanGiao = handover.value;
+        if (!ngayBanGiao || ngayBanGiao < minHandover) {
+          UIChrome.showToast('Ngày bàn giao dự kiến phải ít nhất 30 ngày kể từ hôm nay.');
+          return;
+        }
+        Object.assign(payload, { hopDongId, ngayBanGiao });
+      }
       try {
         submitBtn.disabled = true;
         submitBtn.textContent = 'Đang gửi…';
-        await window.bridge.call('DE_XUAT_TAO', { loai, noiDung });
+        await window.bridge.call('DE_XUAT_TAO', payload);
         UIChrome.closeModal();
         UIChrome.showToast('Đã gửi đề xuất chờ Chủ trọ duyệt.');
         await loadOverview();
