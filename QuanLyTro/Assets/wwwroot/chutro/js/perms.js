@@ -12,10 +12,68 @@ const ROLE_LABELS = {
   KhachThue:  { name: 'Khách thuê phòng', icon: 'fa-user', desc: 'Người thuê xem hóa đơn' }
 };
 
+const PERMISSION_GROUPS = [
+  ['Tài khoản & đăng nhập', {
+    DANG_NHAP: 'Đăng nhập', DANG_XUAT: 'Đăng xuất', DOI_MAT_KHAU: 'Đổi mật khẩu',
+    TAI_KHOAN_LAY_TAT_CA: 'Xem danh sách tài khoản', TAI_KHOAN_TAO: 'Tạo tài khoản',
+    TAI_KHOAN_CAP_NHAT: 'Cập nhật tài khoản', TAI_KHOAN_KHOA: 'Khóa tài khoản',
+    TAI_KHOAN_MO_KHOA: 'Mở khóa tài khoản', TAI_KHOAN_DAT_LAI_MAT_KHAU: 'Đặt lại mật khẩu tài khoản',
+    TAI_KHOAN_XOA: 'Xóa tài khoản'
+  }, 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M19 8v6m-3-3h6'],
+  ['Phân quyền & cấu hình', {
+    PHAN_QUYEN_LAY_MA_TRAN: 'Xem phân quyền các vai trò', PHAN_QUYEN_CAP_NHAT_VAI_TRO: 'Cập nhật quyền của vai trò',
+    CAU_HINH_LAY: 'Xem cấu hình công khai', CAU_HINH_DAY_DU: 'Xem cấu hình đầy đủ', CAU_HINH_CAP_NHAT: 'Cập nhật cấu hình'
+  }, 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4ZM8 12l3 3 5-6'],
+  ['Khu trọ', {
+    KHU_TRO_LAY_TAT_CA: 'Xem danh sách khu trọ', KHU_TRO_THEM: 'Thêm khu trọ', KHU_TRO_CAP_NHAT: 'Cập nhật khu trọ',
+    KHU_TRO_PHAN_CONG_QUAN_LY: 'Phân công quản lý khu trọ', KHU_TRO_XOA: 'Xóa khu trọ', KHU_TRO_NGUNG_HOAT_DONG: 'Ngừng hoạt động khu trọ'
+  }, 'M4 21V3h12v18M2 21h20M16 9h4v12M8 7h4M8 11h4M8 15h4M9 21v-3h2v3'],
+  ['Phòng', {
+    PHONG_LAY_TAT_CA: 'Xem danh sách phòng', PHONG_LAY_CHI_TIET: 'Xem chi tiết phòng',
+    PHONG_THEM: 'Thêm phòng', PHONG_CAP_NHAT: 'Cập nhật phòng', PHONG_XOA: 'Xóa phòng'
+  }, 'M4 21V3h13v18M2 21h20M13 12h.01'],
+  ['Khách thuê', {
+    KHACH_THUE_DANG_KY: 'Đăng ký khách thuê', KHACH_THUE_THEM: 'Thêm khách thuê', KHACH_THUE_CAP_NHAT: 'Cập nhật khách thuê',
+    KHACH_THUE_CHUYEN_PHONG: 'Chuyển phòng cho khách thuê', KHACH_THUE_TRA_PHONG: 'Trả phòng cho khách thuê',
+    KHACH_THUE_XOA: 'Xóa khách thuê', KHACH_THUE_TIM_KIEM: 'Tìm kiếm khách thuê',
+    KHACH_THUE_HO_SO_CUA_TOI: 'Xem hồ sơ của mình', KHACH_THUE_CAP_NHAT_LIEN_HE: 'Cập nhật thông tin liên hệ khách thuê',
+    KHACH_THUE_LAY_THEO_PHONG: 'Xem khách thuê theo phòng'
+  }, 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'],
+  ['Hợp đồng & nhận phòng', {
+    HOP_DONG_TAO: 'Tạo hợp đồng', HOP_DONG_GIA_HAN: 'Gia hạn hợp đồng', HOP_DONG_CHAM_DUT: 'Chấm dứt hợp đồng',
+    HOP_DONG_LAY_TAT_CA: 'Xem danh sách hợp đồng', HOP_DONG_SINH_QR: 'Tạo mã QR nhận phòng',
+    PHU_LUC_LAY: 'Xem phụ lục hợp đồng', PHU_LUC_CAP_NHAT: 'Cập nhật phụ lục hợp đồng', KHACH_THUE_NHAN_PHONG_QR: 'Nhận phòng bằng QR hoặc PIN'
+  }, 'M14 2H4v20h16V8l-6-6ZM14 2v6h6M8 13h8M8 17h5'],
+  ['Điện nước', { DIEN_NUOC_LAY_KY_TRUOC: 'Xem chỉ số điện nước kỳ trước', DIEN_NUOC_GHI_SO: 'Ghi chỉ số điện nước' }, 'm13 2-9 12h7l-1 8 10-13h-7l1-7Z'],
+  ['Hóa đơn & đối soát', {
+    HOA_DON_TAO: 'Tạo hóa đơn', HOA_DON_LAY_TAT_CA: 'Xem danh sách hóa đơn', HOA_DON_THANH_TOAN: 'Ghi nhận thanh toán hóa đơn',
+    HOA_DON_CUA_TOI: 'Xem hóa đơn của mình', DOI_SOAT_CHAY: 'Chạy đối soát thanh toán'
+  }, 'M5 3h14v18l-3-2-4 2-4-2-3 2V3ZM9 7h6M9 11h6M9 15h3'],
+  ['Đặt lịch & công việc', {
+    PHONG_LAY_TRONG_PUBLIC: 'Xem phòng trống công khai', KHACH_THUE_DAT_LICH: 'Đặt lịch xem phòng',
+    LICH_KIEM_TRA_LAY: 'Xem danh sách lịch hẹn', LICH_KIEM_TRA_DUYET: 'Duyệt lịch hẹn', LICH_KIEM_TRA_TU_CHOI: 'Từ chối lịch hẹn',
+    LICH_KIEM_TRA_NHAN_VIEN: 'Xem nhân viên cho lịch hẹn', LICH_KIEM_TRA_GAN_NV: 'Gán nhân viên vào lịch hẹn',
+    LICH_KIEM_TRA_CUA_TOI: 'Xem công việc của mình', LICH_KIEM_TRA_NHAN_VIEC: 'Nhận công việc', LICH_KIEM_TRA_HOAN_THANH: 'Hoàn thành công việc'
+  }, 'M3 5h18v16H3V5ZM16 3v4M8 3v4M3 11h18M8 15l3 3 5-5'],
+  ['Tạm trú & lịch sử cư trú', {
+    KHACH_THUE_CAP_NHAT_TAM_TRU: 'Cập nhật tình trạng tạm trú', XUAT_HO_SO_TAM_TRU: 'Xuất hồ sơ tạm trú', LICH_SU_CU_TRU_LAY: 'Xem lịch sử cư trú'
+  }, 'M3 4h18v16H3V4ZM10 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 16v-1a3 3 0 0 1 6 0v1M14 8h4M14 12h4M14 16h2'],
+  ['Đề xuất', { DE_XUAT_TAO: 'Tạo đề xuất', DE_XUAT_LAY_TAT_CA: 'Xem danh sách đề xuất', DE_XUAT_DUYET: 'Duyệt đề xuất', DE_XUAT_TU_CHOI: 'Từ chối đề xuất' }, 'M9 18h6M9 21h6M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 4H9c0-2 0-3-1-4Z'],
+  ['Sự cố', { SU_CO_TAO: 'Báo sự cố', SU_CO_LAY_THEO_KHU: 'Xem sự cố theo khu trọ', SU_CO_CAP_NHAT_TRANG_THAI: 'Cập nhật trạng thái sự cố' }, 'm12 3 10 18H2L12 3ZM12 9v5M12 17h.01'],
+  ['Báo cáo doanh thu', { BAO_CAO_TONG_QUAN: 'Xem báo cáo tổng quan doanh thu' }, 'M3 3v18h18M7 16v-5M12 16V7M17 16v-8']
+];
+
+function permissionMatrixKey(value) {
+  if (Array.isArray(value)) return `[${value.map(permissionMatrixKey).sort().join(',')}]`;
+  if (value && typeof value === 'object') return `{${Object.keys(value).sort()
+    .map(key => `${JSON.stringify(key)}:${permissionMatrixKey(value[key])}`).join(',')}}`;
+  return JSON.stringify(value);
+}
+
 async function loadPerms() {
   try {
     const res = await window.bridge.call('PHAN_QUYEN_LAY_MA_TRAN', {});
-    if (!res) return;
+    if (!res || permissionMatrixKey(res) === permissionMatrixKey(_permsData)) return;
     _permsData = res;
     renderPermsRoleSelector();
     selectPermsRole(_currentRole);
@@ -53,62 +111,54 @@ function selectPermsRole(vaiTro) {
   renderPermsCheckboxes();
 }
 
-function togglePermAction(hanhDong, checked) {
-  if (checked) {
-    _permsDraft.add(hanhDong);
-  } else {
-    _permsDraft.delete(hanhDong);
-  }
+function togglePermAction(input) {
+  if (input.checked) _permsDraft.add(input.dataset.code);
+  else _permsDraft.delete(input.dataset.code);
+  const group = input.closest('.perm-group-card');
+  const inputs = [...group.querySelectorAll('input[type="checkbox"]')];
+  group.querySelector('.perm-group-count').textContent =
+    `${inputs.filter(item => item.checked).length}/${inputs.length} quyền đã chọn`;
 }
 
 function renderPermsCheckboxes() {
   const container = document.getElementById('permsGroups');
   if (!container || !_permsData) return;
 
-  const catalog = _permsData.danhSachHanhDong || _permsData.DanhSachHanhDong || [];
-  const defaults = _permsData.macDinh || [];
-  const groups = {};
-  catalog.forEach(item => {
-    const nhom = item.nhom || item.Nhom || item.group || 'Khác';
-    if (!groups[nhom]) groups[nhom] = [];
-    groups[nhom].push(item);
+  const catalog = new Map((_permsData.danhSachHanhDong || _permsData.DanhSachHanhDong || [])
+    .map(item => [item.hanhDong || item.HanhDong || item.action, item]).filter(([code]) => code));
+  const codes = new Set(catalog.keys());
+  (_permsData.macDinh || []).forEach(role => (role.hanhDong || []).forEach(code => codes.add(code)));
+  (_permsData.hieuLuc || []).forEach(item => {
+    const code = item.hanhDong || item.HanhDong;
+    if (code) codes.add(code);
   });
-  defaults.forEach(role => (role.hanhDong || []).forEach(code => {
-    if (!groups['Quyền hệ thống']) groups['Quyền hệ thống'] = [];
-    if (!groups['Quyền hệ thống'].some(item => (item.hanhDong || item.HanhDong) === code))
-      groups['Quyền hệ thống'].push({ hanhDong: code, moTa: code });
-  }));
+  const groups = PERMISSION_GROUPS.map(([title, labels, icon]) => [title,
+    Object.keys(labels).filter(code => codes.has(code)).map(code => ({ code, desc: labels[code] })), icon]);
+  const known = new Set(PERMISSION_GROUPS.flatMap(([, labels]) => Object.keys(labels)));
+  groups.push(['Khác', [...codes].filter(code => !known.has(code)).map(code => {
+    const item = catalog.get(code);
+    return { code, desc: item?.moTa || item?.MoTa || item?.description || 'Quyền chưa có mô tả' };
+  }), 'M4 4h5v5H4V4ZM15 4h5v5h-5V4ZM4 15h5v5H4v-5ZM15 15h5v5h-5v-5Z']);
 
-  const html = Object.entries(groups).map(([groupName, items]) => {
-    const itemsHtml = items.map(item => {
-      const code = item.hanhDong || item.HanhDong || item.action || '';
-      const desc = item.moTa || item.MoTa || item.description || code;
-      const isChecked = _permsDraft.has(code) ? 'checked' : '';
-      return `
+  container.innerHTML = groups.filter(([, items]) => items.length).map(([title, items, icon]) => `
+    <details class="perm-group-card">
+      <summary class="perm-group-header">
+        <span class="perm-group-heading">
+          <svg class="perm-group-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}" /></svg>
+          <span class="perm-group-title">${esc(title)}</span>
+        </span>
+        <span class="perm-group-count">${items.filter(item => _permsDraft.has(item.code)).length}/${items.length} quyền đã chọn</span>
+      </summary>
+      <div class="perm-items-grid">${items.map(({ code, desc }) => `
         <label class="perm-item">
-          <input type="checkbox" ${isChecked} onchange="togglePermAction(this.dataset.code, this.checked)" data-code="${esc(code)}">
+          <input type="checkbox" ${_permsDraft.has(code) ? 'checked' : ''} onchange="togglePermAction(this)" data-code="${esc(code)}">
           <div class="perm-info">
             <span class="perm-desc">${esc(desc)}</span>
             <code class="perm-hanh_dong">${esc(code)}</code>
           </div>
-        </label>
-      `;
-    }).join('');
-
-    return `
-      <div class="perm-group-card">
-        <div class="perm-group-header">
-          <i class="fas fa-folder-open"></i> ${esc(groupName)}
-          <span class="perm-group-count">${items.length} quyền</span>
-        </div>
-        <div class="perm-items-grid">
-          ${itemsHtml}
-        </div>
+        </label>`).join('')}
       </div>
-    `;
-  }).join('');
-
-  container.innerHTML = html;
+    </details>`).join('');
 }
 
 function resetPermsDraft() {

@@ -456,27 +456,50 @@ body:has(> .screen-view) {
 }
 
 .perm-group-header {
-  padding: 10px 14px;
+  min-height: 56px;
+  padding: 14px 16px;
   background: var(--base);
-  border-bottom: 1px solid var(--hairline);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--cream);
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  cursor: pointer;
+  list-style: none;
 }
+
+.perm-group-header::-webkit-details-marker { display: none; }
+.perm-group-header::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  flex: none;
+}
+.perm-group-card[open] > .perm-group-header { border-bottom: 1px solid var(--hairline); }
+.perm-group-card[open] > .perm-group-header::before { transform: rotate(45deg); }
+.perm-group-header:hover { background: var(--overlay); }
+.perm-group-header:focus-visible,
+.perm-item:has(input:focus-visible) { outline: 2px solid var(--terracotta); outline-offset: -3px; }
+.perm-group-heading { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.perm-group-icon { flex: none; color: var(--terracotta); }
+.perm-group-title { min-width: 0; overflow-wrap: anywhere; }
 
 .perm-group-count {
   margin-left: auto;
-  font-size: 11px;
-  color: var(--dim);
+  font-size: 12px;
+  color: var(--muted);
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 .perm-items-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 8px;
   padding: 12px;
 }
@@ -504,19 +527,21 @@ body:has(> .screen-view) {
 }
 
 .perm-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
 .perm-desc {
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--cream);
   font-weight: 500;
 }
 
 .perm-hanh_dong {
-  font-size: 10px;
+  font-size: 12px;
   font-family: 'JetBrains Mono', monospace;
-  color: var(--dim);
+  color: var(--muted);
 }

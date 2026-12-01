@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="../shared/css/base.css?v=2" />
-  <link rel="stylesheet" href="chutro.css?v=2" />
+  <link rel="stylesheet" href="chutro.css?v=4" />
 </head>
 <body>
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -30,6 +30,7 @@
             <ul class="sidebar-nav">
               <li><button type="button" class="nav-btn active" data-goto="s02"><span>Tổng quan</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="phong"><span>Phòng</span></button></li>
+              <li><button type="button" class="nav-btn" data-tab="khach_thue"><span>Người thuê</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="hop_dong"><span>Hợp đồng</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="utils"><span>Điện nước</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="hoa_don"><span>Hóa đơn</span></button></li>
@@ -268,7 +269,7 @@
           <label style="color:var(--muted);font-size:11.5px">Phòng</label>
           <select class="inp" id="util-room" style="width:120px" onchange="loadUtils()"></select>
           <label style="color:var(--muted);font-size:11.5px">Tháng</label>
-          <select class="inp" id="util-month" style="width:112px" onchange="loadUtils()"><option>09/2026</option><option>08/2026</option></select>
+          <input class="inp" type="month" id="util-month" style="width:132px" onchange="loadUtils()">
           <span class="spacer"></span>
           <span class="tag rent">Sẵn sàng chốt</span>
         </div>
@@ -308,7 +309,7 @@
 <div id="tab-hoa_don" hidden>
         <div class="toolbar">
           <span style="color:var(--muted);font-weight:500;font-size:11.5px">Tháng</span>
-          <select class="inp" id="inv-month" style="width:112px" onchange="loadInvoices()"><option>09/2026</option><option>08/2026</option></select>
+          <input class="inp" type="month" id="inv-month" style="width:132px" onchange="loadInvoices()">
           <span style="color:var(--muted);font-weight:500;font-size:11.5px">Phòng</span>
           <select class="inp" id="inv-room" style="width:112px" onchange="loadInvoices()"><option value="">Tất cả</option></select>
           <span class="spacer"></span>
@@ -406,9 +407,6 @@
             <button class="btn btn-primary" onclick="saveRolePermissions()"><i class="fas fa-floppy-disk"></i> Lưu phân quyền</button>
           </div>
         </div>
-        <p class="perms-hint" id="permsHint">
-          <i class="fas fa-circle-info"></i> Chủ trọ luôn có toàn quyền và không thể bị thu hồi. Thay đổi áp dụng ngay cho mọi phiên đang mở của vai trò đó.
-        </p>
         <div id="permsGroups"></div>
       </div>
 
@@ -464,7 +462,7 @@
                 <button class="btn btn-outline" type="button" onclick="chayDoiSoat()">
                   <i class="fas fa-rotate"></i> Đối soát ngay</button>
                 <span class="sub" id="cfg-doi-soat-note" style="margin-left:auto;color:var(--dim);font-size:11.5px">
-                  Tự chạy mỗi 60 giây khi có token.</span>
+                  Đối soát tự động chưa được tích hợp.</span>
               </div>
             </div>
           </div>
@@ -490,7 +488,7 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=2"></script>
-  <script src="../shared/js/ui.js?v=2"></script>
+  <script src="../shared/js/ui.js?v=3"></script>
   <script src="../shared/js/chrome.js?v=3"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script>
@@ -749,7 +747,7 @@
       });
     })();
   </script>
-  <script src="js/main.js?v=3"></script>
+  <script src="js/main.js?v=4"></script>
   <script src="js/dash.js?v=2"></script>
   <script src="js/phong.js?v=2"></script>
   <script src="js/khach_thue.js?v=2"></script>
@@ -758,8 +756,8 @@
   <script src="js/hoa_don.js?v=2"></script>
   <script src="js/reports.js?v=2"></script>
   <script src="js/su_co.js?v=1"></script>
-  <script src="js/tai_khoan.js?v=1"></script>
-  <script src="js/perms.js?v=2"></script>
+  <script src="js/tai_khoan.js?v=2"></script>
+  <script src="js/perms.js?v=4"></script>
   <script src="js/cai_dat.js?v=2"></script>
 </body>
 </html>

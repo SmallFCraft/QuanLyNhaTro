@@ -357,7 +357,7 @@ function terminateContract(id) {
       const lyDo = (v.ghiChu || '').trim();
       if (!lyDo) { toast('Bắt buộc phải có lý do chấm dứt.', 'err'); return; }
       const ngay = v.ngayBanGiao;
-      if (!ngay || new Date(ngay) < new Date(Date.now() + 30 * 86400000)) {
+      if (!ngay || ngay < plusDaysIso(30)) {
         toast('Ngày bàn giao dự kiến phải ít nhất 30 ngày kể từ hôm nay.', 'err');
         return;
       }

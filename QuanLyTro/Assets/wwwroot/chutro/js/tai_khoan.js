@@ -32,19 +32,44 @@ async function editAccount(id) {
   if (!a) return;
   const roleOptions = ['ChuTro','QuanLy','LeTan','NhanVien','KhachThue','CongAn'].map(x => `<option value="${x}" ${a.vaiTro === x ? 'selected' : ''}>${x}</option>`).join('');
   const siteOptions = `<option value="">Không gán</option>` + _sites.map(s => `<option value="${s.id}" ${a.khuTroId === s.id ? 'selected' : ''}>${escapeHtml(s.tenKhuTro)}</option>`).join('');
-  const html = `<label>Tên hiển thị<input id="acc-name" value="${escapeHtml(a.hoTen)}"></label>
-    <label>Vai trò<select id="acc-role">${roleOptions}</select></label>
-    <label>Khu trọ<select id="acc-site">${siteOptions}</select></label>
-    <label><input id="acc-locked" type="checkbox" ${a.biKhoa ? 'checked' : ''}> Tài khoản bị khóa</label>
-    <label>Lý do khóa<input id="acc-lock-reason" value="${escapeHtml(a.lyDoKhoa || '')}"></label>
-    <button class="btn btn-primary" id="acc-save">Lưu</button>`;
+  const html = `<div class="field"><label for="acc-name">Tên hiển thị</label><input class="input" id="acc-name" value="${escapeHtml(a.hoTen)}"></div>
+    <div class="field"><label for="acc-role">Vai trò</label><select class="select" id="acc-role">${roleOptions}</select></div>
+    <div class="field"><label for="acc-site">Khu trọ</label><select class="select" id="acc-site">${siteOptions}</select></div>
+    <label class="acc-lock-row" style="display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:13px;cursor:pointer;">
+      <input id="acc-locked" type="checkbox" ${a.biKhoa ? 'checked' : ''}> Tài khoản bị khóa
+    </label>
+    <div class="field"><label for="acc-lock-reason">Lý do khóa</label><input class="input" id="acc-lock-reason" value="${escapeHtml(a.lyDoKhoa || '')}"></div>
+    <div style="display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px;">
+      <button type="button" class="btn btn-secondary" id="acc-cancel">Hủy</button>
+      <button type="button" class="btn btn-primary" id="acc-save">Lưu</button>
+    </div>`;
   UIChrome.openModal('Sửa tài khoản', html);
+  const siteEl = document.getElementById('acc-site');
+  const roleEl = document.getElementById('acc-role');
+  // Giữ lựa chọn khu trong bản nháp để quay lại QuanLy không mất khu, nhưng chỉ gửi khi vai trò là QuanLy.
+  let draftSite = siteEl?.value ?? '';
+  function syncSiteByRole() {
+    if (!siteEl || !roleEl) return;
+    if (roleEl.value === 'QuanLy') {
+      siteEl.disabled = false;
+      siteEl.value = draftSite;
+    } else {
+      if (!siteEl.disabled) draftSite = siteEl.value; // chỉ chốt lúc rời QuanLy
+      siteEl.value = '';
+      siteEl.disabled = true;
+    }
+  }
+  syncSiteByRole();
+  roleEl?.addEventListener('change', syncSiteByRole);
+  document.getElementById('acc-cancel')?.addEventListener('click', () => UIChrome.closeModal());
   document.getElementById('acc-save')?.addEventListener('click', async () => {
     try {
+      const roleVal = document.getElementById('acc-role').value;
+      const siteVal = document.getElementById('acc-site').value;
       await window.bridge.call('TAI_KHOAN_CAP_NHAT', {
         taiKhoanId: id, hoTen: document.getElementById('acc-name').value,
-        vaiTro: document.getElementById('acc-role').value,
-        khuTroId: document.getElementById('acc-site').value ? Number(document.getElementById('acc-site').value) : null,
+        vaiTro: roleVal,
+        khuTroId: roleVal === 'QuanLy' && siteVal ? Number(siteVal) : null,
         biKhoa: document.getElementById('acc-locked').checked,
         lyDoKhoa: document.getElementById('acc-lock-reason').value
       });
