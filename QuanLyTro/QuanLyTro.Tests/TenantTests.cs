@@ -488,6 +488,30 @@ public class TenantTests
     }
 
     [TestMethod]
+    public async Task KhachThue_CapNhatLienHe_SdtChu_BiTuChoi_KhongGhiDe()
+    {
+        await DangKyAsync("012345678901");
+        var auth = new AuthenticationService(_db, _sessions);
+        var s = await auth.LoginAsync("012345678901", "mk123456");
+        var ok = await Call(ActionNames.KHACH_THUE_CAP_NHAT_LIEN_HE, s.Token, new { soDienThoai = "0901111222" });
+        Assert.IsTrue(ok.Success, ok.Message);
+
+        var bad = await Call(ActionNames.KHACH_THUE_CAP_NHAT_LIEN_HE, s.Token, new { soDienThoai = "abcdefghij" });
+        Assert.IsFalse(bad.Success);
+        Assert.AreEqual("0901111222", await _db.ScalarT<string>(
+            "SELECT so_dien_thoai FROM ho_so_khach_thue WHERE cccd='012345678901'"));
+    }
+
+    [TestMethod]
+    public async Task ChuTro_CapNhatLienHe_TaiKhoanKhongTonTai_BiTuChoi()
+    {
+        var tk = await DangKyAsync("012345678901");
+        var resp = await Call(ActionNames.KHACH_THUE_CAP_NHAT_LIEN_HE, _chuTroToken,
+            new { taiKhoanId = tk + 1000, soDienThoai = "0901111444" });
+        Assert.IsFalse(resp.Success);
+    }
+
+    [TestMethod]
     public async Task KhachThue_XemHoSoCuaToi_KhongThayHoSoNguoiKhac()
     {
         var tk = await DangKyAsync("012345678901");

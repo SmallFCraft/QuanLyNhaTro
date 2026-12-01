@@ -149,6 +149,9 @@ public sealed class HoaDonService
                 hopDong = (object?)null, chiSoKyNay = (object?)null };
         var phong = await _rooms.RoomByIdAsync(phongId.Value) ?? throw new NotFoundOrDeniedException();
         var soPhong = (string)phong["so_phong"]!;
+        // Hợp đồng HieuLuc của đúng phòng khách đang ở (phòng suy từ token, không tin payload):
+        // người ở cùng không đứng tên hợp đồng vẫn nhận hợp đồng phòng mình, không lộ phòng khác.
+        var hopDong = await HopDongHieuLucCuaPhongAsync(phongId.Value, soPhong);
 
         var tongSo = await _repo.CountByPhongAsync(phongId.Value);
         var rows = await _repo.ByPhongAsync(phongId.Value, page, soLuong);
@@ -184,19 +187,45 @@ public sealed class HoaDonService
         };
 
         return new { danhSach, tongSo, trang = page, soLuongMoiTrang = soLuong,
-            phongId = (int?)phongId.Value, soPhong, hopDong = (object?)null, chiSoKyNay };
+            phongId = (int?)phongId.Value, soPhong, hopDong, chiSoKyNay };
+    }
+
+    /// <summary>Hợp đồng đang hiệu lực của phòng (tối đa 1 — service chặn 2 hợp đồng chưa kết thúc/phòng).</summary>
+    private async Task<object?> HopDongHieuLucCuaPhongAsync(int phongId, string soPhong)
+    {
+        var rows = await _repo.Db.QueryAsync(
+            @"SELECT id, ngay_bat_dau, ngay_ket_thuc, gia_thue, tien_coc
+              FROM hop_dong
+              WHERE phong_id = @p AND trang_thai = 'HieuLuc'
+              ORDER BY id DESC LIMIT 1", new { p = phongId });
+        var hd = rows.SingleOrDefault();
+        return hd is null ? null : new
+        {
+            id = Convert.ToInt32(hd["id"]),
+            soPhong,
+            ngayBatDau = Convert.ToDateTime(hd["ngay_bat_dau"]).ToString("yyyy-MM-dd"),
+            ngayKetThuc = Convert.ToDateTime(hd["ngay_ket_thuc"]).ToString("yyyy-MM-dd"),
+            giaThue = Convert.ToInt64(hd["gia_thue"]),
+            tienCoc = Convert.ToInt64(hd["tien_coc"]),
+        };
     }
 
     /// <summary>
     /// DOI_SOAT_CHAY: quét giao dịch SePay (bảng giao_dich_chuyen_khoan nếu có, kỳ đối soát
     /// hiện chưa có dữ liệu nguồn — trả thống kê zeros khi token/api chưa cấu hình).
-    /// Shape khớp cai_dat.js: soGiaoDichMoi / soKhop / soBoQua.
+    /// Shape khớp cai_dat.js: khaDung / thongBao / soGiaoDichMoi / soKhop / soBoQua.
     /// </summary>
     public Task<object> DoiSoatAsync(SessionInfo session, JsonElement data)
     {
         // ponytail: chưa có nguồn giao dịch SePay hợp nhất (api_token cấu hình qua CAU_HINH_CAP_NHAT);
-        // khi M4b cắm webhook SePay, đọc bảng giao dịch tại đây và khớp nội dung "<soPhong> <kyCuoc>".
-        return Task.FromResult<object>(new { soGiaoDichMoi = 0L, soKhop = 0L, soBoQua = 0L });
+        // khi M4b cắm webhook SePay, đọc bảng giao dịch tại đây và khớp nội dung "<soPhong> <kyCuoc>",
+        // đồng thời trả khaDung = true.
+        return Task.FromResult<object>(new
+        {
+            khaDung = false,
+            thongBao = "Đối soát tự động chưa được tích hợp — chưa có nguồn giao dịch ngân hàng.",
+            soGiaoDichMoi = 0L, soKhop = 0L, soBoQua = 0L
+        });
     }
 
     private async Task<int?> PhongCuaKhachAsync(int taiKhoanId)

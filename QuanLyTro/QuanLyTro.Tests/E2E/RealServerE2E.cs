@@ -7,16 +7,18 @@ using QuanLyTro.Shared.Protocol;
 namespace QuanLyTro.Tests.E2E;
 
 [TestClass]
-[Ignore("E2E TCP cham/treo trong MSTest tren may nay - da xac minh bang probe TCP ngoai (7 buoc pass <1s). Chay thu cong khi can.")]
+[Ignore("Cần server TCP đang chạy; đặt QUANLYTRO_PORT (mặc định 8888) rồi chạy thủ công khi cần.")]
 public class RealServerE2E
 {
     private static async Task<ResponsePacket> SendAsync(string action, string? token, object? data)
     {
         using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, 8888);
+        var port = int.TryParse(Environment.GetEnvironmentVariable("QUANLYTRO_PORT"), out var configured) ? configured : 8888;
+        await client.ConnectAsync(IPAddress.Loopback, port);
         var stream = client.GetStream();
         var packet = RequestPacket.Create(action, token, data);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(packet, JsonDefaults.Options);
+        // Server tách gói theo '\n' — thiếu ký tự này thì test chờ vô hạn.
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(packet, JsonDefaults.Options).Append((byte)'\n').ToArray();
         await stream.WriteAsync(bytes);
         await stream.FlushAsync();
 
@@ -54,7 +56,7 @@ public class RealServerE2E
             tenDangNhap = $"e2e{stamp}",
             matKhau = "mk123456",
             hoTen = "Khach E2E",
-            cccd = $"9{stamp:D11}",
+            cccd = "9" + stamp.PadLeft(11, '0'),
             ngaySinh = "2001-06-15",
             soDienThoai = "0900000000",
             queQuan = "Da Nang",

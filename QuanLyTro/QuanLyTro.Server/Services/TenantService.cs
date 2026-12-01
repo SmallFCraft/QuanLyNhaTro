@@ -272,9 +272,9 @@ public sealed class TenantService
         var nlv = AccountService.GetString(data, "noiLamViec");
         if (sdt is null && nlv is null)
             throw new ValidationException("Thiếu thông tin cần cập nhật.");
-        if (sdt is not null && (sdt.Length < 9 || sdt.Length > 15))
+        if (sdt is not null && (sdt.Length < 9 || sdt.Length > 15 || !sdt.All(c => char.IsAsciiDigit(c) || c == '+')))
             throw new ValidationException("Số điện thoại không hợp lệ.");
-        await _repo.UpdateLienHeAsync(target, sdt, nlv);
+        if (await _repo.UpdateLienHeAsync(target, sdt, nlv) == 0) throw new NotFoundOrDeniedException();
         return new { ok = true };
     }
 

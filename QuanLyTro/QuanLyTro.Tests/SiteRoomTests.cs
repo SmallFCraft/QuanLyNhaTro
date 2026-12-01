@@ -196,6 +196,75 @@ public class SiteRoomTests
     }
 
     [TestMethod]
+    public async Task ChuTro_CapNhatKhu_TenHoacDiaChiRong_BiTuChoi_KhongGhiDe()
+    {
+        var khu = GetInt(await Call(ActionNames.KHU_TRO_THEM, _chuTroToken,
+            new { tenKhuTro = "K", diaChi = "z" }), "khuTroId");
+        var resp = await Call(ActionNames.KHU_TRO_CAP_NHAT, _chuTroToken,
+            new { khuTroId = khu, tenKhuTro = "   ", diaChi = "   " });
+        Assert.IsFalse(resp.Success);
+        var row = (await _db.QueryAsync("SELECT ten_khu_tro, dia_chi FROM khu_tro WHERE id=@id", new { id = khu }))[0];
+        Assert.AreEqual("K", row["ten_khu_tro"]);
+        Assert.AreEqual("z", row["dia_chi"]);
+    }
+
+    [TestMethod]
+    public async Task ChuTro_NgungKhuKhongTonTai_BiTuChoi_KhuThatKhongDoi()
+    {
+        var khu = GetInt(await Call(ActionNames.KHU_TRO_THEM, _chuTroToken,
+            new { tenKhuTro = "K", diaChi = "z" }), "khuTroId");
+        var resp = await Call(ActionNames.KHU_TRO_NGUNG_HOAT_DONG, _chuTroToken, new { khuTroId = khu + 1000 });
+        Assert.IsFalse(resp.Success);
+        Assert.AreEqual(0, await _db.ScalarT<int>("SELECT bi_ngung_hoat_dong FROM khu_tro WHERE id=@id", new { id = khu }));
+    }
+
+    [TestMethod]
+    public async Task ChuTro_PhanCongKhuKhongTonTai_GiuNguyenPhanCongCu()
+    {
+        var khu = GetInt(await Call(ActionNames.KHU_TRO_THEM, _chuTroToken,
+            new { tenKhuTro = "K", diaChi = "z" }), "khuTroId");
+        var ok = await Call(ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY, _chuTroToken,
+            new { khuTroId = khu, tenDangNhapQuanLy = "qla" });
+        Assert.IsTrue(ok.Success, ok.Message);
+
+        var resp = await Call(ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY, _chuTroToken,
+            new { khuTroId = khu + 1000, tenDangNhapQuanLy = "qla" });
+        Assert.IsFalse(resp.Success);
+        Assert.AreEqual(khu, await _db.ScalarT<int?>(
+            "SELECT khu_tro_id FROM tai_khoan WHERE ten_dang_nhap='qla'"), "tài khoản quản lý phải giữ khu cũ");
+        var qlId = await _db.ScalarT<int?>("SELECT id FROM tai_khoan WHERE ten_dang_nhap='qla'");
+        Assert.AreEqual(qlId, await _db.ScalarT<int?>(
+            "SELECT quan_ly_tai_khoan_id FROM khu_tro WHERE id=@id", new { id = khu }), "khu cũ phải giữ quản lý");
+    }
+
+    [TestMethod]
+    public async Task ChuTro_PhanCongLoiGhiTaiKhoan_RollbackCaHaiKhu()
+    {
+        var khuA = GetInt(await Call(ActionNames.KHU_TRO_THEM, _chuTroToken,
+            new { tenKhuTro = "A", diaChi = "x" }), "khuTroId");
+        var khuB = GetInt(await Call(ActionNames.KHU_TRO_THEM, _chuTroToken,
+            new { tenKhuTro = "B", diaChi = "y" }), "khuTroId");
+        Assert.IsTrue((await Call(ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY, _chuTroToken,
+            new { khuTroId = khuA, tenDangNhapQuanLy = "qla" })).Success);
+        await _db.ExecuteAsync(@"CREATE TRIGGER qa_fail_assignment BEFORE UPDATE ON tai_khoan
+            FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'QA write failure'");
+        try
+        {
+            var resp = await Call(ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY, _chuTroToken,
+                new { khuTroId = khuB, tenDangNhapQuanLy = "qla" });
+            Assert.IsFalse(resp.Success);
+            Assert.AreEqual(khuA, await _db.ScalarT<int?>("SELECT khu_tro_id FROM tai_khoan WHERE ten_dang_nhap='qla'"));
+            var qlId = await _db.ScalarT<int?>("SELECT id FROM tai_khoan WHERE ten_dang_nhap='qla'");
+            Assert.AreEqual(qlId, await _db.ScalarT<int?>("SELECT quan_ly_tai_khoan_id FROM khu_tro WHERE id=@id", new { id = khuA }));
+            Assert.IsNull(await _db.ScalarT<int?>("SELECT quan_ly_tai_khoan_id FROM khu_tro WHERE id=@id", new { id = khuB }));
+        }
+        finally
+        {
+            await _db.ExecuteAsync("DROP TRIGGER qa_fail_assignment");
+        }
+    }
+
+    [TestMethod]
     public async Task XoaKhu_ConPhong_BiCham()
     {
         var khu = await Call(ActionNames.KHU_TRO_THEM, _chuTroToken, new { tenKhuTro = "K", diaChi = "z" });

@@ -106,6 +106,10 @@ async function chayDoiSoat() {
   if (note) note.textContent = 'Đang đối soát...';
   try {
     const kq = await window.bridge.call('DOI_SOAT_CHAY', {});
+    if (kq?.khaDung === false) {
+      if (note) note.textContent = kq.thongBao || 'Đối soát tự động chưa được tích hợp.';
+      return;
+    }
     const soMoi = kq?.soGiaoDichMoi ?? 0;
     const soKhop = kq?.soKhop ?? 0;
     const soBoQua = kq?.soBoQua ?? 0;

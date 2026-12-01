@@ -54,6 +54,8 @@ public sealed class SiteService
         var id = AccountService.GetInt(data, "khuTroId");
         var ten = AccountService.GetString(data, "tenKhuTro") ?? throw new ValidationException("Thiếu tên khu trọ.");
         var diaChi = AccountService.GetString(data, "diaChi") ?? throw new ValidationException("Thiếu địa chỉ.");
+        if (string.IsNullOrWhiteSpace(ten) || string.IsNullOrWhiteSpace(diaChi))
+            throw new ValidationException("Tên khu và địa chỉ không được rỗng.");
         var n = await _repo.UpdateKhuAsync(id, ten.Trim(), diaChi.Trim());
         if (n == 0) throw new NotFoundOrDeniedException();
         return new { ok = true };
@@ -68,10 +70,7 @@ public sealed class SiteService
         var qlId = await _repo.TryQuanLyAccountIdByTenDangNhapAsync(tenQuanLy);
         if (qlId is null) throw new ValidationException("Tài khoản không tồn tại hoặc không phải vai trò QuanLy.");
 
-        // Một quản lý tối đa một khu: gỡ gán cũ ở cả khu_tro lẫn tai_khoan trước khi gán mới
-        await _repo.ClearManagerOfAsync(qlId.Value);
         await _repo.AssignManagerAsync(khuTroId, qlId.Value);
-        await _repo.SetAccountKhuTroAsync(qlId.Value, khuTroId);
         return new { ok = true };
     }
 
@@ -79,7 +78,7 @@ public sealed class SiteService
     {
         RequireChuTro(session);
         var id = AccountService.GetInt(data, "khuTroId");
-        await _repo.SuspendAsync(id);
+        if (await _repo.SuspendAsync(id) == 0) throw new NotFoundOrDeniedException();
         return new { ok = true };
     }
 

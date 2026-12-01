@@ -1,5 +1,6 @@
 using MySqlConnector;
 using QuanLyTro.Server.Data;
+using QuanLyTro.Shared.Models;
 
 namespace QuanLyTro.Server.Repositories;
 
@@ -31,20 +32,31 @@ public sealed class SiteRepository
     public Task<int> DeleteKhuAsync(int id) =>
         _db.ExecuteAsync("DELETE FROM khu_tro WHERE id = @id", new { id });
 
-    public Task<int> AssignManagerAsync(int khuTroId, int quanLyTaiKhoanId) =>
-        _db.ExecuteAsync(
-            "UPDATE khu_tro SET quan_ly_tai_khoan_id = @q, ngay_cap_nhat = NOW() WHERE id = @id",
-            new { q = quanLyTaiKhoanId, id = khuTroId });
+    public async Task AssignManagerAsync(int khuTroId, int quanLyTaiKhoanId)
+    {
+        var (conn, tx) = await _db.BeginAsync();
+        await using (conn)
+        await using (tx)
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.Parameters.AddWithValue("@k", khuTroId);
+            cmd.Parameters.AddWithValue("@q", quanLyTaiKhoanId);
 
-    public Task<int> ClearManagerOfAsync(int quanLyTaiKhoanId) =>
-        _db.ExecuteAsync(
-            "UPDATE khu_tro SET quan_ly_tai_khoan_id = NULL WHERE quan_ly_tai_khoan_id = @q", new { q = quanLyTaiKhoanId });
+            cmd.CommandText = "SELECT id FROM tai_khoan WHERE id = @q AND vai_tro = 'QuanLy' FOR UPDATE";
+            if (await cmd.ExecuteScalarAsync() is null) throw new NotFoundOrDeniedException();
+            cmd.CommandText = "SELECT id FROM khu_tro WHERE id = @k FOR UPDATE";
+            if (await cmd.ExecuteScalarAsync() is null) throw new NotFoundOrDeniedException();
 
-    /// <summary>Đồng bộ tai_khoan.khu_tro_id cho tài khoản QuanLy (session mới sẽ mang scope đúng).</summary>
-    public Task<int> SetAccountKhuTroAsync(int taiKhoanId, int khuTroId) =>
-        _db.ExecuteAsync(
-            "UPDATE tai_khoan SET khu_tro_id = @k, ngay_cap_nhat = NOW() WHERE id = @id",
-            new { k = khuTroId, id = taiKhoanId });
+            cmd.CommandText = "UPDATE khu_tro SET quan_ly_tai_khoan_id = NULL WHERE quan_ly_tai_khoan_id = @q AND id <> @k";
+            await cmd.ExecuteNonQueryAsync();
+            cmd.CommandText = "UPDATE khu_tro SET quan_ly_tai_khoan_id = @q, ngay_cap_nhat = NOW() WHERE id = @k";
+            await cmd.ExecuteNonQueryAsync();
+            cmd.CommandText = "UPDATE tai_khoan SET khu_tro_id = @k, ngay_cap_nhat = NOW() WHERE id = @q";
+            await cmd.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
+        }
+    }
 
     public Task<int?> TryQuanLyAccountIdByTenDangNhapAsync(string tenDangNhap) =>
         _db.ScalarT<int?>(

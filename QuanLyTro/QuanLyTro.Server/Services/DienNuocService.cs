@@ -30,13 +30,16 @@ public sealed class DienNuocService
         var kyCuoc = LayKyCuoc(data);
         await RequirePhongScopeAsync(session, phongId);
         var prev = await _repo.LatestBeforeAsync(phongId, kyCuoc);
+        // coKyTruoc = tồn tại bản ghi chỉ số kỳ trước (kể cả chỉ số 0) — UI khóa chỉ số cũ dựa vào cờ này,
+        // không dựa vào số khác 0, để lần chốt đầu tiên vẫn nhập được số đồng hồ thực tế.
         if (prev is null)
-            return new { phongId, kyCuoc, dienCu = 0, dienMoi = 0, nuocCu = 0, nuocMoi = 0,
+            return new { phongId, kyCuoc, coKyTruoc = false, dienCu = 0, dienMoi = 0, nuocCu = 0, nuocMoi = 0,
                 giaDien = 0L, giaNuoc = 0L, hinhThucNuoc = "Khoi", soNguoiNuoc = 0 };
         return new
         {
             phongId,
             kyCuoc = (string)prev["ky_cuoc"]!,
+            coKyTruoc = true,
             dienCu = Convert.ToInt32(prev["dien_cu"]),
             dienMoi = Convert.ToInt32(prev["dien_moi"]),
             nuocCu = Convert.ToInt32(prev["nuoc_cu"]),

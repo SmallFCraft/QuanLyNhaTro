@@ -167,6 +167,24 @@ public class DienNuocHoaDonTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task LayKyTruoc_PhanBietChuaCoVaChiSo0(bool coKyTruoc)
+    {
+        if (coKyTruoc)
+            Assert.IsTrue((await GhiSoAsync(_chuTroToken, _phong1Id, "2026-10", 0, 0, 0, 0)).Success);
+
+        var resp = await Call(ActionNames.DIEN_NUOC_LAY_KY_TRUOC, _chuTroToken,
+            new { phongId = _phong1Id, kyCuoc = "2026-11" });
+        Assert.IsTrue(resp.Success, resp.Message);
+        var el = El(resp);
+        Assert.IsTrue(el.TryGetProperty("coKyTruoc", out var marker), "Phải trả cờ tồn tại, không suy từ chỉ số 0.");
+        Assert.AreEqual(coKyTruoc, marker.GetBoolean());
+        Assert.AreEqual(0, el.GetProperty("dienMoi").GetInt32());
+        Assert.AreEqual(0, el.GetProperty("nuocMoi").GetInt32());
+    }
+
+    [TestMethod]
     public async Task LayKyTruoc_QuanLyKhuKhac_BiTuChoi()
     {
         await GhiSoAsync(_chuTroToken, _phong1Id, "2026-10", 0, 10, 0, 5);
@@ -551,6 +569,81 @@ public class DienNuocHoaDonTests
         Assert.IsNotNull(El(sau).GetProperty("danhSach")[0].GetProperty("ngayDong"));
     }
 
+    private Task<int> ThepHopDongAsync(int phongId, int nguoiDaiDienId, string trangThai = "HieuLuc") =>
+        _db.ExecuteAsync(
+            @"INSERT INTO hop_dong (phong_id, nguoi_dai_dien_id, ngay_bat_dau, ngay_ket_thuc, gia_thue, tien_coc, trang_thai)
+              VALUES (@p, @t, '2026-01-01', '2026-12-31', 2500000, 500000, @tt)",
+            new { p = phongId, t = nguoiDaiDienId, tt = trangThai });
+
+    [TestMethod]
+    public async Task HoaDonCuaToi_KhachCoHopDongHieuLuc_TraHopDongPhong()
+    {
+        var tk = await DangKyVaVoPhongAsync("012345678901", _phong1Id);
+        var hdId = await ThepHopDongAsync(_phong1Id, tk);
+
+        var token = (await _auth.LoginAsync("012345678901", "mk123456")).Token;
+        var resp = await Call(ActionNames.HOA_DON_CUA_TOI, token, new { page = 1, soLuongMoiTrang = 10 });
+        Assert.IsTrue(resp.Success, resp.Message);
+        var el = El(resp);
+        Assert.AreEqual(0, el.GetProperty("danhSach").GetArrayLength(), "không được dựng hóa đơn giả khi chưa lập");
+        Assert.AreEqual(0, el.GetProperty("tongSo").GetInt32());
+        Assert.IsTrue(el.TryGetProperty("hopDong", out var hd) && hd.ValueKind == JsonValueKind.Object,
+            "khách có hợp đồng hiệu lực phải thấy hợp đồng");
+        Assert.AreEqual(hdId, hd.GetProperty("id").GetInt32());
+        Assert.AreEqual("101", hd.GetProperty("soPhong").GetString());
+        Assert.AreEqual("2026-01-01", hd.GetProperty("ngayBatDau").GetString());
+        Assert.AreEqual("2026-12-31", hd.GetProperty("ngayKetThuc").GetString());
+        Assert.AreEqual(2500000L, hd.GetProperty("giaThue").GetInt64());
+    }
+
+    [TestMethod]
+    public async Task HoaDonCuaToi_NguoiOCung_NhanHopDongPhongKhongLoHopDongPhongKhac()
+    {
+        var tkA = await DangKyVaVoPhongAsync("012345678901", _phong1Id);
+        var hdId1 = await ThepHopDongAsync(_phong1Id, tkA);
+        var tkB = await DangKyVaVoPhongAsync("012345678902", _phong1Id); // người ở cùng, không đứng tên hợp đồng
+        var tkC = await DangKyVaVoPhongAsync("012345678903", _phong2Id);
+        var hdId2 = await ThepHopDongAsync(_phong2Id, tkC);
+
+        var tokenB = (await _auth.LoginAsync("012345678902", "mk123456")).Token;
+        var elB = El(await Call(ActionNames.HOA_DON_CUA_TOI, tokenB, new { page = 1, soLuongMoiTrang = 10 }));
+        Assert.IsTrue(elB.TryGetProperty("hopDong", out var hdB) && hdB.ValueKind == JsonValueKind.Object);
+        Assert.AreEqual(hdId1, hdB.GetProperty("id").GetInt32(), "người ở cùng nhận hợp đồng của phòng mình");
+
+        var tokenC = (await _auth.LoginAsync("012345678903", "mk123456")).Token;
+        var hdC = El(await Call(ActionNames.HOA_DON_CUA_TOI, tokenC, new { page = 1, soLuongMoiTrang = 10 }))
+            .GetProperty("hopDong");
+        Assert.AreEqual(hdId2, hdC.GetProperty("id").GetInt32(), "không lộ hợp đồng phòng khác");
+    }
+
+    [TestMethod]
+    [DataRow("ChoNhanPhong")]
+    [DataRow("ChamDut")]
+    public async Task HoaDonCuaToi_HopDongChuaHieuLuc_TraNull(string trangThai)
+    {
+        var tk = await DangKyVaVoPhongAsync("012345678901", _phong1Id);
+        await ThepHopDongAsync(_phong1Id, tk, trangThai);
+
+        var token = (await _auth.LoginAsync("012345678901", "mk123456")).Token;
+        var el = El(await Call(ActionNames.HOA_DON_CUA_TOI, token, new { page = 1, soLuongMoiTrang = 10 }));
+        Assert.IsTrue(!el.TryGetProperty("hopDong", out var hd) || hd.ValueKind == JsonValueKind.Null,
+            "chỉ hợp đồng HieuLuc mới hiển thị");
+    }
+
+    [TestMethod]
+    public async Task HoaDonCuaToi_ChuaCoPhong_HopDongNull()
+    {
+        var resp = await Call(ActionNames.KHACH_THUE_DANG_KY, null, new
+        {
+            tenDangNhap = "012345678909", matKhau = "mk123456", hoTen = "Khach Khong Phong",
+            cccd = "012345678909", ngaySinh = "2000-01-01", soDienThoai = "0901234567", queQuan = "DN",
+        });
+        Assert.IsTrue(resp.Success, resp.Message);
+        var token = (await _auth.LoginAsync("012345678909", "mk123456")).Token;
+        var el = El(await Call(ActionNames.HOA_DON_CUA_TOI, token, new { page = 1, soLuongMoiTrang = 10 }));
+        Assert.IsTrue(!el.TryGetProperty("hopDong", out var hd) || hd.ValueKind == JsonValueKind.Null);
+    }
+
     // ---------- DOI_SOAT_CHAY ----------
 
     [TestMethod]
@@ -562,6 +655,8 @@ public class DienNuocHoaDonTests
         Assert.AreEqual(0, el.GetProperty("soGiaoDichMoi").GetInt64());
         Assert.AreEqual(0, el.GetProperty("soKhop").GetInt64());
         Assert.AreEqual(0, el.GetProperty("soBoQua").GetInt64());
+        Assert.IsFalse(el.GetProperty("khaDung").GetBoolean(), "Chưa có nguồn giao dịch thì không báo đã đối soát.");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(el.GetProperty("thongBao").GetString()));
     }
 
     [TestMethod]

@@ -40,8 +40,10 @@ async function fillPreviousReading() {
     utilEl('util-water-old').value = nuocCu;
     // Có kỳ trước → chỉ số cũ do hệ thống chốt, khóa lại. Chưa từng chốt → cho nhập
     // (đồng hồ đã quay từ trước khi vào phần mềm, số 0 làm chữ điện sai).
-    utilEl('util-elec-old').disabled = !!prev;
-    utilEl('util-water-old').disabled = !!prev;
+    // Dùng cờ tồn tại từ server: kỳ trước thật có chỉ số 0 vẫn khóa; chưa từng chốt thì mở khóa.
+    const hasPrev = prev?.coKyTruoc === true;
+    utilEl('util-elec-old').disabled = hasPrev;
+    utilEl('util-water-old').disabled = hasPrev;
     // Đơn giá theo kỳ trước; chỉ số mới khởi đầu bằng chỉ số cũ.
     utilEl('util-elec-rate').value = prev?.giaDien ?? '';
     utilEl('util-water-rate').value = prev?.giaNuoc ?? '';
