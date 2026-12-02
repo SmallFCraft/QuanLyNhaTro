@@ -199,6 +199,11 @@ SET @sql = IF(@col_exists>0,
  'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
 
+        var legacyExpiry = await _db.ScalarT<int>(@"SELECT COUNT(*) FROM information_schema.columns
+            WHERE table_schema=DATABASE() AND table_name='ma_nhan_phong' AND column_name='het_han' AND is_nullable='NO'");
+        if (legacyExpiry > 0)
+            await _db.ExecuteAsync("ALTER TABLE ma_nhan_phong MODIFY COLUMN het_han DATE NULL");
+
         // M3: phụ lục hợp đồng (gia hạn / sửa giá / thêm người / trả phòng sớm)
         await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS phu_luc_hop_dong (
     id INT AUTO_INCREMENT PRIMARY KEY,

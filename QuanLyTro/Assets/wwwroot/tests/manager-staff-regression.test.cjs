@@ -7,6 +7,7 @@ const { runInNewContext } = require('node:vm');
 const root = join(__dirname, '..');
 const staffJs = readFileSync(join(root, 'nhanvien', 'main.js'), 'utf8');
 const managerJs = readFileSync(join(root, 'quanly', 'main.js'), 'utf8');
+const managerHtml = readFileSync(join(root, 'quanly', 'index.html'), 'utf8');
 
 function makeElement(id) {
   return {
@@ -90,19 +91,21 @@ const tenantsByRoom = {
   6: [{ id: 71, tenDangNhap: 'khach6', hoTen: 'Trần Thị Sáu', cccd: '012345678902', ngaySinh: '1995-02-02', soDienThoai: '0900000006', queQuan: 'HP', phongId: 6, daDangKyTamTru: false }],
 };
 
-async function managerContext() {
+async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }]) {
   const document = makeDocument(['phong-body', 'phong-count', 'room-search', 'room-trang_thai',
-    'btn-edit-room', 'khach_thue-body', 'tenant-count', 'tenant-search']);
+    'btn-edit-room', 'khach_thue-body', 'tenant-count', 'tenant-search', 'mgKpiKhu']);
   const modals = [];
   const calls = [];
   const toasts = [];
+  const scopeEls = Array.from({ length: 9 }, () => ({ textContent: '' }));
+  document.querySelectorAll = selector => selector === '[data-manager-scope]' ? scopeEls : [];
   const ctx = {
     document,
     window: { bridge: { call: async (action, data) => {
       calls.push({ action, data: structuredClone(data) });
       if (action === 'PHONG_LAY_TAT_CA') return rooms;
       if (action === 'KHACH_THUE_LAY_THEO_PHONG') return tenantsByRoom[data.phongId] || [];
-      if (action === 'KHU_TRO_LAY_TAT_CA') return [{ id: 1, tenKhuTro: 'Khu A' }];
+      if (action === 'KHU_TRO_LAY_TAT_CA') return khus;
       return [];
     } } },
     openModal: options => { modals.push(options); return () => {}; },
@@ -115,14 +118,38 @@ async function managerContext() {
     setTimeout,
     console,
   };
-  let ready;
+  let ready, refresh;
+  ctx.startAutoRefresh = fn => { refresh = fn; };
   document.addEventListener = (event, fn) => { if (event === 'DOMContentLoaded') ready = fn; };
   ctx.window.location = { search: '' };
   ctx.URLSearchParams = URLSearchParams;
   runInNewContext(managerJs, ctx);
   await ready();
-  return { ctx, document, modals, calls, toasts };
+  await new Promise(resolve => setImmediate(resolve));
+  return { ctx, document, modals, calls, toasts, scopeEls, refresh };
 }
+
+test('Quản lý không hiển thị tên khu mẫu khi chưa tải dữ liệu', () => {
+  assert.doesNotMatch(managerHtml, /Khu A|Scope:/);
+  assert.match(managerHtml, /data-manager-scope/);
+});
+
+test('Quản lý hiển thị tên khu từ server trên mọi nhãn phạm vi', async () => {
+  const { scopeEls } = await managerContext([{ id: 8, tenKhuTro: 'Khu B <ven sông>' }]);
+  assert.ok(scopeEls.every(el => el.textContent === 'Khu B <ven sông>'));
+});
+
+test('Quản lý xóa tên khu cũ khi hết phân công hoặc tải khu bị lỗi', async () => {
+  const { ctx, scopeEls, document, refresh } = await managerContext([{ id: 8, tenKhuTro: 'Khu B' }]);
+  ctx.window.bridge.call = async () => [];
+  await refresh();
+  assert.ok(scopeEls.every(el => el.textContent === 'Chưa được phân công khu'));
+  assert.equal(document.els.mgKpiKhu.textContent, 0);
+  ctx.window.bridge.call = async () => { throw new Error('Mất kết nối'); };
+  await refresh();
+  assert.ok(scopeEls.every(el => el.textContent === 'Chưa tải được khu phụ trách'));
+  assert.equal(document.els.mgKpiKhu.textContent, '–');
+});
 
 test('Quản lý tải người thuê của từng phòng trong khu, không hỏi danh sách chưa gán phòng toàn hệ thống', async () => {
   const { ctx, document, calls } = await managerContext();

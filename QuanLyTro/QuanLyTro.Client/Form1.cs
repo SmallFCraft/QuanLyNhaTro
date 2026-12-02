@@ -107,8 +107,9 @@ public sealed partial class Form1 : Form
         }
         catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"WebView request failed: {ex.GetType().Name}");
             _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new
-            { requestId, Success = false, Message = "Lỗi bridge: " + ex.Message, Data = (object?)null },
+            { requestId, Success = false, Message = "Không thể hoàn tất thao tác. Vui lòng thử lại sau hoặc liên hệ người quản lý.", Data = (object?)null },
             JsonDefaults.Options));
         }
     }

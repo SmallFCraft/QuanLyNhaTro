@@ -55,7 +55,7 @@ function renderLich() {
              <option value="">— Chọn nhân viên —</option>
              ${nhanVienCache.map(n => `<option value="${n.id}"${Number(n.id) === Number(l.nhanVienId) ? ' selected' : ''}>${esc(n.hoTen)} (${esc(({ KyThuat: 'Kỹ thuật', DonPhong: 'Dọn phòng', ThuTien: 'Thu tiền' })[n.chuyenMon] || n.chuyenMon)})</option>`).join('')}
            </select>
-           <button class="btn btn-primary btn-sm" onclick="ganNv(${l.id})"${nhanVienCache.length ? '' : ' disabled'}><i class="fas fa-user-plus"></i> Gán</button>
+           <button class="btn btn-primary btn-sm" onclick="ganNv(${l.id})"${nhanVienCache.length ? '' : ' disabled'}><i class="fas fa-user-plus"></i> Phân công</button>
            <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})"><i class="fas fa-ban"></i> Từ chối</button>`
         : `<span class="pill ${tag}">${l.nhanVienTen ? esc(l.nhanVienTen) : '—'}</span>`;
     return `<tr>
@@ -88,6 +88,7 @@ async function duyetLich(id) {
 async function tuChoiLich(id) {
   openModal({
     title: 'Từ chối lịch xem phòng',
+    submitLabel: 'Từ chối lịch',
     fields: [{ name: 'lyDo', label: 'Lý do từ chối', type: 'text', required: true, placeholder: 'VD: phòng đã được giữ, khung giờ bận…' }],
     onSubmit: async v => {
       await window.bridge.call('LICH_KIEM_TRA_TU_CHOI', { lichId: id, lyDo: v.lyDo });
@@ -102,7 +103,7 @@ async function ganNv(id) {
   if (!nhanVienId) { toast('Vui lòng chọn nhân viên.', 'err'); return; }
   try {
     await window.bridge.call('LICH_KIEM_TRA_GAN_NV', { lichId: id, nhanVienId });
-    toast('Đã gán nhân viên.', 'ok');
+    toast('Đã phân công nhân viên.', 'ok');
     await napLich();
   } catch (err) { toast(err.message, 'err'); }
 }
@@ -113,7 +114,7 @@ async function napSuCo() {
     const el = document.getElementById('incident-body');
     if (!el) return;
     el.innerHTML = rows.length
-      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.soPhong || '—')}</td><td>${esc(s.mucDo || '')}</td><td>${esc(s.moTa || '')}</td><td>${esc(s.trangThai || '')}</td></tr>`).join('')}</tbody></table></div>`
+      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.soPhong || '—')}</td><td>${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td><td>${esc(s.moTa || '')}</td><td>${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="helper-text">Chưa có sự cố nào trong khu.</p>';
   } catch (err) { toast(err.message, 'err'); }
 }

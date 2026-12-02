@@ -53,7 +53,7 @@ function refreshRoomToolbar() {
     delBtn.disabled = r == null || full;
     delBtn.title = r == null
       ? 'Chọn một phòng trong bảng để xóa'
-      : full ? 'Chỉ xóa được phòng trống (BR-12)' : 'Xóa phòng đang chọn';
+      : full ? 'Chỉ có thể xóa phòng trống.' : 'Xóa phòng đang chọn';
   }
 }
 
@@ -85,7 +85,7 @@ function renderRooms(rows) {
     const stTag = choNhanPhong
       ? `<span class="tag warn" title="Hợp đồng đang chờ khách quét QR nhận phòng — chưa bàn giao."><i class="fas fa-clock"></i> Chờ nhận phòng${full ? ` (${count} người)` : ''}</span>`
       : treoPhapLy
-        ? `<span class="tag warn" title="Phòng có người nhưng không có hợp đồng hiệu lực — cần làm thủ tục trả phòng hoặc ký lại hợp đồng."><i class="fas fa-exclamation-triangle"></i> Treo HĐ (${count} người)</span>`
+        ? `<span class="tag warn" title="Phòng có người nhưng không có hợp đồng hiệu lực — cần làm thủ tục trả phòng hoặc ký lại hợp đồng."><i class="fas fa-exclamation-triangle"></i> Cần kiểm tra hợp đồng (${count} người)</span>`
         : `<span class="tag ${st === 'DaThue' ? 'rent' : st === 'BaoTri' ? 'warn' : 'avail'}">
           ${st === 'DaThue' ? 'Đang thuê' : st === 'BaoTri' ? 'Bảo trì' : 'Phòng trống'}</span>`;
 
@@ -98,7 +98,7 @@ function renderRooms(rows) {
       <td>${esc(moTa)}</td>
       <td>
         <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();editRoom(${r.id})"><i class="fas fa-edit"></i></button>
-        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteRoom(${r.id})"${full ? ' disabled title="Chỉ xóa được phòng trống (BR-12)"' : ''}><i class="fas fa-trash"></i></button>
+        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteRoom(${r.id})"${full ? ' disabled title="Chỉ có thể xóa phòng trống."' : ''}><i class="fas fa-trash"></i></button>
       </td></tr>`;
   }).join('') || '<tr><td colspan="7" style="color:var(--dim)">Chưa có phòng nào.</td></tr>';
 

@@ -37,7 +37,7 @@ async function loadTenantInvoices() {
     if (previousRoom !== tenantRoomId || !document.getElementById('tab-nhan-phong')?.classList.contains('active')) {
       showCheckinScreen(false);
     }
-    announceTenant(`Đã nạp xong ${currentTenantInvoices.length} kỳ cước, tổng ${tenantHistoryTotal} bản ghi`);
+    announceTenant(`Đã tải ${currentTenantInvoices.length} trên tổng số ${tenantHistoryTotal} kỳ cước`);
   } catch (err) {
     toast(err.message, 'err');
     announceTenant('Không tải được dữ liệu: ' + err.message);
@@ -62,8 +62,8 @@ async function loadTenantOnboarding() {
   document.getElementById('btnTenantReportIssue').hidden = true;
   document.getElementById('checkin-booking-prompt').hidden = pending;
   host.innerHTML = (pending
-    ? `<div class="tenant-pending-contract"><h2>Hợp đồng chờ nhận phòng — ${esc(contract.soPhong)}</h2><p>${esc(contract.ngayBatDau)} đến ${esc(contract.ngayKetThuc)} · ${esc(fmtMoney(contract.giaThue))} đ/tháng.</p>${contract.dieuKhoan ? `<section class="tenant-contract-terms"><h3>Điều khoản phiên bản ${esc(contract.phienBanDieuKhoan)}</h3><p>${esc(contract.dieuKhoan)}</p><p>Phản hồi trước: ${esc(fmtDate(contract.hanPhanHoi))}</p>${contract.phanHoi === 'DongY' ? '<p role="status">Bạn đã đồng ý. Quản lý sẽ cấp mã sau khi xác nhận tiền cọc (nếu có).</p>' : contract.phanHoi ? '<p role="status">Yêu cầu của bạn đã được ghi nhận.</p>' : `<button class="btn btn-primary" type="button" data-contract-response="agree" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Đồng ý điều khoản</button> <button class="btn btn-secondary" type="button" data-contract-response="reject" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Từ chối hợp đồng</button>`}</section>` : '<p>Hợp đồng cũ chưa có bản điều khoản xác nhận trong ứng dụng. Hãy liên hệ quản lý để được gửi bản mới.</p>'}<p>QR/PIN nhận phòng chỉ xuất hiện sau khi bạn đồng ý và quản lý xác nhận đủ tiền cọc (nếu có).</p></div>`
-    : '') + '<div class="tenant-section-heading"><h2>Lịch xem phòng của tôi</h2><span class="tenant-muted">Theo dõi tiến trình thuê</span></div><div id="tenant-bookings" role="status">Đang tải lịch…</div><details class="tenant-claim"><summary>Đã đặt lịch khi chưa đăng nhập?</summary><form id="tenant-claim-form"><div class="field"><label for="tenant-claim-code">Mã tra cứu lịch đã đặt</label><input id="tenant-claim-code" class="input" name="maTraCuu" autocomplete="off" required placeholder="Nhập mã đã nhận khi đặt lịch" /></div><button class="btn btn-secondary" type="submit">Nhận lịch vào tài khoản</button></form></details>';
+    ? `<div class="tenant-pending-contract"><h2>Hợp đồng chờ nhận phòng — ${esc(contract.soPhong)}</h2><p>${esc(contract.ngayBatDau)} đến ${esc(contract.ngayKetThuc)} · ${esc(fmtMoney(contract.giaThue))} đ/tháng.</p>${contract.dieuKhoan ? `<section class="tenant-contract-terms"><h3>Điều khoản phiên bản ${esc(contract.phienBanDieuKhoan)}</h3><p>${esc(contract.dieuKhoan)}</p><p>Phản hồi trước: ${esc(fmtDate(contract.hanPhanHoi))}</p>${contract.phanHoi === 'DongY' ? '<p role="status">Bạn đã đồng ý. Quản lý sẽ cấp mã sau khi xác nhận tiền cọc (nếu có).</p>' : contract.phanHoi ? '<p role="status">Yêu cầu của bạn đã được ghi nhận.</p>' : `<button class="btn btn-primary" type="button" data-contract-response="agree" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Đồng ý điều khoản</button> <button class="btn btn-secondary" type="button" data-contract-response="reject" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Từ chối hợp đồng</button>`}</section>` : '<p>Chưa có điều khoản để xác nhận. Vui lòng liên hệ quản lý để nhận điều khoản hợp đồng.</p>'}<p>Quản lý sẽ cấp QR/PIN nhận phòng sau khi bạn đồng ý điều khoản và quản lý xác nhận đã nhận đủ tiền cọc (nếu có).</p></div>`
+    : '') + '<div class="tenant-section-heading"><h2>Lịch xem phòng của tôi</h2><span class="tenant-muted">Theo dõi tiến trình thuê</span></div><div id="tenant-bookings" role="status">Đang tải lịch…</div><details class="tenant-claim"><summary>Thêm lịch hẹn đã đặt</summary><form id="tenant-claim-form"><div class="field"><label for="tenant-claim-code">Mã tra cứu lịch đã đặt</label><input id="tenant-claim-code" class="input" name="maTraCuu" autocomplete="off" required placeholder="Nhập mã đã nhận khi đặt lịch" /></div><button class="btn btn-secondary" type="submit">Thêm vào lịch của tôi</button></form></details>';
   host.querySelectorAll('[data-contract-response]').forEach(button => button.addEventListener('click', async () => {
     button.disabled = true;
     try {
@@ -93,7 +93,9 @@ async function loadTenantOnboarding() {
       : row.daChuyenThue ? 'Chờ quản lý xác nhận CCCD'
       : state[row.trangThai] || row.trangThai;
     return `<li class="tenant-booking-row"><div><strong>Phòng ${esc(row.soPhong)}</strong><p>${esc(fmtDate(row.thoiGian))}</p></div><span class="tag">${esc(status)}</span></li>`;
-  }).join('') + '</ul>' : '<p class="tenant-booking-empty">Bạn chưa có lịch hẹn. Chọn “Đặt lịch xem phòng” ở trên để bắt đầu.</p>';
+  }).join('') + '</ul>' : (pending
+    ? '<p class="tenant-booking-empty">Chưa có lịch hẹn nào trong tài khoản này.</p>'
+    : '<p class="tenant-booking-empty">Bạn chưa có lịch hẹn. Chọn “Đặt lịch xem phòng” để hẹn xem phòng phù hợp.</p>');
 }
 
 async function openTenantBooking() {
@@ -102,7 +104,7 @@ async function openTenantBooking() {
   try {
     const rooms = await window.bridge.call('PHONG_LAY_TRONG_PUBLIC', {});
     if (!rooms.length) return alertDialog('Hiện chưa có phòng trống. Bạn hãy quay lại sau.', 'Chưa có phòng phù hợp', 'info');
-    openModal({ title: 'Đặt lịch xem phòng', fields: [
+    openModal({ title: 'Đặt lịch xem phòng', submitLabel: 'Gửi yêu cầu', fields: [
       { name: 'phongId', label: 'Phòng muốn xem', type: 'select', required: true,
         options: rooms.map(room => ({ value: room.phongId, label: `${room.tenKhu} / ${room.soPhong} · ${fmtMoney(room.giaThue)} đ/tháng` })) },
       { name: 'hoTen', label: 'Họ tên liên hệ', required: true },
@@ -249,7 +251,7 @@ function decodeQrFile(input) {
     img.onerror = () => alertDialog('Định dạng ảnh không được hỗ trợ hoặc file bị hỏng.', 'Lỗi ảnh', 'err');
     img.onload = () => {
       if (!img.width || !img.height) {
-        alertDialog('Ảnh không có kích thước hợp lệ (0x0).', 'Ảnh rỗng', 'warn');
+        alertDialog('Không đọc được nội dung ảnh. Vui lòng chọn ảnh QR khác.', 'Ảnh rỗng', 'warn');
         return;
       }
       try {
@@ -269,7 +271,7 @@ function decodeQrFile(input) {
           alertDialog('Không tìm thấy mã QR hợp lệ trong ảnh vừa chọn.', 'Không nhận diện được', 'warn');
         }
       } catch (err) {
-        alertDialog('Lỗi giải mã ảnh QR: ' + (err.message || err), 'Lỗi xử lý', 'err');
+        alertDialog('Không đọc được mã QR. Vui lòng chọn ảnh rõ hơn hoặc nhập mã PIN.', 'Không đọc được mã', 'err');
       }
     };
     img.src = e.target.result;
@@ -550,7 +552,7 @@ function renderTenantHistory(rows) {
       </tr>`).join('') || `<tr class="empty"><td colspan="4" data-label="Kỳ cước">Chưa phát sinh kỳ cước nào</td></tr>`;
   }
   const info = document.getElementById('tenant-page-info');
-  if (info) info.textContent = `Tổng: ${tenantHistoryTotal} bản ghi`;
+  if (info) info.textContent = `Tổng: ${tenantHistoryTotal} kỳ cước`;
 }
 
 function renderTenantPagination() {
@@ -751,6 +753,7 @@ function showInvoiceDetail(id) {
   if (typeof openModal === 'function') {
     openModal({
       title: `Chi tiết kỳ cước ${fmtKyCuoc(target.kyCuoc)}`,
+      readOnly: true,
       fields: [
         { name: 'room', label: 'Tiền phòng', type: 'text', value: fmtMoney(target.tienPhong) + ' đ', disabled: true },
         { name: 'elec', label: 'Tiền điện', type: 'text', value: fmtMoney(target.tienDien) + ' đ', disabled: true },
@@ -991,7 +994,7 @@ async function kiemTraThanhToan() {
         ? 'Đã ghi nhận thanh toán. Cảm ơn bạn!'
         : (truoc !== null && conNo?.id === truoc)
           ? 'Chưa có xác nhận thanh toán. Chủ trọ hoặc quản lý cần xác nhận đã thu tiền; nếu đã chuyển khoản, hãy liên hệ để kiểm tra.'
-          : 'Đã tải lại dữ liệu. Chưa có xác nhận thanh toán mới cho kỳ đã chọn.';
+          : 'Chưa có xác nhận thanh toán mới cho kỳ đã chọn.';
     }
     if (confirmed) toast('Đã ghi nhận thanh toán.', 'ok');
   } catch (err) {
@@ -1082,7 +1085,7 @@ function openTenantReportIssueModal() {
     return;
   }
   const html = `
-    <p class="tenant-muted">Mô tả rõ vị trí và tình trạng để nhân viên hỗ trợ đúng việc.</p>
+    <p class="tenant-muted">Cho biết vị trí và mô tả sự cố để nhân viên hỗ trợ bạn.</p>
     <div class="field">
       <label for="kt-sc-mucDo">Mức độ ưu tiên</label>
       <select id="kt-sc-mucDo" class="select">

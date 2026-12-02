@@ -23,7 +23,9 @@
       const rows = await call('DAT_LICH_LAY');
       const manager = host.dataset.role !== 'LeTan';
       const contracts = manager ? await call('HOP_DONG_LAY_TAT_CA') : [];
-      host.innerHTML = '<h2>Tiếp nhận thuê phòng</h2><p>Lễ tân duyệt lịch, tiếp nhận đồng ý thuê và chuyển yêu cầu. Quản lý xác nhận CCCD đúng tài khoản rồi lập hợp đồng; mã tra cứu không phải mã nhận phòng.</p>' +
+      host.innerHTML = '<h2>Tiếp nhận thuê phòng</h2><p>' + (manager
+        ? 'Xác nhận người thuê, lập hợp đồng và theo dõi thủ tục nhận phòng.'
+        : 'Chuyển yêu cầu cho quản lý khi khách đồng ý thuê phòng.') + '</p>' +
         '<button type="button" class="btn btn-secondary" data-rental="refresh">Tải lại yêu cầu</button>' +
         '<div class="table-wrap"><table class="data-table"><thead><tr><th>Khách / phòng</th><th>Lịch hẹn</th><th>Tiến trình</th><th>Thao tác</th></tr></thead><tbody>' +
         rows.map(row => {
@@ -48,7 +50,9 @@
   }
 
   async function confirm(id) {
-    openModal({ title: 'Xác nhận danh tính người thuê', fields: [{ name: 'cccd', label: 'CCCD 12 số đã đối chiếu trực tiếp (tài khoản phải đăng ký trước)', required: true }],
+    openModal({ title: 'Xác nhận danh tính người thuê', submitLabel: 'Xác nhận danh tính',
+      description: 'Khách cần đăng ký tài khoản trước. Chỉ xác nhận sau khi đối chiếu trực tiếp CCCD với người thuê và thông tin tài khoản.',
+      fields: [{ name: 'cccd', label: 'Số CCCD (12 chữ số)', required: true }],
       onSubmit: async values => { await call('DAT_LICH_XAC_NHAN', { datLichId: Number(id), cccd: values.cccd }); await load(); } });
   }
 
@@ -61,7 +65,7 @@
     if (!room) throw new Error('Phòng không còn trong phạm vi quản lý.');
     const today = new Date(), end = new Date(); end.setFullYear(end.getFullYear() + 1);
     const iso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    openModal({ title: `Lập hợp đồng — ${booking.soPhong} / ${booking.hoTen || ''}`, fields: [
+    openModal({ title: `Lập hợp đồng — ${booking.soPhong} / ${booking.hoTen || ''}`, submitLabel: 'Gửi hợp đồng', fields: [
       { name: 'ngayBatDau', label: 'Ngày bắt đầu', type: 'date', value: iso(today), required: true },
       { name: 'ngayKetThuc', label: 'Ngày kết thúc', type: 'date', value: iso(end), required: true },
       { name: 'giaThue', label: 'Giá thuê (đ/tháng)', type: 'number', value: String(room.giaThue), required: true },
@@ -81,10 +85,14 @@
     const contract = contracts.find(c => Number(c.id) === id && c.trangThai === 'ChoNhanPhong');
     if (!contract) throw new Error('Hợp đồng không còn chờ nhận phòng. Vui lòng tải lại.');
     openModal({
-      title: deposit ? 'Ghi nhận tiền cọc đã thu' : 'Gửi phiên bản điều khoản mới — khách phải đồng ý lại',
+      title: deposit ? 'Ghi nhận tiền cọc đã thu' : 'Gửi điều khoản mới',
+      submitLabel: deposit ? 'Ghi nhận tiền cọc' : 'Gửi điều khoản',
+      description: deposit
+        ? `Tiền cọc theo hợp đồng: ${fmtMoney(contract.tienCoc)} đ. Chỉ ghi nhận khi đã thực nhận đủ tiền cọc.`
+        : 'Nhập đầy đủ điều khoản mới, tối đa 10.000 ký tự. Khách cần đọc và đồng ý lại trước khi được cấp mã nhận phòng.',
       fields: deposit
-        ? [{ name: 'soTien', label: `Số tiền thực tế đã thu (cọc ${fmtMoney(contract.tienCoc)} đ)`, type: 'number', required: true, value: String(contract.tienCoc) }]
-        : [{ name: 'dieuKhoan', label: 'Toàn bộ điều khoản mới (tối đa 10.000 ký tự)', type: 'textarea', required: true }],
+        ? [{ name: 'soTien', label: 'Số tiền thực tế đã thu (đ)', type: 'number', required: true, value: String(contract.tienCoc) }]
+        : [{ name: 'dieuKhoan', label: 'Điều khoản mới', type: 'textarea', required: true }],
       onSubmit: async values => {
         if (deposit) {
           const amount = Number(values.soTien);

@@ -53,7 +53,7 @@ public sealed class TcpClientTransport : IDisposable
                 client.Dispose();
                 _readCts.Dispose();
                 _readCts = null;
-                throw new IOException("Không thể kết nối tới máy chủ. Hãy kiểm tra server có đang chạy không.", ex);
+                throw new IOException("Không thể kết nối tới hệ thống. Vui lòng thử lại sau hoặc liên hệ người quản lý.", ex);
             }
             catch
             {
@@ -112,7 +112,7 @@ public sealed class TcpClientTransport : IDisposable
         catch { /* disconnect */ }
         // giải phóng mọi request đang chờ khi mất kết nối
         foreach (var kv in _pending)
-            kv.Value.TrySetException(new IOException("Mất kết nối tới server."));
+            kv.Value.TrySetException(new IOException("Mất kết nối tới hệ thống. Vui lòng thử lại."));
         if (ReferenceEquals(_client, client))
         {
             _stream?.Dispose();

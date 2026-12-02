@@ -158,7 +158,6 @@ function renderPermsCheckboxes() {
           <input type="checkbox" ${_permsDraft.has(code) ? 'checked' : ''} onchange="togglePermAction(this)" data-code="${esc(code)}">
           <div class="perm-info">
             <span class="perm-desc">${esc(desc)}</span>
-            <code class="perm-hanh_dong">${esc(code)}</code>
           </div>
         </label>`).join('')}
       </div>

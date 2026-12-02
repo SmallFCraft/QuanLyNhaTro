@@ -387,7 +387,7 @@ public class UiContractTests
         var ui = File.ReadAllText(Path.Combine(FindWwwroot(), "shared", "js", "ui.js"));
         StringAssert.Contains(ui, "function getModalRoot()");
         StringAssert.Contains(ui, "const root = getModalRoot();");
-        StringAssert.Contains(ui, "function openModal({ title, fields, onSubmit })");
+        StringAssert.Contains(ui, "function openModal({ title, fields, onSubmit,");
         StringAssert.Contains(ui, "function confirmDialog(msg, title, kind)");
     }
 

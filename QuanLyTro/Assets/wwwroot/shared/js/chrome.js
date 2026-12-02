@@ -93,8 +93,10 @@
         if (res.success === false) throw new Error(res.message || 'Thao tác thất bại');
         return res.data;
       }).catch(err => {
-        if (String(err.message).includes('Không tìm thấy hành động') || String(err.message).includes('NotFoundOrDenied'))
-          throw new Error('Chức năng này thuộc sprint M3–M5, chưa kích hoạt trên server.');
+        if (String(err.message).includes('Không tìm thấy hành động'))
+          throw new Error('Chức năng này hiện chưa khả dụng. Vui lòng liên hệ chủ trọ nếu cần hỗ trợ.');
+        if (String(err.message).includes('NotFoundOrDenied'))
+          throw new Error('Bạn không có quyền thực hiện thao tác này hoặc chức năng hiện không khả dụng. Vui lòng liên hệ chủ trọ.');
         throw err;
       });
     },

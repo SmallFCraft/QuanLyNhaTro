@@ -76,13 +76,15 @@ async function nhanViec(id) {
 
 async function hoanThanhViec(id) {
   openModal({
-    title: 'Hoàn thành kiểm tra phòng',
+    title: 'Hoàn thành công việc',
+    submitLabel: 'Hoàn thành',
+    description: 'Ghi lại công việc đã thực hiện và các vấn đề cần xử lý tiếp, nếu có.',
     fields: [{
       name: 'ketQua',
-      label: 'Kết quả (đã dọn phòng / đã thu tiền / hỏng hóc kỹ thuật cần sửa)',
+      label: 'Kết quả công việc',
       type: 'text',
       required: true,
-      placeholder: 'VD: Đã dọn phòng, khách dự kiến thuê từ tháng sau.'
+      placeholder: 'Ví dụ: Đã dọn phòng; vòi nước cần kiểm tra thêm.'
     }],
     onSubmit: async v => {
       await window.bridge.call('LICH_KIEM_TRA_HOAN_THANH', { lichId: id, ketQua: v.ketQua });
@@ -98,7 +100,7 @@ async function napSuCo() {
     const el = document.getElementById('incident-body');
     if (!el) return;
     el.innerHTML = rows.length
-      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.soPhong || '—')}</td><td>${esc(s.mucDo || '')}</td><td>${esc(s.moTa || '')}</td><td>${esc(s.trangThai || '')}</td></tr>`).join('')}</tbody></table></div>`
+      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.soPhong || '—')}</td><td>${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td><td>${esc(s.moTa || '')}</td><td>${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="helper-text">Bạn chưa gửi sự cố nào.</p>';
   } catch (err) { toast(err.message, 'err'); }
 }
@@ -121,7 +123,8 @@ async function openStaffIssueModal() {
     return;
   }
   openModal({
-    title: 'Báo sự cố khu trọ',
+    title: 'Báo sự cố',
+    submitLabel: 'Gửi báo cáo',
     fields: [
       { name: 'phongId', label: 'Phòng', type: 'select', options: rooms, value: rooms[0].value, required: true },
       { name: 'mucDo', label: 'Mức độ', type: 'select', options: [{ value: 'Thap', label: 'Thấp' }, { value: 'TrungBinh', label: 'Trung bình' }, { value: 'Cao', label: 'Cao' }, { value: 'KhanCap', label: 'Khẩn cấp' }], value: 'TrungBinh' },

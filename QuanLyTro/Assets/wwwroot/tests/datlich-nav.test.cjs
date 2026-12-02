@@ -95,7 +95,11 @@ test('Tiêu đề viết tay giữ nguyên nội dung và có bản tĩnh cho gi
   assert.match(staticCss, /\.booking-handwriting\s*\{[^}]*display:\s*block/);
   assert.match(staticCss, /\.booking-handwriting text\s*\{[^}]*font-family:\s*"Dancing Script"[^}]*fill:\s*currentColor/);
   assert.match(css, /@keyframes booking-handwrite\s*\{[^}]*clip-path:\s*inset\(0 100% 0 0\)/);
-  assert.match(css, /animation:\s*booking-handwrite\s+6\.5s\s+linear\s+\.\d+s\s+infinite both/);
+  const handwritingAnimations = [...css.matchAll(/animation:\s*booking-handwrite\s+([\d.]+)s\s+linear\s+([\d.]+)s\s+both/g)];
+  assert.equal(handwritingAnimations.length, 2);
+  for (const [, duration, delay] of handwritingAnimations) assert.ok(Number(duration) + Number(delay) < 5);
+  assert.doesNotMatch(css, /animation:\s*booking-handwrite[^;]*infinite/);
+  assert.doesNotMatch(css.match(/@keyframes booking-handwrite\s*\{[\s\S]*?\n  \}/)?.[0] || '', /opacity:\s*0/);
   assert.match(css, /@keyframes booking-handwrite/);
   assert.match(css, /stroke-dashoffset:\s*0/);
   assert.match(css, /\.booking-handwriting text\s*\{[^}]*fill:\s*currentColor/);
@@ -103,20 +107,14 @@ test('Tiêu đề viết tay giữ nguyên nội dung và có bản tĩnh cho gi
   assert.match(css, /prefers-reduced-motion:\s*no-preference[\s\S]*booking-handwrite/);
 });
 
-test('Vòng lặp chữ có thể dừng và nghỉ khi ra ngoài màn hình hoặc ẩn trang', () => {
-  const classes = new Set(), events = new Map(), pageEvents = new Map();
+test('Hiệu ứng chữ không có nút dừng và nghỉ khi ra ngoài màn hình hoặc ẩn trang', () => {
+  const classes = new Set(), pageEvents = new Map();
   const handwriting = { classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } };
-  const toggle = {
-    hidden: true, pressed: 'false',
-    getAttribute() { return this.pressed; },
-    setAttribute(name, value) { assert.equal(name, 'aria-pressed'); this.pressed = value; },
-    addEventListener: (name, fn) => events.set(name, fn),
-  };
   const noop = { classList: { toggle() {}, add() {} } };
   let intersection;
   const document = {
     hidden: false,
-    querySelector: selector => selector === '.booking-handwriting' ? handwriting : selector === '#bookingMotionToggle' ? toggle : noop,
+    querySelector: selector => selector === '.booking-handwriting' ? handwriting : selector === '#bookingMotionToggle' ? null : noop,
     addEventListener: (name, fn) => pageEvents.set(name, fn),
   };
   const window = {
@@ -127,13 +125,7 @@ test('Vòng lặp chữ có thể dừng và nghỉ khi ra ngoài màn hình ho�
     },
   };
   runInNewContext(readFileSync(join(root, 'datlich-nav.js'), 'utf8'), { window, document });
-  assert.equal(toggle.hidden, false);
-  events.get('click')();
-  assert.equal(toggle.pressed, 'true');
-  assert.equal(classes.has('is-motion-stopped'), true);
-  events.get('click')();
-  assert.equal(toggle.pressed, 'false');
-  assert.equal(classes.has('is-motion-stopped'), false);
+  assert.equal(typeof intersection, 'function', 'Hiệu ứng vẫn phải được theo dõi khi không còn nút dừng');
   intersection([{ isIntersecting: false }]);
   assert.equal(classes.has('is-motion-paused'), true);
   intersection([{ isIntersecting: true }]);
@@ -144,7 +136,17 @@ test('Vòng lặp chữ có thể dừng và nghỉ khi ra ngoài màn hình ho�
   document.hidden = false;
   pageEvents.get('visibilitychange')();
   assert.equal(classes.has('is-motion-paused'), false);
-  assert.match(html, /<button\b[^>]*id="bookingMotionToggle"[^>]*aria-pressed="false"[^>]*hidden/);
+  assert.doesNotMatch(html, /bookingMotionToggle|booking-motion-toggle|Dừng hiệu ứng chữ/);
+  assert.doesNotMatch(readFileSync(join(root, 'datlich-nav.js'), 'utf8'), /motionToggle|is-motion-stopped/);
+  assert.doesNotMatch(readFileSync(join(root, 'datlich.css'), 'utf8'), /booking-motion-toggle|is-motion-stopped/);
+});
+
+test('Lời giới thiệu landing ngắn gọn, hướng tới người tìm phòng', () => {
+  const hero = html.match(/<section\b[^>]*id="trang-chu"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+  assert.match(hero, /Tìm một nơi ở phù hợp, bắt đầu nhịp sống mới tại Ngũ Hành Sơn\./);
+  assert.doesNotMatch(hero, /Không cần đăng nhập|gửi giờ bạn muốn đến xem/);
+  assert.match(html, /Đã hẹn xem phòng\? Nhập mã tra cứu để xem thông tin lịch hẹn của bạn\./);
+  assert.doesNotMatch(html, /Đã có tài khoản\? Đăng nhập để đặt|không tự ghép bằng SĐT/);
 });
 
 test('Đặt lịch khách giữ mã tra cứu riêng và không lộ mã nhận phòng', () => {

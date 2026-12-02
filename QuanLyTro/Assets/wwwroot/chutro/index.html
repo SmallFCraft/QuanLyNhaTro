@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Shell Chủ trọ — Quản lý nhà trọ</title>
+  <title>Chủ trọ — Quản lý nhà trọ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -155,14 +155,14 @@
             <tr><th>Số phòng</th><th class="num">Giá/tháng</th><th class="num">Sức chứa</th><th class="num">Đang ở</th><th>Trạng thái</th><th>Mô tả</th><th></th></tr>
           </thead>
           <tbody id="phong-body">
-            <tr><td><b>P101</b></td><td class="num">2.500.000</td><td class="num">2</td><td class="num due-red">2/2</td><td><span class="tag rent">Đang thuê</span></td><td>Tầng 1</td><td><button class="btn btn-outline btn-sm" onclick="editRoom(1)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" disabled title="Chỉ xóa được phòng trống (BR-12)"><i class="fas fa-trash"></i></button></td></tr>
+            <tr><td><b>P101</b></td><td class="num">2.500.000</td><td class="num">2</td><td class="num due-red">2/2</td><td><span class="tag rent">Đang thuê</span></td><td>Tầng 1</td><td><button class="btn btn-outline btn-sm" onclick="editRoom(1)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" disabled title="Chỉ xóa được phòng trống"><i class="fas fa-trash"></i></button></td></tr>
             <tr><td><b>P102</b></td><td class="num">2.000.000</td><td class="num">2</td><td class="num">1/2</td><td><span class="tag rent">Đang thuê</span></td><td></td><td><button class="btn btn-outline btn-sm" onclick="editRoom(2)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" disabled><i class="fas fa-trash"></i></button></td></tr>
             <tr><td><b>P103</b></td><td class="num">1.800.000</td><td class="num">4</td><td class="num">0/4</td><td><span class="tag avail">Phòng trống</span></td><td>Tầng trệt</td><td><button class="btn btn-outline btn-sm" onclick="editRoom(3)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" onclick="deleteRoom(3)"><i class="fas fa-trash"></i></button></td></tr>
             <tr><td><b>P104</b></td><td class="num">1.800.000</td><td class="num">4</td><td class="num">3/4</td><td><span class="tag rent">Đang thuê</span></td><td></td><td><button class="btn btn-outline btn-sm" onclick="editRoom(4)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" disabled><i class="fas fa-trash"></i></button></td></tr>
             <tr><td><b>P201</b></td><td class="num">3.600.000</td><td class="num">2</td><td class="num">0/2</td><td><span class="tag warn">Bảo trì</span></td><td>Thay máy lạnh</td><td><button class="btn btn-outline btn-sm" onclick="editRoom(5)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" onclick="deleteRoom(5)"><i class="fas fa-trash"></i></button></td></tr>
           </tbody>
         </table>
-        <div class="tblfoot"><span>Tổng: 5 bản ghi <span class="sep">|</span> <span class="sel-txt">Chọn: P101</span></span><span>Đã đồng bộ với Server</span></div>
+        <div class="tblfoot"><span>Tổng: 5 bản ghi <span class="sep">|</span> <span class="sel-txt">Chọn: P101</span></span><span></span></div>
         </div>
       </div>
 
@@ -194,7 +194,7 @@
             </tr>
           </tbody>
         </table>
-        <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span>Đã đồng bộ với Server</span></div>
+        <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span></span></div>
         </div>
         <div class="rowbn">
           <button class="btn btn-outline btn-sm" onclick="editTenant(selectedTenantId())"><i class="fas fa-edit"></i> Sửa</button>
@@ -238,7 +238,7 @@
             </tr>
           </tbody>
         </table>
-        <div class="tblfoot"><span>Tổng: 3 bản ghi <span class="sep">|</span> <span class="sel-txt">Chọn: P101</span></span><span>Đã đồng bộ với Server</span></div>
+        <div class="tblfoot"><span>Tổng: 3 bản ghi <span class="sep">|</span> <span class="sel-txt">Chọn: P101</span></span><span></span></div>
         </div>
         <div class="rowbn">
           <button class="btn btn-outline btn-sm" onclick="renewContract(selectedContractId())"><i class="fas fa-calendar-plus"></i> Gia hạn…</button>
@@ -334,7 +334,7 @@
             </tr>
           </tbody>
         </table>
-        <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span>Đã đồng bộ với Server</span></div>
+        <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span></span></div>
         </div>
       </div>
 
@@ -490,9 +490,9 @@
     </div>
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
-  <script src="../shared/js/bridge.js?v=2"></script>
-  <script src="../shared/js/ui.js?v=3"></script>
-  <script src="../shared/js/chrome.js?v=3"></script>
+  <script src="../shared/js/bridge.js?v=3"></script>
+  <script src="../shared/js/ui.js?v=4"></script>
+  <script src="../shared/js/chrome.js?v=4"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script>
     // M4b: KPI từ BAO_CAO_TONG_QUAN + biểu đồ SVG (không cần CDN) + duyệt/từ chối đề xuất.
@@ -752,16 +752,16 @@
   </script>
   <script src="js/main.js?v=4"></script>
   <script src="js/dash.js?v=2"></script>
-  <script src="js/phong.js?v=2"></script>
+  <script src="js/phong.js?v=3"></script>
   <script src="js/khach_thue.js?v=2"></script>
   <script src="js/hop_dong.js?v=3"></script>
   <script src="js/utils.js?v=2"></script>
   <script src="js/hoa_don.js?v=2"></script>
   <script src="js/reports.js?v=2"></script>
   <script src="js/su_co.js?v=1"></script>
-  <script src="js/tai_khoan.js?v=2"></script>
-  <script src="js/perms.js?v=4"></script>
+  <script src="js/tai_khoan.js?v=3"></script>
+  <script src="js/perms.js?v=5"></script>
   <script src="js/cai_dat.js?v=2"></script>
-  <script src="../shared/js/rental-workflow.js?v=1"></script>
+  <script src="../shared/js/rental-workflow.js?v=2"></script>
 </body>
 </html>

@@ -62,7 +62,7 @@ function startAutoRefresh(fn, ms = 30000) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 }
 
-function openModal({ title, fields, onSubmit }) {
+function openModal({ title, fields, onSubmit, description = '', submitLabel = 'Lưu', readOnly = false }) {
   const root = getModalRoot();
   const back = document.createElement('div');
   back.className = 'modal-back';
@@ -86,10 +86,10 @@ function openModal({ title, fields, onSubmit }) {
   back.innerHTML = `
     <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title || 'Nhập thông tin')}">
       <div class="modal-hdr">${esc(title || '')}</div>
-      <form class="modal-body">${rows}
+      <form class="modal-body">${description ? `<p class="helper-text">${esc(description)}</p>` : ''}${rows}
         <div class="modal-ft">
-          <button type="button" class="btn btn-outline btn-sm" data-cancel>Hủy</button>
-          <button type="submit" class="btn btn-primary btn-sm">Lưu</button>
+          <button type="button" class="btn btn-outline btn-sm" data-cancel>${readOnly ? 'Đóng' : 'Hủy'}</button>
+          ${readOnly ? '' : `<button type="submit" class="btn btn-primary btn-sm">${esc(submitLabel)}</button>`}
         </div>
       </form>
     </div>`;
@@ -111,7 +111,7 @@ function openModal({ title, fields, onSubmit }) {
   back.addEventListener('click', e => { if (e.target === back) dismiss(); });
   back.querySelector('form').addEventListener('submit', async e => {
     e.preventDefault();
-    if (submitting) return;
+    if (readOnly || submitting) return;
     submitting = true;
     if (submit) submit.disabled = true;
     const values = {};
@@ -234,7 +234,7 @@ function tenantStatusTag(contractState, hasRoom) {
     return `<span class="tag warn"><i class="fas fa-clock"></i> Chờ nhận phòng</span>`;
   if (contractState === 'HieuLuc')
     return `<span class="tag done"><i class="fas fa-check-circle"></i> Đang thuê</span>`;
-  return `<span class="tag warn" title="Còn gán phòng nhưng không có hợp đồng hiệu lực — cần trả phòng hoặc ký lại."><i class="fas fa-exclamation-triangle"></i> Treo HĐ</span>`;
+  return `<span class="tag warn" title="Người thuê vẫn có phòng nhưng hợp đồng không còn hiệu lực. Vui lòng kiểm tra để gia hạn hoặc làm thủ tục trả phòng."><i class="fas fa-exclamation-triangle"></i> Cần kiểm tra hợp đồng</span>`;
 }
 
 // Dựng URL ảnh QR SePay (https://qr.sepay.vn/img — public, không cần token).

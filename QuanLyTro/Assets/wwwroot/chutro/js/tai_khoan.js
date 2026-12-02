@@ -1,6 +1,7 @@
 // Standalone functions and cache for the owner account pane.
 let _accounts = [];
 let _sites = [];
+const ACCOUNT_ROLE_LABELS = { ChuTro: 'Chủ trọ', QuanLy: 'Quản lý', LeTan: 'Lễ tân', NhanVien: 'Nhân viên', KhachThue: 'Khách thuê', CongAn: 'Công an' };
 
 async function loadAccounts() {
   const [accounts, sites] = await Promise.all([
@@ -18,7 +19,7 @@ function renderAccounts() {
   const q = (document.getElementById('account-search')?.value || '').trim().toLowerCase();
   const rows = _accounts.filter(a => !q || `${a.tenDangNhap} ${a.hoTen} ${a.vaiTro}`.toLowerCase().includes(q));
   body.innerHTML = rows.map(a => `<tr>
-    <td>${escapeHtml(a.tenDangNhap)}</td><td>${escapeHtml(a.hoTen)}</td><td>${escapeHtml(a.vaiTro)}</td>
+    <td>${escapeHtml(a.tenDangNhap)}</td><td>${escapeHtml(a.hoTen)}</td><td>${escapeHtml(ACCOUNT_ROLE_LABELS[a.vaiTro] || 'Chưa xác định')}</td>
     <td>${a.khuTroId ? escapeHtml(_sites.find(s => s.id === a.khuTroId)?.tenKhuTro || '') : '—'}</td>
     <td>${a.biKhoa ? `Đã khóa${a.lyDoKhoa ? `: ${escapeHtml(a.lyDoKhoa)}` : ''}` : 'Hoạt động'}</td>
     <td><button class="btn btn-outline btn-sm" onclick="editAccount(${a.id})">Sửa</button>
@@ -30,7 +31,7 @@ function renderAccounts() {
 async function editAccount(id) {
   const a = _accounts.find(x => x.id === id);
   if (!a) return;
-  const roleOptions = ['ChuTro','QuanLy','LeTan','NhanVien','KhachThue','CongAn'].map(x => `<option value="${x}" ${a.vaiTro === x ? 'selected' : ''}>${x}</option>`).join('');
+  const roleOptions = ['ChuTro','QuanLy','LeTan','NhanVien','KhachThue','CongAn'].map(x => `<option value="${x}" ${a.vaiTro === x ? 'selected' : ''}>${ACCOUNT_ROLE_LABELS[x]}</option>`).join('');
   const siteOptions = `<option value="">Không gán</option>` + _sites.map(s => `<option value="${s.id}" ${a.khuTroId === s.id ? 'selected' : ''}>${escapeHtml(s.tenKhuTro)}</option>`).join('');
   const html = `<div class="field"><label for="acc-name">Tên hiển thị</label><input class="input" id="acc-name" value="${escapeHtml(a.hoTen)}"></div>
     <div class="field"><label for="acc-role">Vai trò</label><select class="select" id="acc-role">${roleOptions}</select></div>

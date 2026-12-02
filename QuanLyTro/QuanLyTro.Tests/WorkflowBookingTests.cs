@@ -144,6 +144,51 @@ public class WorkflowBookingTests
         Assert.IsTrue((await Call(ActionNames.KhachThueNhanPhongQr, "tenant", new { tokenOrPin = code.GetProperty("maPin").GetString() })).Success);
     }
 
+    [TestMethod]
+    public async Task ManagerSiteList_OnlyReturnsAssignedSite_OrEmptyWhenUnassigned()
+    {
+        var manager = await User("site-manager", "QuanLy");
+        await _sessions.AddAsync(new(manager, "site-manager", VaiTroNguoiDung.QuanLy, null, null, "site-manager"));
+        Assert.AreEqual(0, Data(await Call(ActionNames.KHU_TRO_LAY_TAT_CA, "site-manager", new { })).GetArrayLength());
+
+        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@site WHERE id=@id", new { site = _site, id = manager });
+        await _sessions.AddAsync(new(manager, "site-manager", VaiTroNguoiDung.QuanLy, _site, null, "site-manager-assigned"));
+        await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('Other site','Other')");
+        var sites = Data(await Call(ActionNames.KHU_TRO_LAY_TAT_CA, "site-manager-assigned", new { }));
+        Assert.AreEqual(1, sites.GetArrayLength());
+        Assert.AreEqual(_site, sites[0].GetProperty("id").GetInt32());
+        Assert.AreEqual(2, Data(await Call(ActionNames.KHU_TRO_LAY_TAT_CA, "owner", new { })).GetArrayLength());
+    }
+
+    [TestMethod]
+    public async Task LegacyCheckinExpiry_MigratesWithoutLosingCodes_AndAllowsCheckin()
+    {
+        var booking = await ConfirmedBooking("tenant", "100000000011");
+        var id = Data(await Contract(_tenant, booking)).GetProperty("hopDongId").GetInt32();
+        Data(await Call(ActionNames.HopDongDongY, "tenant", new { hopDongId = id, phienBan = 1 }));
+        var pin = Data(await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id })).GetProperty("maPin").GetString();
+        var before = (await _db.QueryAsync("SELECT * FROM ma_nhan_phong WHERE hop_dong_id=@id", new { id })).Single();
+        await _db.ExecuteAsync("ALTER TABLE ma_nhan_phong MODIFY het_han DATE NOT NULL");
+
+        await new SchemaInitializer(_db).InitializeAsync();
+        await new SchemaInitializer(_db).InitializeAsync();
+
+        Assert.AreEqual("YES", await _db.ScalarT<string>(@"SELECT IS_NULLABLE FROM information_schema.columns
+            WHERE table_schema=DATABASE() AND table_name='ma_nhan_phong' AND column_name='het_han'"));
+        var after = (await _db.QueryAsync("SELECT * FROM ma_nhan_phong WHERE hop_dong_id=@id", new { id })).Single();
+        CollectionAssert.AreEquivalent(before.Keys.ToArray(), after.Keys.ToArray());
+        foreach (var column in before.Keys) Assert.AreEqual(before[column], after[column], column);
+
+        Data(await Call(ActionNames.KhachThueNhanPhongQr, "tenant", new { tokenOrPin = pin }));
+        Assert.AreEqual("HieuLuc", await _db.ScalarT<string>("SELECT trang_thai FROM hop_dong WHERE id=@id", new { id }));
+        Assert.AreEqual("DaThue", await _db.ScalarT<string>("SELECT trang_thai FROM phong WHERE id=@id", new { id = _room }));
+        Assert.AreEqual(_room, await _db.ScalarT<int>("SELECT phong_id FROM ho_so_khach_thue WHERE tai_khoan_id=@id", new { id = _tenant }));
+        Assert.AreEqual(1, await _db.ScalarT<int>("SELECT COUNT(*) FROM lich_su_cu_tru WHERE loai_bien_dong='NhanPhong'"));
+        Assert.AreEqual(1, await _db.ScalarT<int>(@"SELECT COUNT(*) FROM ma_nhan_phong
+            WHERE hop_dong_id=@id AND da_su_dung=1 AND ma_pin_hash IS NULL AND ma_qr_token_hash IS NULL AND het_han IS NULL", new { id }));
+        Assert.IsFalse((await Call(ActionNames.KhachThueNhanPhongQr, "tenant", new { tokenOrPin = pin })).Success);
+    }
+
     [DataTestMethod]
     [DataRow("consent")]
     [DataRow("expiry")]

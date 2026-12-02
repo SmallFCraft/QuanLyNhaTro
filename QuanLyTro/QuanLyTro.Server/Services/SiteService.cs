@@ -30,6 +30,8 @@ public sealed class SiteService
 
     public async Task<object> ListAsync(SessionInfo session, JsonElement data)
     {
+        if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId is null)
+            return Array.Empty<object>();
         var khuId = ScopeKhuTroId(session);
         var khuRows = (await _repo.ListAsync())
             .Where(r => khuId is null || Convert.ToInt32(r["id"]) == khuId)

@@ -250,3 +250,16 @@ test('Chủ trọ có nút gửi điều khoản và ghi nhận cọc gắn đú
   assert.match(js, /HOP_DONG_CAP_NHAT_DIEU_KHOAN[\s\S]*hopDongId: c\.id/);
   assert.match(js, /HOP_DONG_GHI_NHAN_COC[\s\S]*hopDongId: c\.id/);
 });
+
+
+test('Khách chờ nhận phòng không được hướng dẫn bấm nút đặt lịch đã ẩn', async () => {
+  for (const contract of [null, {id:7,soPhong:'101',trangThai:'ChoNhanPhong',giaThue:2300000}]) {
+    const {ctx,els} = tenant(contract);
+    await ctx.loadTenantOnboarding();
+    assert.equal(els['checkin-booking-prompt'].hidden, Boolean(contract));
+    const empty = els['tenant-bookings'].innerHTML;
+    if (contract) { assert.doesNotMatch(empty, /Đặt lịch xem phòng|ở trên/); assert.match(empty, /lịch hẹn/); }
+    else assert.match(empty, /Đặt lịch xem phòng/);
+    assert.doesNotMatch(els['tenant-onboarding'].innerHTML, /Hợp đồng cũ/);
+  }
+});

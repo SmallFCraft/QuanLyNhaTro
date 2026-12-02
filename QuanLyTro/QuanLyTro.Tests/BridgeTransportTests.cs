@@ -20,7 +20,7 @@ public class BridgeTransportTests
         using var transport = new TcpClientTransport("127.0.0.1", port);
 
         var error = await Assert.ThrowsExceptionAsync<IOException>(() => transport.SendAsync("PING", null));
-        Assert.AreEqual("Không thể kết nối tới máy chủ. Hãy kiểm tra server có đang chạy không.", error.Message);
+        Assert.AreEqual("Không thể kết nối tới hệ thống. Vui lòng thử lại sau hoặc liên hệ người quản lý.", error.Message);
     }
 
     [TestMethod]

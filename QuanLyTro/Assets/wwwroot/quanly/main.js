@@ -211,18 +211,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ── loadOverview ──────────────────────────────────────────────────────────
   async function loadOverview() {
     // 1. Khu trọ
+    let areaName = 'Chưa tải được khu phụ trách';
     try {
       const khus = await window.bridge.call('KHU_TRO_LAY_TAT_CA', {}) || [];
       const khuList = Array.isArray(khus) ? khus : (khus.items || []);
       set('mgKpiKhu', khuList.length);
-      if (khuList.length === 1 && (khuList[0].tenKhuTro || khuList[0].ten_khu_tro)) {
-        const areaName = khuList[0].tenKhuTro ?? khuList[0].ten_khu_tro;
-        const chip = document.querySelector('.area-chip');
-        if (chip) chip.textContent = areaName;
-      }
+      areaName = khuList.length === 0 ? 'Chưa được phân công khu'
+        : khuList.length === 1 ? (khuList[0].tenKhuTro || khuList[0].ten_khu_tro || 'Khu được phân công')
+        : `${khuList.length} khu phụ trách`;
     } catch (e) {
+      set('mgKpiKhu', '–');
       toast(e.message, 'err');
     }
+    document.querySelectorAll('[data-manager-scope]').forEach(el => { el.textContent = areaName; });
 
     // 2. Phòng khu tôi
     try {
@@ -338,11 +339,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ── Modal: Báo sự cố (SU_CO_TAO) ──────────────────────────────────────────
   function openReportIncidentModal() {
-    const roomField = cachedRooms.length > 0
-      ? `<select id="sc-phongId" class="select">
-          ${cachedRooms.map(p => `<option value="${Number(p.id)}">Phòng ${esc(p.soPhong ?? p.so_phong ?? p.id)}</option>`).join('')}
-        </select>`
-      : `<input id="sc-phongId" type="number" class="input" placeholder="Nhập ID phòng" min="1" />`;
+    if (!cachedRooms.length) {
+      UIChrome.showToast('Hiện chưa có danh sách phòng để báo sự cố. Vui lòng mở mục Phòng để tải lại rồi thử lại.');
+      return;
+    }
+    const roomField = `<select id="sc-phongId" class="select">
+      ${cachedRooms.map(p => `<option value="${Number(p.id)}">Phòng ${esc(p.soPhong ?? p.so_phong ?? p.id)}</option>`).join('')}
+    </select>`;
 
     const html = `
       <div class="field">

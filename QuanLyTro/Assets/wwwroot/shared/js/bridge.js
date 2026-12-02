@@ -12,7 +12,7 @@
         const entry = pending.get(res.requestId);
         clearTimeout(entry.timer);
         pending.delete(res.requestId);
-        if (res.success === false) entry.reject(new Error(res.message || "Lỗi server"));
+        if (res.success === false) entry.reject(new Error(res.message || "Không thể hoàn tất thao tác. Vui lòng thử lại."));
         else entry.resolve(res);
       }
     });
@@ -24,9 +24,9 @@
     // NGOẠI LỆ: khi chạy trực tiếp qua HTTP (static preview) không có WebView2,
     // không được giả response thành công trộn requests với responses — đó là nguồn
     // lỗi "xxx is not iterable". Nơi nào dùng app thật thì WebView2 chuyển tiếp.
-    if (!isWebView2) return Promise.reject(new Error('Không chạy trong WebView2 — hãy mở qua ứng dụng.'));
+    if (!isWebView2) return Promise.reject(new Error('Vui lòng mở bằng ứng dụng Quản lý nhà trọ để sử dụng chức năng này.'));
     return new Promise(function (resolve, reject) {
-      const timer = setTimeout(function () { pending.delete(requestId); reject(new Error("Timeout: " + action)); }, timeoutMs || 15000);
+      const timer = setTimeout(function () { pending.delete(requestId); reject(new Error("Hệ thống phản hồi chậm. Vui lòng thử lại sau.")); }, timeoutMs || 15000);
       pending.set(requestId, { resolve, reject, timer });
       global.chrome.webview.postMessage({ requestId, action, data: data || {} });
     });

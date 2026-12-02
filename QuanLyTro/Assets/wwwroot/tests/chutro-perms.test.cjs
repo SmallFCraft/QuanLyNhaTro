@@ -133,3 +133,10 @@ test('Bộ đếm theo bản nháp và Lưu chỉ gửi thay đổi dù ma trậ
   ctx.resetPermsDraft();
   assert.match(roomSection(groups.innerHTML), /3\/5 quyền đã chọn/);
 });
+
+
+test('Phân quyền giữ mã trong data-code nhưng không hiển thị mã kỹ thuật', async () => {
+  const {groups:{innerHTML:html}} = await openPerms();
+  assert.match(html, /data-code="PHONG_THEM"/);
+  assert.doesNotMatch(html, /<code\b|class="perm-hanh_dong"/);
+});

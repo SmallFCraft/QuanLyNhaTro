@@ -39,7 +39,7 @@
       <div class="tenant-subbar">
         <div class="tenant-subbar-inner">
           <div class="tenant-headline-row">
-            <div><h1 id="thead-title">Sổ phòng của tôi</h1><p class="tenant-intro" id="thead-badge">Theo dõi cước, xem hóa đơn và quản lý việc nhận phòng.</p></div>
+            <div><h1 id="thead-title">Sổ phòng của tôi</h1><p class="tenant-intro" id="thead-badge">Xem hóa đơn, theo dõi điện nước và thông tin phòng thuê.</p></div>
             <div class="tenant-actions">
               <button type="button" class="btn btn-secondary" id="btnTenantReportIssue"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-alert"/></svg>Báo sự cố</button>
               <button type="button" class="btn btn-secondary" id="btnShowCheckin"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-qr"/></svg>Nhận phòng QR/PIN</button>
@@ -72,13 +72,13 @@
               <div class="tenant-contract"><span>Hợp đồng thuê</span><p id="tcontract-due">Đang tải thông tin hợp đồng…</p></div>
             </article>
           </div>
-          <div class="alert-due" id="due-alert-box" role="status"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-bill"/></svg><p id="due-alert-text">Trạng thái kỳ cước sẽ hiển thị sau khi tải dữ liệu.</p><span class="tag" id="due-alert-tag">Đang tải</span></div>
+          <div class="alert-due" id="due-alert-box" role="status"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-bill"/></svg><p id="due-alert-text">Đang tải thông tin thanh toán…</p><span class="tag" id="due-alert-tag">Đang tải</span></div>
           <div class="tenant-section-heading"><h2>Chỉ số kỳ gần nhất</h2><button type="button" class="btn btn-ghost" onclick="switchTenantTab('utilities')">Xem điện &amp; nước<svg class="tenant-icon" aria-hidden="true"><use href="#ti-arrow"/></svg></button></div>
           <div class="tenant-meter-grid">
             <article class="card tenant-meter"><span class="tenant-meter-icon"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-bolt"/></svg></span><div><h3>Điện tiêu thụ</h3><p class="tenant-meter-value"><span id="ov-elec">—</span><span>kWh</span></p><p id="ov-elec-sub" class="tenant-muted">Đang tải chỉ số…</p></div></article>
             <article class="card tenant-meter"><span class="tenant-meter-icon"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-water"/></svg></span><div><h3>Nước sinh hoạt</h3><p class="tenant-meter-value"><span id="ov-nuoc">—</span><span id="ov-nuoc-unit">khối</span></p><p id="ov-nuoc-sub" class="tenant-muted">Đang tải chỉ số…</p></div></article>
           </div>
-          <article class="card tenant-trend"><div class="tenant-card-heading"><h2>Điện &amp; nước theo kỳ</h2><span class="tenant-muted">Ước tính từ hóa đơn</span></div><p class="tenant-chart-note">Hai dãy cột có thang riêng, không so sánh độ cao giữa điện và nước. Chỉ gồm các kỳ trên trang lịch sử đang tải.</p><div id="ov-chart" class="chart-slot"><p class="chart-empty">Biểu đồ sẽ hiện khi tải được hóa đơn.</p></div><div class="tenant-chart-legend"><span><i class="legend-electric"></i>Điện (kWh)</span><span><i class="legend-water"></i><span data-water-unit>Nước</span></span></div></article>
+          <article class="card tenant-trend"><div class="tenant-card-heading"><h2>Điện &amp; nước theo kỳ</h2><span class="tenant-muted">Ước tính từ hóa đơn</span></div><p class="tenant-chart-note">Biểu đồ gồm các kỳ trên trang lịch sử hiện tại. Điện và nước dùng thang riêng; hãy đọc theo số liệu của từng loại.</p><div id="ov-chart" class="chart-slot"><p class="chart-empty">Biểu đồ sẽ hiện khi tải được hóa đơn.</p></div><div class="tenant-chart-legend"><span><i class="legend-electric"></i>Điện (kWh)</span><span><i class="legend-water"></i><span data-water-unit>Nước</span></span></div></article>
         </section>
         <section id="tab-current" class="tab-pane" role="tabpanel" aria-labelledby="tenant-tab-current" tabindex="0">
           <div class="tenant-section-heading"><div><h2>Hóa đơn &amp; thanh toán</h2><p class="tenant-muted">Đối chiếu bảng kê trước khi chuyển khoản.</p></div></div>
@@ -96,8 +96,8 @@
             <article class="card pay-card">
               <div class="tenant-card-heading"><h3>Thông tin chuyển khoản</h3><svg class="tenant-icon" aria-hidden="true"><use href="#ti-qr"/></svg></div>
               <div class="pay-body" id="pay-qr"><p class="pay-empty">Đang tải thông tin nhận tiền…</p></div>
-              <div class="tenant-pay-actions"><button type="button" class="btn btn-primary" id="btn-copy-transfer" onclick="copyTransfer()" disabled><svg class="tenant-icon" aria-hidden="true"><use href="#ti-copy"/></svg>Sao chép thông tin chuyển khoản</button><button type="button" class="btn btn-secondary" onclick="kiemTraThanhToan()" id="btn-kiem-tra">Đã chuyển, kiểm tra lại</button></div>
-              <p class="pay-check-note" id="pay-check-note" role="status">Sau khi chuyển khoản, kiểm tra lại để xem trạng thái máy chủ đã ghi nhận.</p>
+              <div class="tenant-pay-actions"><button type="button" class="btn btn-primary" id="btn-copy-transfer" onclick="copyTransfer()" disabled><svg class="tenant-icon" aria-hidden="true"><use href="#ti-copy"/></svg>Sao chép thông tin chuyển khoản</button><button type="button" class="btn btn-secondary" onclick="kiemTraThanhToan()" id="btn-kiem-tra">Kiểm tra thanh toán</button></div>
+              <p class="pay-check-note" id="pay-check-note" role="status">Thanh toán sẽ được cập nhật sau khi chủ trọ hoặc quản lý xác nhận. Nếu đã chuyển khoản nhưng chưa được ghi nhận, vui lòng liên hệ để kiểm tra.</p>
             </article>
           </div>
           <button type="button" class="btn btn-ghost tenant-history-link" onclick="switchTenantTab('history')">Xem toàn bộ lịch sử<svg class="tenant-icon" aria-hidden="true"><use href="#ti-arrow"/></svg></button>
@@ -110,14 +110,14 @@
           </div>
         </section>
         <section id="tab-utilities" class="tab-pane" role="tabpanel" aria-labelledby="tenant-tab-utilities" tabindex="0">
-          <div class="tenant-section-heading"><div><h2>Theo dõi điện &amp; nước</h2><p class="tenant-muted">Tổng hợp từ các hóa đơn trên trang lịch sử hiện tại, không phải toàn bộ hợp đồng.</p></div></div>
+          <div class="tenant-section-heading"><div><h2>Theo dõi điện &amp; nước</h2><p class="tenant-muted">Số liệu được tổng hợp từ các hóa đơn trên trang lịch sử hiện tại, không phải toàn bộ thời gian thuê.</p></div></div>
           <div class="kpis" id="util-kpis"><p class="empty-state">Đang tải dữ liệu cước…</p></div>
-          <article class="card tenant-trend"><h3>Sản lượng ước tính theo kỳ</h3><p class="tenant-chart-note">Quy đổi từ tiền điện, tiền nước theo đơn giá hiện có; có thể chênh lệch nếu đơn giá từng kỳ thay đổi. Hai dãy cột dùng thang riêng, không so sánh độ cao với nhau.</p><div id="util-charts"><p class="chart-empty">Biểu đồ sẽ hiển thị khi tải được dữ liệu.</p></div><div class="tenant-chart-legend"><span><i class="legend-electric"></i>Điện (kWh)</span><span><i class="legend-water"></i><span data-water-unit>Nước</span></span></div></article>
+          <article class="card tenant-trend"><h3>Sản lượng ước tính theo kỳ</h3><p class="tenant-chart-note">Sản lượng ước tính theo đơn giá hiện tại, có thể chênh lệch khi đơn giá thay đổi. Điện và nước dùng thang riêng.</p><div id="util-charts"><p class="chart-empty">Biểu đồ sẽ hiển thị khi tải được dữ liệu.</p></div><div class="tenant-chart-legend"><span><i class="legend-electric"></i>Điện (kWh)</span><span><i class="legend-water"></i><span data-water-unit>Nước</span></span></div></article>
           <p class="tenant-muted tenant-footnote">Số liệu chi tiết của từng kỳ nằm trong <button type="button" class="tenant-text-link" onclick="switchTenantTab('history')">Lịch sử kỳ cước</button>.</p>
         </section>
         <section id="tab-nhan-phong" class="tab-pane" aria-labelledby="checkinTitle" tabindex="0">
           <div class="tenant-checkin-layout">
-            <div class="tenant-checkin-guide"><svg class="tenant-checkin-icon" aria-hidden="true"><use href="#ti-qr"/></svg><h2 id="checkinTitle">Nhận phòng của bạn</h2><p>Dùng mã QR hoặc PIN trên phiếu bàn giao để kích hoạt phòng thuê.</p><ol><li>Chuẩn bị phiếu bàn giao từ chủ trọ.</li><li>Chọn ảnh QR, camera hoặc nhập PIN.</li><li>Kiểm tra thông báo xác nhận từ hệ thống.</li></ol><p class="tenant-muted">Mã chỉ dùng một lần. Không chia sẻ mã nhận phòng với người khác.</p>
+            <div class="tenant-checkin-guide"><svg class="tenant-checkin-icon" aria-hidden="true"><use href="#ti-qr"/></svg><h2 id="checkinTitle">Nhận phòng của bạn</h2><p>Quét mã QR hoặc nhập PIN trên phiếu bàn giao để xác nhận nhận phòng.</p><ol><li>Chuẩn bị phiếu bàn giao từ chủ trọ.</li><li>Chọn ảnh QR, camera hoặc nhập PIN.</li><li>Chờ thông báo nhận phòng thành công.</li></ol><p class="tenant-muted">Mã chỉ dùng một lần. Không chia sẻ mã nhận phòng với người khác.</p>
               <div id="checkin-booking-prompt" class="checkin-booking-prompt" hidden>
                 <h3>Chưa có mã nhận phòng?</h3>
                 <p>Hẹn xem phòng trước. Sau khi chốt hợp đồng, quản lý sẽ giao QR hoặc PIN để bạn nhận phòng.</p>
@@ -159,10 +159,10 @@
   <div id="tenant-live" class="tenant-sr-only" aria-live="polite" aria-atomic="true"></div>
   <div class="modal-backdrop" id="appModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-box"><div class="tenant-card-heading"><h2 id="modalTitle">Thông báo</h2><button type="button" class="icon-btn" id="closeModalBtn" aria-label="Đóng"><svg class="tenant-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><div id="modalBody"></div></div></div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
-  <script src="../shared/js/bridge.js?v=2"></script>
-  <script src="../shared/js/ui.js?v=2"></script>
-  <script src="../shared/js/chrome.js?v=3"></script>
+  <script src="../shared/js/bridge.js?v=3"></script>
+  <script src="../shared/js/ui.js?v=3"></script>
+  <script src="../shared/js/chrome.js?v=4"></script>
   <script src="../shared/js/vendor/jsqr.min.js?v=2"></script>
-  <script src="js/khach_thue.js?v=8"></script>
+  <script src="js/khach_thue.js?v=9"></script>
 </body>
 </html>

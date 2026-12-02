@@ -18,14 +18,7 @@
   updateHeader();
 
   const handwriting = document.querySelector('.booking-handwriting');
-  const motionToggle = document.querySelector('#bookingMotionToggle');
-  if (!handwriting || !motionToggle) return;
-  motionToggle.hidden = false;
-  motionToggle.addEventListener('click', () => {
-    const stopped = motionToggle.getAttribute('aria-pressed') !== 'true';
-    motionToggle.setAttribute('aria-pressed', String(stopped));
-    handwriting.classList.toggle('is-motion-stopped', stopped);
-  });
+  if (!handwriting) return;
   let inView = true;
   const syncMotion = () => handwriting.classList.toggle('is-motion-paused', document.hidden || !inView);
   document.addEventListener('visibilitychange', syncMotion);

@@ -38,7 +38,7 @@ The GitNexus block below is generated. Keep project rules above it so reindexing
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **QuanLyNhaTro-Team** (1723 symbols, 5397 relationships, 146 execution flows).
+This project is indexed by GitNexus as **QuanLyNhaTro-Team** (2648 symbols, 9145 relationships, 228 execution flows).
 
 > Index stale? Run `node .gitnexus/run.cjs analyze --index-only` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? Bootstrap with `npx`, `bunx`, or `pnpm dlx` — e.g. `bunx gitnexus@latest analyze` (npm 11 npx crash; #1939).
 

@@ -9,7 +9,7 @@ const uiJs = readFileSync(join(root, 'shared', 'js', 'ui.js'), 'utf8');
 const taiKhoanJs = readFileSync(join(root, 'chutro', 'js', 'tai_khoan.js'), 'utf8');
 
 // Stub tối thiểu cho openModal: chỉ cần DOM đủ để dựng innerHTML và gắn listener.
-function openModalMarkup(fields) {
+function openModalMarkup(fields, options = {}) {
   const created = [];
   const noop = { addEventListener() {}, remove() {}, focus() {} };
   const document = {
@@ -24,7 +24,7 @@ function openModalMarkup(fields) {
   };
   const ctx = { document, window: {}, setTimeout, console };
   runInNewContext(uiJs, ctx);
-  ctx.openModal({ title: 'Mô tả', fields, onSubmit: async () => {} });
+  ctx.openModal({ title: 'Mô tả', fields, onSubmit: async () => {}, ...options });
   return created[0].innerHTML;
 }
 
@@ -133,10 +133,27 @@ test('Modal Sửa tài khoản xếp mỗi nhãn trên ô nhập của nó và g
   assert.deepEqual(labelled, ['acc-name', 'acc-role', 'acc-site', 'acc-lock-reason']);
   assert.match(html, /<input class="input" id="acc-name" value="Nguyễn Văn A">/);
   assert.match(html, /<select class="select" id="acc-role">/);
-  assert.match(html, /<option value="QuanLy" selected>QuanLy<\/option>/);
+  assert.match(html, /<option value="QuanLy" selected>Quản lý<\/option>/);
   assert.match(html, /<option value="2" selected>Khu Hai<\/option>/);
   assert.match(html, /<label class="acc-lock-row"[^>]*>[\s\S]*id="acc-locked" type="checkbox" checked/);
   assert.match(html, /<input class="input" id="acc-lock-reason" value="Nghỉ việc">/);
   assert.equal((html.match(/class="field"/g) || []).length, 4);
   assert.doesNotMatch(html, /<label>[^<]*<(?:input|select)/);
+});
+
+
+test('Hộp chỉ xem chỉ có Đóng; form chỉnh sửa vẫn có Hủy và Lưu', () => {
+  const fields = [{name:'total',label:'Tổng tiền',value:'100.000 đ',disabled:true}];
+  const html = openModalMarkup(fields, {readOnly:true});
+  assert.match(html, /data-cancel>Đóng<\/button>/);
+  assert.doesNotMatch(html, /type="submit"|>Lưu<|>Hủy</);
+  const editable = openModalMarkup(fields);
+  assert.match(editable, /data-cancel>Hủy<\/button>/);
+  assert.match(editable, /type="submit"[^>]*>Lưu<\/button>/);
+});
+
+test('Hướng dẫn riêng nằm dưới tiêu đề; nhãn nút theo thao tác và escape nội dung', () => {
+  const html = openModalMarkup([], {description:'Khách cần <đồng ý> lại.',submitLabel:'Gửi điều khoản'});
+  assert.match(html, /Khách cần &lt;đồng ý&gt; lại\./);
+  assert.match(html, /type="submit"[^>]*>Gửi điều khoản<\/button>/);
 });
