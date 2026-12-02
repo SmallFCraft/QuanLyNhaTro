@@ -23,6 +23,78 @@ test('Mỗi cách nhận phòng có tab và điều khiển tương ứng, khôn
   assert.doesNotMatch(byId('qrPin'), /value="[^"]+"/);
 });
 
+test('Footer khách thuê hiển thị nhận diện tĩnh, không còn trạng thái phòng hay ghi chú đồng bộ', () => {
+  const footer = html.match(/<footer class="tenant-footer">[\s\S]*?<\/footer>/)?.[0] ?? '';
+  assert.match(footer, /Nhà trọ Ngũ Hành Sơn/);
+  assert.match(footer, /An cư để an tâm/);
+  assert.doesNotMatch(footer, /tstatus-text|Dữ liệu được cập nhật|Chưa nhận phòng/);
+  assert.doesNotMatch(readFileSync(join(root, 'khachthue.css'), 'utf8'), /\.tenant-footer\s*>\s*span:last-child\s*\{[^}]*display:\s*none/);
+});
+
+test('Thẻ nhận phòng giữ chỗ cho các pane và không chuyển tiếp visibility của điều khiển', () => {
+  const css = readFileSync(join(root, 'khachthue.css'), 'utf8');
+  assert.match(css, /\.checkin-methods\s*\{[^}]*display:\s*grid\s*;/);
+  assert.match(css, /\.checkin-pane\s*\{[^}]*grid-area:\s*1\s*\/\s*1\s*;[^}]*visibility:\s*hidden\s*;/);
+  assert.match(css, /\.checkin-pane\.active\s*\{[^}]*visibility:\s*visible\s*;/);
+  assert.match(css, /\.checkin-pane,\s*\.checkin-pane\s+\*\s*\{\s*transition-property:\s*none\s*;/);
+  // PIN ngắn hơn: nội dung dồn lên đầu, khoảng dư xuống đáy thẻ.
+  assert.match(css, /#checkin-pin\s*\{[^}]*grid-template-rows:\s*auto auto auto\s*;[^}]*align-content:\s*start\s*;/);
+  assert.doesNotMatch(css, /#checkin-pin\s+\.field\s*\{[^}]*align-self:\s*center/);
+});
+
+test('Chuyển động Soft Glass và khung quét chỉ chạy theo trạng thái', () => {
+  const css = readFileSync(join(root, 'khachthue.css'), 'utf8');
+  assert.match(css, /@keyframes tenant-orb-drift/);
+  assert.match(css, /@keyframes tenant-rise/);
+  assert.match(css, /@keyframes tenant-scan/);
+  assert.match(css, /@keyframes tenant-hit/);
+  assert.match(css, /\.checkin-preview\.is-scanning::after/);
+  assert.match(css, /\.checkin-pane\.active\s*\{[^}]*animation:\s*tenant-pane-in/);
+  assert.match(css, /#qrPin\.is-ready/);
+});
+
+test('Quét trúng nháy khung rồi tự gỡ', () => {
+  const classes = new Set(), timers = [];
+  const preview = { classList: { add: c => classes.add(c), remove: c => classes.delete(c) } };
+  const ctx = {
+    document: { addEventListener() {}, getElementById: () => null, querySelector: s => s.includes('checkin-anh') ? preview : null },
+    setTimeout: fn => timers.push(fn),
+  };
+  runInNewContext(js, ctx);
+  ctx.flashCheckinPreview('checkin-anh');
+  assert.equal(classes.has('is-hit'), true);
+  timers.forEach(fn => fn());
+  assert.equal(classes.has('is-hit'), false);
+});
+
+test('Tổng quan có chuyển động riêng cho tab, thẻ cước, cảnh báo và toast', () => {
+  const css = readFileSync(join(root, 'khachthue.css'), 'utf8');
+  assert.match(css, /@keyframes tenant-bill-sweep/);
+  assert.match(css, /@keyframes tenant-underline/);
+  assert.match(css, /@keyframes tenant-shimmer/);
+  assert.match(css, /@keyframes tenant-toast-in/);
+  assert.match(css, /\.tenant-content\s*>\s*\.tab-pane\.active[^{]*\{[^}]*animation:\s*tenant-pane-in/);
+  assert.match(css, /\.tenant-tab-btn\.on::after\s*\{[^}]*animation:\s*tenant-underline/);
+  assert.match(css, /\.tenant-bill::after\s*\{[^}]*animation:\s*tenant-bill-sweep/);
+  assert.match(css, /\.alert-due:has\(\.tag\.unpaid\)\s*\{[^}]*animation:/);
+  assert.match(css, /body\.tenant-page\s+#modal-root\s*>\s*\.toast\s*\{[^}]*animation:\s*tenant-toast-in/);
+});
+
+test('PIN đủ 8 số bật trạng thái sẵn sàng', () => {
+  const states = {};
+  const input = { value: '', classList: { toggle: (c, on) => { states[c] = on; } } };
+  const ctx = { document: { addEventListener() {}, getElementById: () => null } };
+  runInNewContext(js, ctx);
+  ctx.syncPinReady(input);
+  assert.equal(states['is-ready'], false);
+  input.value = '1234567';
+  ctx.syncPinReady(input);
+  assert.equal(states['is-ready'], false);
+  input.value = '12345678';
+  ctx.syncPinReady(input);
+  assert.equal(states['is-ready'], true);
+});
+
 test('Chưa có hóa đơn không hiển thị tổng cước 0 đ', () => {
   const elements = {};
   const ctx = { document: { addEventListener() {}, getElementById(id) { return elements[id] ??= {}; } } };
@@ -47,7 +119,7 @@ test('Rời tab camera trong lúc chờ quyền thì không gắn luồng vào v
   let allow;
   let stopped = false;
   const ctx = {
-    document: { addEventListener() {}, getElementById: id => id === 'qrVideo' ? video : null },
+    document: { addEventListener() {}, getElementById: id => id === 'qrVideo' ? video : null, querySelector: () => null },
     navigator: { mediaDevices: { getUserMedia: () => new Promise(resolve => { allow = resolve; }) } },
     alertDialog() {},
   };
@@ -60,12 +132,118 @@ test('Rời tab camera trong lúc chờ quyền thì không gắn luồng vào v
   assert.equal(video.srcObject ?? null, null);
 });
 
+test('Khung xem trước đủ lớn cho camera và ảnh QR', () => {
+  const css = readFileSync(join(root, 'khachthue.css'), 'utf8');
+  const preview = css.match(/\.checkin-preview\s*\{[^}]*\}/)?.[0] ?? '';
+  assert.match(preview, /width:\s*100%/);
+  assert.match(preview, /aspect-ratio:\s*4\s*\/\s*3/);
+  assert.doesNotMatch(preview, /height:\s*(136px|300px)/);
+});
+
+function cameraScreen(state, storage = new Map(), navigationType = 'navigate') {
+  const permission = Object.assign(new EventTarget(), { state });
+  const video = { play: async () => {} };
+  const preview = { classes: new Set() };
+  preview.classList = {
+    add: c => preview.classes.add(c),
+    remove: c => preview.classes.delete(c),
+    toggle: (c, on) => { if (on) preview.classes.add(c); else preview.classes.delete(c); },
+  };
+  const pane = { id: 'checkin-camera', classList: { toggle(name, on) { this[name] = on; } } };
+  const elements = { qrVideo: video, 'btn-cam': {}, btnShowCheckin: {}, btnBackToOverview: {}, qrCameraStatus: {} };
+  const request = {};
+  let reloads = 0, requests = 0;
+  const ctx = {
+    document: {
+      addEventListener() {}, getElementById: id => elements[id] ?? null,
+      querySelectorAll: selector => selector === '.checkin-pane' ? [pane] : [],
+      querySelector: selector => selector === '#checkin-camera .checkin-preview' ? preview : null,
+      createElement: () => ({ getContext: () => ({}) }),
+    },
+    navigator: {
+      mediaDevices: { getUserMedia: () => new Promise((resolve, reject) => { requests++; Object.assign(request, { resolve, reject }); }) },
+      permissions: { query: async () => permission },
+    },
+    sessionStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
+    performance: { getEntriesByType: () => [{ type: navigationType }] },
+    location: { reload: () => { reloads++; } },
+    setInterval: () => 1, clearInterval() {}, alertDialog() {},
+  };
+  runInNewContext(js, ctx);
+  const track = { stopped: false, stop() { this.stopped = true; } };
+  return {
+    ctx, video, preview, pane, elements, request, track, stream: { getTracks: () => [track] },
+    changePermission(state) { permission.state = state; permission.dispatchEvent(new Event('change')); },
+    get reloads() { return reloads; }, get requests() { return requests; },
+  };
+}
+
+test('Cấp quyền lần đầu tải lại đúng một lần và tiếp tục mở camera', async () => {
+  const storage = new Map();
+  const prompt = cameraScreen('prompt', storage);
+  const starting = prompt.ctx.toggleCamera();
+  await new Promise(setImmediate);
+  assert.equal(prompt.requests, 1);
+  prompt.changePermission('granted');
+  prompt.changePermission('granted');
+  assert.equal(prompt.reloads, 1);
+  prompt.request.resolve(prompt.stream);
+  await starting;
+  assert.equal(prompt.track.stopped, true, 'Luồng trả về muộn không được gắn vào trang cũ');
+  assert.equal(prompt.video.srcObject, null);
+
+  const resumed = cameraScreen('granted', storage, 'reload');
+  resumed.ctx.resumeCameraAfterReload();
+  await new Promise(setImmediate);
+  assert.equal(resumed.elements.btnShowCheckin.hidden, true);
+  assert.equal(resumed.pane.classList.active, true);
+  assert.equal(resumed.requests, 1);
+  resumed.request.resolve(resumed.stream);
+  await new Promise(setImmediate);
+  assert.equal(resumed.video.srcObject, resumed.stream);
+  assert.equal(resumed.elements['btn-cam'].textContent, 'Tắt camera');
+  resumed.ctx.stopCamera();
+  resumed.ctx.resumeCameraAfterReload();
+  await new Promise(setImmediate);
+  assert.equal(resumed.requests, 1, 'Chỉ dùng lại yêu cầu mở camera một lần');
+  assert.equal(resumed.reloads, 0);
+});
+
+test('Camera bật thì khung quét chạy, tắt thì dọn', async () => {
+  const camera = cameraScreen('granted');
+  const starting = camera.ctx.toggleCamera();
+  await new Promise(setImmediate);
+  camera.request.resolve(camera.stream);
+  await starting;
+  assert.equal(camera.preview.classes.has('is-scanning'), true);
+  camera.ctx.stopCamera();
+  assert.equal(camera.preview.classes.has('is-scanning'), false);
+});
+
+test('Từ chối quyền hoặc rời tab không tải lại để mở camera', async () => {
+  for (const leave of [false, true]) {
+    const storage = new Map();
+    const camera = cameraScreen('prompt', storage);
+    const starting = camera.ctx.toggleCamera();
+    await new Promise(setImmediate);
+    if (leave) camera.ctx.stopCamera();
+    camera.changePermission(leave ? 'granted' : 'denied');
+    if (leave) camera.request.resolve(camera.stream);
+    else camera.request.reject(Object.assign(new Error(), { name: 'NotAllowedError' }));
+    await starting;
+    assert.equal(camera.reloads, 0);
+    assert.equal(storage.size, 0);
+    assert.equal(camera.video.srcObject, null);
+    assert.equal(camera.elements['btn-cam'].disabled, false);
+  }
+});
+
 function paymentScreen(invoicesFor) {
   const ids = ['rc-total', 'rc-due-tag', 'rc-trang_thai-tag', 'pay-qr', 'btn-copy-transfer', 'pay-check-note', 'tenant-page-indicator', 'btnShowCheckin', 'btnBackToOverview'];
   const elements = Object.fromEntries(ids.map(id => [id, {}]));
   const clipboard = [], tones = [];
   const ctx = {
-    document: { addEventListener() {}, getElementById: id => elements[id] ?? null },
+    document: { addEventListener() {}, getElementById: id => elements[id] ?? null, querySelector: () => null },
     navigator: { clipboard: { writeText: text => clipboard.push(text) } }, URLSearchParams,
     window: { bridge: { call: async (action, { page, soLuongMoiTrang }) => {
       if (action === 'CAU_HINH_LAY') return { tenNganHang: 'BANK_TEST', soTaiKhoan: 'ACCOUNT_TEST', mauQr: 'compact' };
@@ -93,12 +271,21 @@ test('QR chuyển khoản dùng đúng cấu hình công khai của máy chủ',
   assert.match(qr, /amount=100000/);
 });
 
+test('Hóa đơn chưa thu giải thích cần chủ trọ hoặc quản lý xác nhận, không hứa tự kiểm tra ngân hàng', async () => {
+  const { ctx, elements } = paymentScreen(() => [latestBill]);
+  await ctx.loadTenantInvoices();
+  await ctx.kiemTraThanhToan();
+  const feedback = elements['pay-check-note'].textContent;
+  assert.match(feedback, /(?:[Cc]hủ trọ|[Qq]uản lý).*xác nhận/);
+  assert.doesNotMatch(feedback, /tự kiểm tra|tự động|mỗi phút/);
+});
+
 test('Chỉ xác nhận thanh toán khi dữ liệu mới ghi đã thu cho đúng kỳ', async () => {
   for (const [response, feedback] of [
     [() => { throw new Error('Mất kết nối'); }, /Không kiểm tra được/],
     [() => [], /Chưa có xác nhận/],
     [() => [{ ...latestBill, id: 42, trangThai: 'DaThu' }], /Chưa có xác nhận/],
-    [() => [latestBill], /Chưa thấy chuyển khoản/],
+    [() => [latestBill], /Chưa có xác nhận thanh toán/],
     [() => [{ ...latestBill, trangThai: 'DaThu' }], /Đã ghi nhận/],
   ]) {
     let read = () => [latestBill];

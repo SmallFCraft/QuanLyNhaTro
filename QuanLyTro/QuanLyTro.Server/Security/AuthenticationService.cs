@@ -6,7 +6,7 @@ namespace QuanLyTro.Server.Security;
 
 /// <summary>
 /// Đăng nhập/đăng xuất. Thông báo sai dùng chung để không tiết lộ tài khoản tồn tại.
-/// Lockout: 5 sai liên tiếp theo username → khóa 1 phút (TimeProvider injectable để test).
+/// Lockout: 5 sai liên tiếp theo tài khoản → khóa 1 phút (TimeProvider injectable để test).
 /// </summary>
 public sealed class AuthenticationService
 {
@@ -30,31 +30,30 @@ public sealed class AuthenticationService
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
             throw new ValidationException("Vui lòng nhập tên đăng nhập và mật khẩu.");
 
-        // Kiểm tra khóa tạm trước khi xác định thông báo sai
-        var now = _clock.GetUtcNow();
-        if (_failures.TryGetValue(username, out var f) && f.LockUntil > now)
-            throw new AccountLockedException($"Tài khoản tạm khóa, thử lại sau {(int)Math.Ceiling((f.LockUntil - now).TotalSeconds)} giây.");
-
         var rows = await _db.QueryAsync(
             @"SELECT id, ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id, chuyen_mon, bi_khoa
               FROM tai_khoan WHERE ten_dang_nhap = @u LIMIT 1", new { u = username });
         var row = rows.Count == 1 ? rows[0] : null;
+        var failureKey = row is null ? null : (string)row["ten_dang_nhap"]!;
+        var now = _clock.GetUtcNow();
+        if (failureKey is not null && _failures.TryGetValue(failureKey, out var f) && f.LockUntil > now)
+            throw new AccountLockedException($"Tài khoản tạm khóa, thử lại sau {(int)Math.Ceiling((f.LockUntil - now).TotalSeconds)} giây.");
 
         if (row is null || !PasswordHasher.Verify(password, (string)row["mat_khau_hash"]!))
         {
-            RecordFailure(username, now);
+            if (failureKey is not null) RecordFailure(failureKey, now);
             throw new AuthenticationFailedException();
         }
         if (Convert.ToInt32(row["bi_khoa"]) == 1)
             throw new AccountLockedException("Tài khoản đã bị khóa. Liên hệ chủ trọ.");
 
-        _failures.TryRemove(username, out _);
+        _failures.TryRemove(failureKey!, out _);
 
         var token = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))
             .Replace('+', '-').Replace('/', '_');
         var session = new SessionInfo(
             Convert.ToInt32(row["id"]),
-            username,
+            (string)row["ten_dang_nhap"]!,
             Enum.Parse<VaiTroNguoiDung>((string)row["vai_tro"]!),
             row["khu_tro_id"] is null or DBNull ? null : Convert.ToInt32(row["khu_tro_id"]),
             row["chuyen_mon"] is null or DBNull ? null : Enum.Parse<ChuyenMonNhanVien>((string)row["chuyen_mon"]!),
@@ -71,9 +70,8 @@ public sealed class AuthenticationService
             _ => (1, DateTimeOffset.MinValue),
             (_, prev) =>
             {
-                // Nếu đã từng khóa và thời khóa đã qua → đếm lại từ đầu.
-                var continuing = prev.LockUntil <= now;
-                var next = continuing ? prev.Count + 1 : 1;
+                if (prev.LockUntil > now) return prev;
+                var next = prev.LockUntil == DateTimeOffset.MinValue ? prev.Count + 1 : 1;
                 return next >= MaxFailures
                     ? (next, now.Add(LockDuration))
                     : (next, DateTimeOffset.MinValue);

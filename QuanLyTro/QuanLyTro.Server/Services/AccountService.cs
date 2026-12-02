@@ -14,11 +14,13 @@ public sealed class AccountService
 {
     private readonly Database _db;
     private readonly SessionStore _sessions;
+    private readonly AuthenticationService _auth;
 
     public AccountService(Database db, SessionStore sessions)
     {
         _db = db;
         _sessions = sessions;
+        _auth = new AuthenticationService(db, sessions);
     }
 
     // ---- Đăng nhập/đăng xuất/đổi mật khẩu ----
@@ -27,8 +29,7 @@ public sealed class AccountService
     {
         var username = GetString(data, "tenDangNhap") ?? throw new ValidationException("Thiếu tên đăng nhập.");
         var password = GetString(data, "matKhau") ?? throw new ValidationException("Thiếu mật khẩu.");
-        var auth = new AuthenticationService(_db, _sessions);
-        var session = await auth.LoginAsync(username, password);
+        var session = await _auth.LoginAsync(username, password);
         return new
         {
             token = session.Token,
@@ -180,9 +181,17 @@ public sealed class AccountService
         var tenDangNhap = GetString(data, "tenDangNhap") ?? throw new ValidationException("Thiếu tên đăng nhập.");
         var matKhauMoi = GetString(data, "matKhauMoi") ?? throw new ValidationException("Thiếu mật khẩu mới.");
         if (matKhauMoi.Length < 6) throw new ValidationException("Mật khẩu mới phải có ít nhất 6 ký tự.");
+        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy))
+            throw new NotFoundOrDeniedException();
         var n = await _db.ExecuteAsync(
-            "UPDATE tai_khoan SET mat_khau_hash = @h, ngay_cap_nhat = NOW() WHERE ten_dang_nhap = @u",
-            new { h = PasswordHasher.Hash(matKhauMoi), u = tenDangNhap });
+            @"UPDATE tai_khoan tk
+              LEFT JOIN ho_so_khach_thue hs ON hs.tai_khoan_id = tk.id
+              LEFT JOIN phong p ON p.id = hs.phong_id
+              SET tk.mat_khau_hash = @h, tk.ngay_cap_nhat = NOW()
+              WHERE tk.ten_dang_nhap = @u
+                AND (@owner = 1 OR (tk.vai_tro = 'KhachThue' AND p.khu_tro_id = @site))",
+            new { h = PasswordHasher.Hash(matKhauMoi), u = tenDangNhap,
+                owner = session.VaiTro == VaiTroNguoiDung.ChuTro ? 1 : 0, site = session.KhuTroId });
         if (n == 0) throw new NotFoundOrDeniedException();
         return new { ok = true };
     }
@@ -230,18 +239,23 @@ public sealed class AccountService
     public async Task<object> UpdateRolePermissionsAsync(SessionInfo session, JsonElement data)
     {
         var vaiTro = GetString(data, "vaiTro") ?? throw new ValidationException("Thiếu vai trò.");
-        if (!Enum.TryParse<VaiTroNguoiDung>(vaiTro, out _))
+        if (!Enum.TryParse<VaiTroNguoiDung>(vaiTro, out var role) || vaiTro != role.ToString())
             throw new ValidationException("Vai trò không hợp lệ.");
         var revocations = data.TryGetProperty("thuHoi", out var revokeEl) && revokeEl.ValueKind == JsonValueKind.Array
             ? revokeEl.EnumerateArray().Select(a => a.GetString()).Where(a => !string.IsNullOrEmpty(a)).ToArray()
             : Array.Empty<string?>();
+        var grants = data.TryGetProperty("capQuyen", out var grantEl) && grantEl.ValueKind == JsonValueKind.Array
+            ? grantEl.EnumerateArray().Select(a => a.GetString()).OfType<string>().Where(a => a.Length > 0).ToArray()
+            : Array.Empty<string>();
+        if (role == VaiTroNguoiDung.CongAn && grants.Any(action => !DefaultPermissions.Allowed(role, action)))
+            throw new BusinessRuleException("Công an chỉ được cấp quyền tra cứu, xuất báo cáo và quản lý tài khoản của mình.");
         // Validate the protected role before persisting its customized marker.
-        if (vaiTro == VaiTroNguoiDung.ChuTro.ToString() &&
+        if (role == VaiTroNguoiDung.ChuTro &&
             revocations.Any(action => action == ActionNames.DANG_NHAP || action == ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO))
             throw new BusinessRuleException("Không thể thu hồi quyền nền của Chủ trọ.");
         if (await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro_tuy_chinh WHERE vai_tro=@v", new { v = vaiTro }) == 0 &&
             await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro WHERE vai_tro=@v", new { v = vaiTro }) == 0)
-            foreach (var action in DefaultPermissions.ActionsFor(Enum.Parse<VaiTroNguoiDung>(vaiTro)))
+            foreach (var action in DefaultPermissions.ActionsFor(role))
                 await _db.ExecuteAsync(
                     "INSERT IGNORE INTO quyen_vai_tro (vai_tro, hanh_dong) VALUES (@v, @a)",
                     new { v = vaiTro, a = action });
@@ -250,17 +264,10 @@ public sealed class AccountService
             await _db.ExecuteAsync(
                 "DELETE FROM quyen_vai_tro WHERE vai_tro = @v AND hanh_dong = @a",
                 new { v = vaiTro, a = action });
-        if (data.TryGetProperty("capQuyen", out var grantEl) && grantEl.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var a in grantEl.EnumerateArray())
-            {
-                var action = a.GetString();
-                if (string.IsNullOrEmpty(action)) continue;
-                await _db.ExecuteAsync(
-                    "INSERT IGNORE INTO quyen_vai_tro (vai_tro, hanh_dong) VALUES (@v, @a)",
-                    new { v = vaiTro, a = action });
-            }
-        }
+        foreach (var action in grants)
+            await _db.ExecuteAsync(
+                "INSERT IGNORE INTO quyen_vai_tro (vai_tro, hanh_dong) VALUES (@v, @a)",
+                new { v = vaiTro, a = action });
         return new { ok = true };
     }
 

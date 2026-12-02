@@ -12,17 +12,21 @@ namespace QuanLyTro.Tests;
 [TestClass]
 public class ResponseShapeTests
 {
+    private readonly IsolatedTestDb _isolated = new();
     private Database _db = null!;
     private SessionStore _sessions = null!;
     private RequestRouter _router = null!;
     private AuthenticationService _auth = null!;
     private string _congAnToken = null!;
 
+    [TestCleanup]
+    public async Task Cleanup() => await _isolated.DisposeAsync();
+
     [TestInitialize]
     public async Task Setup()
     {
-        await TestDb.ResetAsync();
-        _db = TestDb.Create();
+        await _isolated.InitializeAsync();
+        _db = _isolated.Db;
         await new SchemaInitializer(_db).InitializeAsync();
         _sessions = new SessionStore();
         _auth = new AuthenticationService(_db, _sessions);

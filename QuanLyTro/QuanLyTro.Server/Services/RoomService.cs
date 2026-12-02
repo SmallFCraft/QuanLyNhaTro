@@ -28,7 +28,7 @@ public sealed class RoomService
         // QuanLy: chỉ khu của session; ChuTro/LeTan/CongAn: thấy hết (hoặc lọc theo tham số nếu ChuTro)
         var requested = AccountService.GetOptionalInt(data, "khuTroId");
         var khuId = session.VaiTro == VaiTroNguoiDung.QuanLy
-            ? session.KhuTroId
+            ? session.KhuTroId ?? throw new NotFoundOrDeniedException()
             : requested;
         var rows = await _repo.RoomsAsync(khuId);
         return rows.Select(RoomDto).ToArray();

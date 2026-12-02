@@ -6,7 +6,7 @@
   <title>Sổ phòng của tôi — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="../shared/css/base.css?v=2" />
-  <link rel="stylesheet" href="khachthue.css?v=3" />
+  <link rel="stylesheet" href="khachthue.css?v=10" />
 </head>
 <body class="glass-role-compat tenant-page">
   <svg class="tenant-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -28,7 +28,7 @@
       <header class="tenant-topbar userbar">
         <div class="tenant-brand">
           <span class="tenant-brand-mark"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-home"/></svg></span>
-          <span><strong>Nhà trọ Ngũ Hành Sơn</strong><small>Cổng khách thuê</small></span>
+          <span><strong>Nhà trọ Ngũ Hành Sơn</strong></span>
         </div>
         <div class="tenant-account">
           <span id="tname">Khách thuê</span>
@@ -117,22 +117,43 @@
         </section>
         <section id="tab-nhan-phong" class="tab-pane" aria-labelledby="checkinTitle" tabindex="0">
           <div class="tenant-checkin-layout">
-            <div class="tenant-checkin-guide"><svg class="tenant-checkin-icon" aria-hidden="true"><use href="#ti-qr"/></svg><h2 id="checkinTitle">Nhận phòng của bạn</h2><p>Dùng mã QR hoặc PIN trên phiếu bàn giao để kích hoạt phòng thuê.</p><ol><li>Chuẩn bị phiếu bàn giao từ chủ trọ.</li><li>Chọn ảnh QR, camera hoặc nhập PIN.</li><li>Kiểm tra thông báo xác nhận từ hệ thống.</li></ol><p class="tenant-muted">Mã chỉ dùng một lần. Không chia sẻ mã nhận phòng với người khác.</p></div>
+            <div class="tenant-checkin-guide"><svg class="tenant-checkin-icon" aria-hidden="true"><use href="#ti-qr"/></svg><h2 id="checkinTitle">Nhận phòng của bạn</h2><p>Dùng mã QR hoặc PIN trên phiếu bàn giao để kích hoạt phòng thuê.</p><ol><li>Chuẩn bị phiếu bàn giao từ chủ trọ.</li><li>Chọn ảnh QR, camera hoặc nhập PIN.</li><li>Kiểm tra thông báo xác nhận từ hệ thống.</li></ol><p class="tenant-muted">Mã chỉ dùng một lần. Không chia sẻ mã nhận phòng với người khác.</p>
+              <div id="checkin-booking-prompt" class="checkin-booking-prompt" hidden>
+                <h3>Chưa có mã nhận phòng?</h3>
+                <p>Hẹn xem phòng trước. Sau khi chốt hợp đồng, quản lý sẽ giao QR hoặc PIN để bạn nhận phòng.</p>
+                <button type="button" class="btn btn-primary" id="btnTenantBookRoom">Đặt lịch xem phòng<svg class="tenant-icon" aria-hidden="true"><use href="#ti-arrow"/></svg></button>
+              </div>
+            </div>
             <div class="card checkin-card">
               <div class="method-tabs" id="checkinTabs" role="tablist" aria-label="Cách nhận phòng">
                 <button type="button" id="method-anh" class="tab method-btn on" data-tab="anh" role="tab" aria-selected="true" aria-controls="checkin-anh">Ảnh QR</button>
                 <button type="button" id="method-camera" class="tab method-btn" data-tab="camera" role="tab" aria-selected="false" aria-controls="checkin-camera" tabindex="-1">Camera</button>
                 <button type="button" id="method-pin" class="tab method-btn" data-tab="pin" role="tab" aria-selected="false" aria-controls="checkin-pin" tabindex="-1">Mã PIN</button>
               </div>
-              <div id="checkin-anh" class="checkin-pane active" role="tabpanel" aria-labelledby="method-anh"><svg class="tenant-upload-icon" aria-hidden="true"><use href="#ti-qr"/></svg><h3>Chọn ảnh phiếu QR</h3><p class="tenant-muted">Ảnh cần rõ nét và nhìn thấy trọn mã QR.</p><div class="field"><label for="qrFile">Ảnh QR (PNG/JPG)</label><input id="qrFile" class="input" type="file" accept="image/png,image/jpeg" /></div><canvas id="qrCanvas" class="qr-canvas" hidden></canvas></div>
-              <div id="checkin-camera" class="checkin-pane" role="tabpanel" aria-labelledby="method-camera"><h3>Quét mã bằng camera</h3><p class="tenant-muted">Chỉ cấp quyền camera khi bạn chọn bắt đầu quét.</p><video id="qrVideo" class="qr-video" autoplay muted playsinline aria-label="Camera quét QR nhận phòng"></video><button type="button" class="btn btn-secondary" id="btn-cam">Bật camera</button></div>
-              <div id="checkin-pin" class="checkin-pane" role="tabpanel" aria-labelledby="method-pin"><h3>Nhập mã trên phiếu bàn giao</h3><p class="tenant-muted" id="pinHint">PIN gồm 8 chữ số do chủ trọ cung cấp.</p><div class="field"><label for="qrPin">Mã PIN nhận phòng</label><input id="qrPin" class="input pin-inp" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" aria-describedby="pinHint" /></div><button type="button" class="btn btn-primary" id="btnTenantCheckinSubmit">Xác nhận nhận phòng</button></div>
+              <div class="checkin-methods">
+                <div id="checkin-anh" class="checkin-pane active" role="tabpanel" aria-labelledby="method-anh">
+                  <h3>Chọn ảnh phiếu QR</h3><p class="tenant-muted" id="qrImageHint">Ảnh cần rõ nét và nhìn thấy trọn mã QR.</p>
+                  <div class="checkin-preview"><svg class="tenant-upload-icon" aria-hidden="true"><use href="#ti-qr"/></svg><canvas id="qrCanvas" class="qr-canvas" hidden></canvas></div>
+                  <div class="field"><label for="qrFile">Ảnh QR (PNG/JPG)</label><input id="qrFile" class="input" type="file" accept="image/png,image/jpeg" aria-describedby="qrImageHint" /></div>
+                </div>
+                <div id="checkin-camera" class="checkin-pane" role="tabpanel" aria-labelledby="method-camera">
+                  <h3>Quét mã bằng camera</h3><p class="tenant-muted" id="qrCameraStatus" role="status">Chọn Bật camera để quét mã QR.</p>
+                  <div class="checkin-preview"><video id="qrVideo" class="qr-video" autoplay muted playsinline aria-label="Camera quét QR nhận phòng"></video></div>
+                  <button type="button" class="btn btn-secondary" id="btn-cam">Bật camera</button>
+                </div>
+                <div id="checkin-pin" class="checkin-pane" role="tabpanel" aria-labelledby="method-pin">
+                  <h3>Nhập mã trên phiếu bàn giao</h3><p class="tenant-muted" id="pinHint">PIN gồm 8 chữ số do chủ trọ cung cấp.</p>
+                  <div class="field"><label for="qrPin">Mã PIN nhận phòng</label><input id="qrPin" class="input pin-inp" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" aria-describedby="pinHint" /></div>
+                  <button type="button" class="btn btn-primary" id="btnTenantCheckinSubmit">Xác nhận nhận phòng</button>
+                </div>
+              </div>
               <button type="button" class="btn btn-ghost" id="btnBackToOverview">Quay lại sổ phòng</button>
             </div>
           </div>
         </section>
+        <section id="tenant-onboarding" class="tenant-onboarding" hidden aria-label="Lịch xem phòng và tiến trình thuê"></section>
       </main>
-      <footer class="tenant-footer"><span id="tstatus-text">Cổng khách thuê</span><span>Dữ liệu được cập nhật từ máy chủ</span></footer>
+      <footer class="tenant-footer"><span>Nhà trọ Ngũ Hành Sơn</span><span>An cư để an tâm</span></footer>
     </div>
   </section>
   <div id="tenant-live" class="tenant-sr-only" aria-live="polite" aria-atomic="true"></div>
@@ -142,6 +163,6 @@
   <script src="../shared/js/ui.js?v=2"></script>
   <script src="../shared/js/chrome.js?v=3"></script>
   <script src="../shared/js/vendor/jsqr.min.js?v=2"></script>
-  <script src="js/khach_thue.js?v=3"></script>
+  <script src="js/khach_thue.js?v=8"></script>
 </body>
 </html>

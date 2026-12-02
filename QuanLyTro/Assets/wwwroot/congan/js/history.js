@@ -50,7 +50,9 @@ async function loadHistory() {
 async function exportHistory() {
   const { from, to } = historyRange();
   try {
-    const rows = await window.bridge.call('LICH_SU_CU_TRU_LAY', { from, to, soPhong: null, loaiBienDong: null }) || [];
+    const soPhong = document.getElementById('p-hist-room')?.value || null;
+    const loaiBienDong = document.getElementById('p-hist-type')?.value || null;
+    const rows = await window.bridge.call('LICH_SU_CU_TRU_LAY', { from, to, soPhong, loaiBienDong }) || [];
     const cell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
     const lines = [['Ho ten', 'So phong', 'Loai bien dong', 'Ngay', 'Ghi chu'].map(cell).join(',')]
       .concat(rows.map(h => [h.hoTen, h.soPhong, h.loaiBienDong ?? h.eventType, h.ngayBienDong ?? h.eventDate, h.ghiChu].map(cell).join(',')));

@@ -13,33 +13,27 @@ public sealed class SuCoRepository
     private const string OrderBy =
         @"ORDER BY FIELD(sc.muc_do,'KhanCap','Cao','TrungBinh','Thap'), sc.tao_luc DESC, sc.id DESC";
 
-    public Task<int> InsertAsync(int phongId, int nguoiBaoCaoId, string mucDo, string moTa) =>
+    public Task<int> InsertAsync(int phongId, int nguoiBaoCaoId, string mucDo, string moTa, bool requireAssignment) =>
         _db.ExecuteAsync(
             @"INSERT INTO su_co (phong_id, nguoi_bao_cao_id, muc_do, mo_ta)
-              VALUES (@p, @nb, @md, @mt)",
-            new { p = phongId, nb = nguoiBaoCaoId, md = mucDo, mt = moTa });
+              SELECT @p, @nb, @md, @mt
+              WHERE @requireAssignment = 0 OR EXISTS (
+                  SELECT 1 FROM lich_kiem_tra WHERE phong_id = @p AND nhan_vien_id = @nb
+              )",
+            new { p = phongId, nb = nguoiBaoCaoId, md = mucDo, mt = moTa, requireAssignment });
 
-    /// <summary>ChuTro: tất cả; QuanLy: lọc theo khu (qua phong.khu_tro_id); null: tất cả.</summary>
-    public Task<List<Dictionary<string, object?>>> LayTheoKhuAsync(int? khuTroId) =>
-        khuTroId.HasValue
-            ? _db.QueryAsync(
-                $@"SELECT sc.*, p.so_phong, p.khu_tro_id, khu.ten_khu_tro,
-                          tk.ho_ten AS ten_nguoi_bao
-                   FROM su_co sc
-                   JOIN phong p ON p.id = sc.phong_id
-                   JOIN khu_tro khu ON khu.id = p.khu_tro_id
-                   JOIN tai_khoan tk ON tk.id = sc.nguoi_bao_cao_id
-                   WHERE p.khu_tro_id = @khu
-                   {OrderBy}",
-                new { khu = khuTroId.Value })
-            : _db.QueryAsync(
-                $@"SELECT sc.*, p.so_phong, p.khu_tro_id, khu.ten_khu_tro,
-                          tk.ho_ten AS ten_nguoi_bao
-                   FROM su_co sc
-                   JOIN phong p ON p.id = sc.phong_id
-                   JOIN khu_tro khu ON khu.id = p.khu_tro_id
-                   JOIN tai_khoan tk ON tk.id = sc.nguoi_bao_cao_id
-                   {OrderBy}");
+    public Task<List<Dictionary<string, object?>>> LayTheoKhuAsync(int? khuTroId, int? nguoiBaoCaoId) =>
+        _db.QueryAsync(
+            $@"SELECT sc.*, p.so_phong, p.khu_tro_id, khu.ten_khu_tro,
+                      tk.ho_ten AS ten_nguoi_bao
+               FROM su_co sc
+               JOIN phong p ON p.id = sc.phong_id
+               JOIN khu_tro khu ON khu.id = p.khu_tro_id
+               JOIN tai_khoan tk ON tk.id = sc.nguoi_bao_cao_id
+               WHERE (@khu IS NULL OR p.khu_tro_id = @khu)
+                 AND (@nb IS NULL OR sc.nguoi_bao_cao_id = @nb)
+               {OrderBy}",
+            new { khu = khuTroId, nb = nguoiBaoCaoId });
 
     public Task<Dictionary<string, object?>?> GetByIdAsync(int id) =>
         _db.QueryAsync(

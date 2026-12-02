@@ -29,9 +29,11 @@ async function loadTenantInvoices() {
     // BR-19: chỉ hiện màn nhận phòng khi server xác nhận khach_thue.phong_id IS NULL.
     // KHÔNG suy từ số hóa đơn — khách vừa nhận phòng chưa phát sinh kỳ cước nào vẫn phải vào app.
     if (tenantRoomId === null) {
-      showCheckinScreen(true);
+      await loadTenantOnboarding();
       return;
     }
+    document.getElementById('tenant-onboarding')?.setAttribute('hidden', '');
+    document.getElementById('btnTenantReportIssue')?.removeAttribute('hidden');
     if (previousRoom !== tenantRoomId || !document.getElementById('tab-nhan-phong')?.classList.contains('active')) {
       showCheckinScreen(false);
     }
@@ -47,6 +49,74 @@ async function loadTenantInvoices() {
   }
   await refreshTenantSummary();
   await loadPaymentConfig();
+}
+
+async function loadTenantOnboarding() {
+  const host = document.getElementById('tenant-onboarding');
+  const contract = await window.bridge.call('HOP_DONG_CUA_TOI', {});
+  const pending = contract?.trangThai === 'ChoNhanPhong';
+  showCheckinScreen(true);
+  host.hidden = false;
+  document.getElementById('tenantTabs').style.display = 'none';
+  document.getElementById('btnShowCheckin').hidden = true;
+  document.getElementById('btnTenantReportIssue').hidden = true;
+  document.getElementById('checkin-booking-prompt').hidden = pending;
+  host.innerHTML = (pending
+    ? `<div class="tenant-pending-contract"><h2>Hợp đồng chờ nhận phòng — ${esc(contract.soPhong)}</h2><p>${esc(contract.ngayBatDau)} đến ${esc(contract.ngayKetThuc)} · ${esc(fmtMoney(contract.giaThue))} đ/tháng.</p>${contract.dieuKhoan ? `<section class="tenant-contract-terms"><h3>Điều khoản phiên bản ${esc(contract.phienBanDieuKhoan)}</h3><p>${esc(contract.dieuKhoan)}</p><p>Phản hồi trước: ${esc(fmtDate(contract.hanPhanHoi))}</p>${contract.phanHoi === 'DongY' ? '<p role="status">Bạn đã đồng ý. Quản lý sẽ cấp mã sau khi xác nhận tiền cọc (nếu có).</p>' : contract.phanHoi ? '<p role="status">Yêu cầu của bạn đã được ghi nhận.</p>' : `<button class="btn btn-primary" type="button" data-contract-response="agree" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Đồng ý điều khoản</button> <button class="btn btn-secondary" type="button" data-contract-response="reject" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Từ chối hợp đồng</button>`}</section>` : '<p>Hợp đồng cũ chưa có bản điều khoản xác nhận trong ứng dụng. Hãy liên hệ quản lý để được gửi bản mới.</p>'}<p>QR/PIN nhận phòng chỉ xuất hiện sau khi bạn đồng ý và quản lý xác nhận đủ tiền cọc (nếu có).</p></div>`
+    : '') + '<div class="tenant-section-heading"><h2>Lịch xem phòng của tôi</h2><span class="tenant-muted">Theo dõi tiến trình thuê</span></div><div id="tenant-bookings" role="status">Đang tải lịch…</div><details class="tenant-claim"><summary>Đã đặt lịch khi chưa đăng nhập?</summary><form id="tenant-claim-form"><div class="field"><label for="tenant-claim-code">Mã tra cứu lịch đã đặt</label><input id="tenant-claim-code" class="input" name="maTraCuu" autocomplete="off" required placeholder="Nhập mã đã nhận khi đặt lịch" /></div><button class="btn btn-secondary" type="submit">Nhận lịch vào tài khoản</button></form></details>';
+  host.querySelectorAll('[data-contract-response]').forEach(button => button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const action = button.dataset.contractResponse === 'agree' ? 'HOP_DONG_DONG_Y' : 'HOP_DONG_TU_CHOI';
+      await window.bridge.call(action, { hopDongId: Number(button.dataset.id), phienBan: Number(button.dataset.version) });
+      toast(button.dataset.contractResponse === 'agree' ? 'Đã ghi nhận đồng ý điều khoản.' : 'Đã ghi nhận từ chối hợp đồng.', 'ok');
+      await loadTenantOnboarding();
+    } catch (error) { toast(error.message, 'err'); }
+    finally { button.disabled = false; }
+  }));
+  host.querySelector('#tenant-claim-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button');
+    button.disabled = true;
+    try { await window.bridge.call('DAT_LICH_NHAN', { maTraCuu: host.querySelector('#tenant-claim-code').value.trim() }); await loadTenantOnboarding(); }
+    catch (error) { toast(error.message, 'err'); }
+    finally { button.disabled = false; }
+  });
+  const bookings = await window.bridge.call('DAT_LICH_CUA_TOI', {});
+  const state = { ChoDuyet: 'Chờ duyệt lịch', DaDuyet: 'Lịch đã duyệt', DangLam: 'Đang xem phòng', HoanThanh: 'Đã xem phòng', TuChoi: 'Lịch bị từ chối' };
+  document.getElementById('tenant-bookings').innerHTML = bookings.length ? '<ul>' + bookings.map(row => {
+    const status = row.hopDongTrangThai === 'HieuLuc' ? 'Đã nhận phòng'
+      : row.hopDongTrangThai === 'ChoNhanPhong' ? 'Hợp đồng chờ nhận phòng'
+      : row.hopDongTrangThai === 'ChamDut' ? 'Hợp đồng đã chấm dứt'
+      : row.trangThai === 'TuChoi' ? state.TuChoi
+      : row.daXacNhan ? 'Đã xác nhận tài khoản, chờ hợp đồng'
+      : row.daChuyenThue ? 'Chờ quản lý xác nhận CCCD'
+      : state[row.trangThai] || row.trangThai;
+    return `<li class="tenant-booking-row"><div><strong>Phòng ${esc(row.soPhong)}</strong><p>${esc(fmtDate(row.thoiGian))}</p></div><span class="tag">${esc(status)}</span></li>`;
+  }).join('') + '</ul>' : '<p class="tenant-booking-empty">Bạn chưa có lịch hẹn. Chọn “Đặt lịch xem phòng” ở trên để bắt đầu.</p>';
+}
+
+async function openTenantBooking() {
+  const button = document.getElementById('btnTenantBookRoom');
+  if (button) button.disabled = true;
+  try {
+    const rooms = await window.bridge.call('PHONG_LAY_TRONG_PUBLIC', {});
+    if (!rooms.length) return alertDialog('Hiện chưa có phòng trống. Bạn hãy quay lại sau.', 'Chưa có phòng phù hợp', 'info');
+    openModal({ title: 'Đặt lịch xem phòng', fields: [
+      { name: 'phongId', label: 'Phòng muốn xem', type: 'select', required: true,
+        options: rooms.map(room => ({ value: room.phongId, label: `${room.tenKhu} / ${room.soPhong} · ${fmtMoney(room.giaThue)} đ/tháng` })) },
+      { name: 'hoTen', label: 'Họ tên liên hệ', required: true },
+      { name: 'soDienThoai', label: 'Số điện thoại liên hệ', type: 'tel', required: true },
+      { name: 'thoiGian', label: 'Thời gian hẹn xem', type: 'datetime-local', required: true }
+    ], onSubmit: async values => {
+      const phongId = Number(values.phongId);
+      if (!rooms.some(room => room.phongId === phongId)) throw new Error('Vui lòng chọn phòng trong danh sách.');
+      await window.bridge.call('KHACH_THUE_DAT_LICH', { phongId, hoTen: values.hoTen, soDienThoai: values.soDienThoai, thoiGian: values.thoiGian });
+      toast('Đã gửi lịch xem phòng. Bạn có thể theo dõi lịch ngay bên dưới.', 'ok');
+      await loadTenantOnboarding();
+    } });
+  } catch (error) { toast(error.message, 'err'); }
+  finally { if (button) button.disabled = false; }
 }
 
 function showCheckinScreen(show) {
@@ -89,7 +159,7 @@ function setText(id, text) {
   if (el) el.textContent = text;
 }
 
-// BR-19: đồng bộ userbar + headline + statusstrip theo trạng thái nhận phòng.
+// BR-19: đồng bộ userbar + headline theo trạng thái nhận phòng.
 // tenantRoomId === null → khách chưa có phòng, mọi cụm header phải nói "chưa nhận phòng",
 // KHÔNG được để lại số phòng / tiêu đề hóa đơn của shell tĩnh.
 function syncTenantRoomHeader() {
@@ -100,9 +170,8 @@ function syncTenantRoomHeader() {
     : (hasRoom ? `P.${tenantRoomId}` : '');
 
   setText('troom-userbar-text', hasRoom ? `Phòng ${roomLabel}` : (tenantLoadError ? 'Chưa tải được phòng' : 'Chưa nhận phòng'));
-  setText('thead-badge', hasRoom ? 'Theo dõi cước, xem hóa đơn và thông tin phòng thuê.' : (tenantLoadError ? 'Không tải được dữ liệu. Vui lòng kiểm tra kết nối và thử lại.' : 'Kích hoạt phòng thuê bằng mã trên phiếu bàn giao.'));
+  setText('thead-badge', hasRoom ? 'Theo dõi cước, xem hóa đơn và thông tin phòng thuê.' : (tenantLoadError ? 'Không tải được dữ liệu. Vui lòng kiểm tra kết nối và thử lại.' : 'Đặt lịch xem phòng, theo dõi yêu cầu và nhận phòng sau khi có hợp đồng.'));
   setText('thead-title', 'Sổ phòng của tôi');
-  setText('tstatus-text', hasRoom ? `Phòng ${roomLabel}` : (tenantLoadError ? 'Chưa tải được phòng' : 'Chưa nhận phòng'));
   setText('troom-badge', hasRoom ? roomLabel : (tenantLoadError ? 'Chưa tải được thông tin phòng' : 'Chưa nhận phòng'));
 }
 
@@ -141,11 +210,25 @@ function announceTenant(msg) {
   if (live) live.textContent = msg;
 }
 
+/** Nháy khung xem trước khi đã đọc được mã — chỉ phản hồi thị giác, không phải xác nhận của máy chủ. */
+function flashCheckinPreview(paneId) {
+  const box = document.querySelector(`#${paneId} .checkin-preview`);
+  if (!box) return;
+  box.classList.remove('is-hit');
+  box.classList.add('is-hit');
+  setTimeout(() => box.classList.remove('is-hit'), 600);
+}
+
+/** PIN chỉ được coi là "sẵn sàng" khi đủ 8 chữ số; kết quả đúng/sai vẫn do máy chủ quyết định. */
+function syncPinReady(input) {
+  if (!input) return;
+  input.classList.toggle('is-ready', /^\d{8}$/.test((input.value || '').trim()));
+}
+
 function switchCheckinTab(tabName) {
   stopCamera();
   syncTabBar('checkinTabs', tabName);
-  // Chỉ đổi class — .checkin-pane{display:none} / .active{display:block} trong khachthue.css
-  // là nguồn hiển thị duy nhất; ghi style.display sẽ đè rules và làm mất animation.
+  // Giữ chỗ bằng CSS grid; pane ẩn mất visibility ngay để không đè điều khiển của tab mới.
   document.querySelectorAll('.checkin-pane').forEach(p => {
     p.classList.toggle('active', p.id === `checkin-${tabName}`);
   });
@@ -180,6 +263,7 @@ function decodeQrFile(input) {
         const imgData = ctx.getImageData(0, 0, img.width, img.height);
         const code = jsQR(imgData.data, imgData.width, imgData.height);
         if (code && code.data) {
+          flashCheckinPreview('checkin-anh');
           submitCheckinCode(code.data);
         } else {
           alertDialog('Không tìm thấy mã QR hợp lệ trong ảnh vừa chọn.', 'Không nhận diện được', 'warn');
@@ -193,8 +277,27 @@ function decodeQrFile(input) {
   reader.readAsDataURL(file);
 }
 
+const CAMERA_RESUME_KEY = 'tenant-camera-resume';
+
+// Chỉ tự mở lại camera sau lần reload do chính thao tác cấp quyền.
+function takeCameraResumeFlag() {
+  try {
+    if (sessionStorage.getItem(CAMERA_RESUME_KEY) !== '1') return false;
+    sessionStorage.removeItem(CAMERA_RESUME_KEY);
+    return performance.getEntriesByType('navigation')[0]?.type === 'reload';
+  } catch { return false; }
+}
+
+/** Sau khi tải lại vì quyền đã cấp: quay lại màn nhận phòng, mở tab Camera và tự bật. */
+function resumeCameraAfterReload() {
+  if (!takeCameraResumeFlag()) return;
+  showCheckinScreen(true);
+  switchCheckinTab('camera');
+  toggleCamera(true);
+}
+
 /** Tab 2: mở webcam loop quét thời gian thực */
-async function toggleCamera() {
+async function toggleCamera(resuming = false) {
   if (camStarting) return;
   if (camStream) {
     stopCamera();
@@ -202,10 +305,39 @@ async function toggleCamera() {
   }
   const video = document.getElementById('qrVideo');
   const btn = document.getElementById('btn-cam');
-  const attempt = Symbol();
+  let permission;
+  const attempt = { cancel: () => permission?.removeEventListener('change', reloadAfterGrant) };
   camStarting = attempt;
   if (btn) { btn.disabled = true; btn.textContent = 'Đang mở camera…'; }
+  setText('qrCameraStatus', 'Đang mở camera…');
+  // Theo yêu cầu UX: cấp quyền lần đầu thì reload một lần, rồi tự bật lại.
+  const reloadAfterGrant = () => {
+    if (camStarting !== attempt || permission?.state !== 'granted') return false;
+    try { sessionStorage.setItem(CAMERA_RESUME_KEY, '1'); } catch { return false; }
+    stopCamera();
+    if (btn) btn.disabled = true;
+    setText('qrCameraStatus', 'Đã cấp quyền. Đang tải lại để mở camera…');
+    location.reload();
+    return true;
+  };
+
   try {
+    if (navigator.permissions?.query) {
+      try { permission = await navigator.permissions.query({ name: 'camera' }); }
+      catch { /* Không phải trình duyệt nào cũng truy vấn được quyền camera. */ }
+      if (camStarting !== attempt) return;
+    }
+    if (resuming && permission?.state !== 'granted') {
+      stopCamera();
+      setText('qrCameraStatus', 'Chọn Bật camera để cấp quyền, hoặc dùng ảnh QR / mã PIN.');
+      return;
+    }
+    const prompting = permission?.state === 'prompt';
+    if (prompting) {
+      setText('qrCameraStatus', 'Chọn Cho phép khi được hỏi quyền truy cập camera.');
+      permission.addEventListener('change', reloadAfterGrant);
+    }
+
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
@@ -217,14 +349,13 @@ async function toggleCamera() {
     // Người dùng có thể rời tab trước khi trình duyệt trả lời yêu cầu cấp quyền.
     if (camStarting !== attempt) { stream.getTracks().forEach(t => t.stop()); return; }
     camStream = stream;
+    if (prompting && reloadAfterGrant()) return;
     video.srcObject = stream;
-    try {
-      await video.play();
-    } catch (err) {
-      if (err.name !== 'AbortError') throw err;
-    }
+    await video.play();
     if (camStarting !== attempt) return;
     if (btn) btn.textContent = 'Tắt camera';
+    setText('qrCameraStatus', 'Đưa toàn bộ mã QR vào khung và giữ yên.');
+    document.querySelector('#checkin-camera .checkin-preview')?.classList.add('is-scanning');
 
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
@@ -237,6 +368,7 @@ async function toggleCamera() {
         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const code = jsQR(imgData.data, imgData.width, imgData.height);
         if (code && code.data) {
+          flashCheckinPreview('checkin-camera');
           stopCamera();
           submitCheckinCode(code.data);
         }
@@ -248,8 +380,10 @@ async function toggleCamera() {
     const detail = err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError'
       ? 'Bạn chưa cấp quyền camera. Bạn có thể chọn ảnh QR hoặc nhập PIN.'
       : 'Không mở được camera. Hãy thử lại, chọn ảnh QR hoặc nhập PIN.';
+    setText('qrCameraStatus', detail);
     alertDialog(detail, 'Không mở được camera', 'err');
   } finally {
+    attempt.cancel();
     if (camStarting === attempt) {
       camStarting = false;
       if (btn) btn.disabled = false;
@@ -258,6 +392,7 @@ async function toggleCamera() {
 }
 
 function stopCamera() {
+  if (camStarting) camStarting.cancel();
   camStarting = false;
   if (camInterval) { clearInterval(camInterval); camInterval = null; }
   if (camStream) {
@@ -266,8 +401,10 @@ function stopCamera() {
   }
   const video = document.getElementById('qrVideo');
   if (video) video.srcObject = null;
+  document.querySelector('#checkin-camera .checkin-preview')?.classList.remove('is-scanning');
   const btn = document.getElementById('btn-cam');
   if (btn) { btn.disabled = false; btn.textContent = 'Bật camera'; }
+  setText('qrCameraStatus', 'Chọn Bật camera để quét mã QR.');
 }
 
 /** Tab 3: nhập mã PIN 8 số */
@@ -836,11 +973,7 @@ function noiDungChuyenKhoan(hoaDon) {
  * Có cấu hình nhận tiền thì chép kèm STK; chưa có thì chép dòng kỳ cước + ghi chú,
  * KHÔNG render placeholder STK nào lên màn hình.
  */
-/**
- * Khách tự kiểm tra thanh toán. KHÔNG gọi DOI_SOAT_CHAY (action của Chủ trọ — mỗi lần gọi là
- * một request SePay, và khách không có quyền). Chỉ nạp lại hóa đơn của chính mình: nếu server
- * đã đối soát xong thì trạng thái Đã thu hiện ra ngay.
- */
+/** Nạp lại hóa đơn; trạng thái chỉ đổi sau khi Chủ trọ hoặc Quản lý xác nhận thu tiền. */
 async function kiemTraThanhToan() {
   const btn = document.getElementById('btn-kiem-tra');
   const note = document.getElementById('pay-check-note');
@@ -857,7 +990,7 @@ async function kiemTraThanhToan() {
       note.textContent = confirmed
         ? 'Đã ghi nhận thanh toán. Cảm ơn bạn!'
         : (truoc !== null && conNo?.id === truoc)
-          ? 'Chưa thấy chuyển khoản. Hệ thống tự kiểm tra lại mỗi phút.'
+          ? 'Chưa có xác nhận thanh toán. Chủ trọ hoặc quản lý cần xác nhận đã thu tiền; nếu đã chuyển khoản, hãy liên hệ để kiểm tra.'
           : 'Đã tải lại dữ liệu. Chưa có xác nhận thanh toán mới cho kỳ đã chọn.';
     }
     if (confirmed) toast('Đã ghi nhận thanh toán.', 'ok');
@@ -916,12 +1049,14 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => switchCheckinTab(btn.dataset.tab));
   });
   document.getElementById('qrFile')?.addEventListener('change', e => decodeQrFile(e.target));
-  document.getElementById('btn-cam')?.addEventListener('click', toggleCamera);
+  document.getElementById('btn-cam')?.addEventListener('click', () => toggleCamera());
   document.getElementById('qrPin')?.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); submitPin(); }
   });
+  document.getElementById('qrPin')?.addEventListener('input', e => syncPinReady(e.target));
   document.getElementById('btnShowCheckin')?.addEventListener('click', () => showCheckinScreen(true));
   document.getElementById('btnTenantCheckinSubmit')?.addEventListener('click', submitPin);
+  document.getElementById('btnTenantBookRoom')?.addEventListener('click', openTenantBooking);
   document.getElementById('btnBackToOverview')?.addEventListener('click', () => showCheckinScreen(false));
   document.getElementById('btnTenantReportIssue')?.addEventListener('click', openTenantReportIssueModal);
   document.addEventListener('keydown', e => {
@@ -931,7 +1066,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   window.addEventListener('pagehide', stopCamera);
-  loadTenantInvoices();
+  loadTenantInvoices().then(resumeCameraAfterReload);
   // ponytail: tự động làm mới toàn trang mỗi 30s + khi quay lại cửa sổ — thay nút sync tay.
   startAutoRefresh(loadTenantInvoices, 30000);
 });

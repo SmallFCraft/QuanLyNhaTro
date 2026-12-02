@@ -10,6 +10,7 @@ namespace QuanLyTro.Server.Services;
 /// <summary>
 /// M3: nghiệp vụ hợp đồng thuê phòng + QR/PIN nhận phòng (BR-19).
 /// ChuTro toàn quyền; QuanLy chỉ trong khu được gán; KhachThue chỉ nhận phòng qua QR/PIN.
+/// Hợp đồng chờ nhận phòng đi theo: gửi điều khoản → khách đồng ý → ghi nhận đủ cọc → mới cấp mã.
 /// </summary>
 public sealed class HopDongService
 {
@@ -35,6 +36,7 @@ public sealed class HopDongService
             throw new NotFoundOrDeniedException();
         var phongId = AccountService.GetInt(data, "phongId");
         var nguoiDaiDienId = AccountService.GetInt(data, "nguoiDaiDienId");
+        var datLichId = AccountService.GetOptionalInt(data, "datLichId");
         var ngayBatDauStr = AccountService.GetString(data, "ngayBatDau") ?? throw new ValidationException("Thiếu ngày bắt đầu.");
         var ngayKetThucStr = AccountService.GetString(data, "ngayKetThuc") ?? throw new ValidationException("Thiếu ngày kết thúc.");
         var giaThue = AccountService.GetInt(data, "giaThue");
@@ -75,22 +77,33 @@ public sealed class HopDongService
             representative["phong_id"] is not (null or DBNull))
             throw new BusinessRuleException("Khách đã được gán phòng; chỉ có thể lập hợp đồng khi bàn giao trực tiếp.");
 
-        // HOP_DONG_TAO luôn đi kèm mã QR/PIN (BR-19) — hợp đồng bắt đầu ở trạng thái chờ nhận phòng
+        var dieuKhoan = AccountService.GetString(data, "dieuKhoan")?.Trim();
+        if (trangThai == "ChoNhanPhong" && string.IsNullOrWhiteSpace(dieuKhoan))
+            dieuKhoan = $"Giá thuê: {giaThue} đồng/tháng. Tiền cọc: {tienCoc} đồng. Thời hạn: {ngayBatDau:yyyy-MM-dd} đến {ngayKetThuc:yyyy-MM-dd}.";
+        if (dieuKhoan?.Length > 10000) throw new ValidationException("Điều khoản tối đa 10.000 ký tự.");
+
+        // Hợp đồng chờ nhận phòng KHÔNG phát mã tại đây; mã chỉ cấp sau đồng ý + đủ cọc.
         var hetHanMa = DateOnly.FromDateTime(DateTime.Today).AddDays(7);
-        var (hopDongId, pin) = await _repo.TaoHopDongAsync(
+        var (hopDongId, _) = await _repo.TaoHopDongAsync(
             phongId, nguoiDaiDienId, ngayBatDau, ngayKetThuc,
-            giaThue, tienCoc, trangThai, ghiChu, hetHanMa, session.TaiKhoanId);
-        return new { hopDongId, pin, qrData = pin is null ? null : $"QLT|{hopDongId}|{pin}" };
+            giaThue, tienCoc, trangThai, ghiChu, hetHanMa, session.TaiKhoanId, datLichId);
+        if (trangThai == "ChoNhanPhong")
+            await _repo.TaoDieuKhoanAsync(hopDongId, dieuKhoan!, session.TaiKhoanId, DateTime.Now.AddDays(7));
+        return new { hopDongId, phienBanDieuKhoan = trangThai == "ChoNhanPhong" ? 1 : (int?)null };
     }
 
     public async Task<object> SinhQrAsync(SessionInfo session, JsonElement data)
     {
         var hopDong = await LayTheoQuyenAsync(session, AccountService.GetInt(data, "hopDongId"));
-        var tt = (string)hopDong["trang_thai"]!;
-        if (tt != "ChoNhanPhong")
+        if ((string)hopDong["trang_thai"]! != "ChoNhanPhong")
             throw new BusinessRuleException("Hợp đồng không còn ở trạng thái chờ nhận phòng, không sinh lại mã được.");
-        // mã cũ chưa dùng bị vô hiệu, sinh mã mới thay thế — nguyên tử trong 1 transaction
         var hdId = Convert.ToInt32(hopDong["id"]);
+        var terms = (await _repo.DieuKhoanAsync(hdId)).SingleOrDefault();
+        if (terms is null || terms["phan_hoi"] as string != "DongY" || !await _repo.DaDongYPhienBanAsync(hdId))
+            throw new BusinessRuleException("Khách chưa đồng ý phiên bản điều khoản hiện tại hoặc đã hết hạn.");
+        if (!await _repo.CocDaDuAsync(hdId, Convert.ToDecimal(hopDong["tien_coc"])))
+            throw new BusinessRuleException("Cần ghi nhận đã thu đủ tiền cọc trước khi cấp mã nhận phòng.");
+        // mã cũ chưa dùng bị vô hiệu, sinh mã mới thay thế — nguyên tử trong 1 transaction
         var pin = SinhPinMoi();
         var qrData = $"QLT|{hdId}|{pin}";
         var hetHanMa = DateOnly.FromDateTime(DateTime.Today).AddDays(7);
@@ -195,20 +208,46 @@ public sealed class HopDongService
             khu = session.KhuTroId;
         }
         var rows = await _repo.GetAllAsync(khu);
-        return rows.Select(r => new
+        var result = new List<object>();
+        foreach (var r in rows)
         {
-            id = Convert.ToInt32(r["id"]),
-            phongId = Convert.ToInt32(r["phong_id"]),
-            nguoiDaiDienId = Convert.ToInt32(r["nguoi_dai_dien_id"]),
-            tenNguoiDaiDien = (string)r["ten_nguoi_dai_dien"]!,
-            soPhong = (string)r["so_phong"]!,
-            ngayBatDau = Convert.ToDateTime(r["ngay_bat_dau"]).ToString("yyyy-MM-dd"),
-            ngayKetThuc = Convert.ToDateTime(r["ngay_ket_thuc"]).ToString("yyyy-MM-dd"),
-            giaThue = Convert.ToDecimal(r["gia_thue"]),
-            tienCoc = Convert.ToDecimal(r["tien_coc"]),
-            trangThai = (string)r["trang_thai"]!,
-            ghiChu = r["ghi_chu"] as string,
-        }).ToArray();
+            var id = Convert.ToInt32(r["id"]);
+            var coc = Convert.ToDecimal(r["tien_coc"]);
+            var terms = (await _repo.DieuKhoanAsync(id)).SingleOrDefault();
+            var response = terms?["phan_hoi"] as string;
+            var cocDaThu = await _repo.CocDaDuAsync(id, coc);
+            var status = response == "DongY" ? (cocDaThu ? "SanSangCapMa" : "ChoXacNhanCoc") : "ChoKhachDongY";
+            result.Add(new
+            {
+                id,
+                phongId = Convert.ToInt32(r["phong_id"]),
+                nguoiDaiDienId = Convert.ToInt32(r["nguoi_dai_dien_id"]),
+                tenNguoiDaiDien = (string)r["ten_nguoi_dai_dien"]!,
+                soPhong = (string)r["so_phong"]!,
+                ngayBatDau = Convert.ToDateTime(r["ngay_bat_dau"]).ToString("yyyy-MM-dd"),
+                ngayKetThuc = Convert.ToDateTime(r["ngay_ket_thuc"]).ToString("yyyy-MM-dd"),
+                giaThue = Convert.ToDecimal(r["gia_thue"]),
+                tienCoc = coc,
+                trangThai = (string)r["trang_thai"]!,
+                ghiChu = r["ghi_chu"] as string,
+                phienBanDieuKhoan = terms?["phien_ban"],
+                phanHoi = response,
+                tinhTrangDongThuan = status,
+                cocDaThu,
+            });
+        }
+        return result;
+    }
+
+    /// <summary>Hợp đồng phải tồn tại; QuanLy chỉ được chạm hợp đồng trong khu của mình.</summary>
+    private async Task<Dictionary<string, object?>> LayTheoQuyenAsync(SessionInfo session, int hopDongId)
+    {
+        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy))
+            throw new NotFoundOrDeniedException();
+        var hopDong = await _repo.ByIdAsync(hopDongId) ?? throw new NotFoundOrDeniedException();
+        if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId != Convert.ToInt32(hopDong["khu_tro_id"]))
+            throw new NotFoundOrDeniedException();
+        return hopDong;
     }
 
     public async Task<object> PhuLucLayAsync(SessionInfo session, JsonElement data)
@@ -305,15 +344,46 @@ public sealed class HopDongService
         return new { ok = true };
     }
 
-    /// <summary>Hợp đồng phải tồn tại; QuanLy chỉ được chạm hợp đồng trong khu của mình.</summary>
-    private async Task<Dictionary<string, object?>> LayTheoQuyenAsync(SessionInfo session, int hopDongId)
+    public async Task<object> DongYDieuKhoanAsync(SessionInfo session, JsonElement data) =>
+        await PhanHoiDieuKhoanAsync(session, data, "DongY");
+
+    public async Task<object> TuChoiDieuKhoanAsync(SessionInfo session, JsonElement data) =>
+        await PhanHoiDieuKhoanAsync(session, data, "TuChoi");
+
+    public async Task<object> PhanHoiDieuKhoanAsync(SessionInfo session, JsonElement data, string response)
     {
-        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy))
-            throw new NotFoundOrDeniedException();
-        var hopDong = await _repo.ByIdAsync(hopDongId) ?? throw new NotFoundOrDeniedException();
-        if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId != Convert.ToInt32(hopDong["khu_tro_id"]))
-            throw new NotFoundOrDeniedException();
-        return hopDong;
+        if (session.VaiTro != VaiTroNguoiDung.KhachThue) throw new NotFoundOrDeniedException();
+        var id = AccountService.GetInt(data, "hopDongId");
+        var version = AccountService.GetInt(data, "phienBan");
+        var contract = await _repo.HopDongCuaKhachAsync(id, session.TaiKhoanId) ?? throw new NotFoundOrDeniedException();
+        if (contract["phien_ban"] is null || Convert.ToInt32(contract["phien_ban"]) != version)
+            throw new BusinessRuleException("Phiên bản điều khoản đã thay đổi; vui lòng tải lại hợp đồng.");
+        if (await _repo.PhanHoiDieuKhoanAsync(id, session.TaiKhoanId, version, response) == 0)
+            throw new BusinessRuleException("Điều khoản đã được phản hồi hoặc đã hết hạn.");
+        if (response == "TuChoi")
+            await _repo.ChamDutAsync(id, "Khách từ chối điều khoản hợp đồng", DateOnly.FromDateTime(DateTime.Today), session.TaiKhoanId);
+        return new { ok = true };
+    }
+
+    public async Task<object> CapNhatDieuKhoanAsync(SessionInfo session, JsonElement data)
+    {
+        var h = await LayTheoQuyenAsync(session, AccountService.GetInt(data, "hopDongId"));
+        if ((string)h["trang_thai"]! != "ChoNhanPhong") throw new BusinessRuleException("Chỉ sửa được điều khoản khi hợp đồng đang chờ nhận phòng.");
+        var terms = AccountService.GetString(data, "dieuKhoan")?.Trim();
+        if (string.IsNullOrWhiteSpace(terms) || terms.Length > 10000) throw new ValidationException("Điều khoản phải có nội dung, tối đa 10.000 ký tự.");
+        await _repo.TaoDieuKhoanAsync(Convert.ToInt32(h["id"]), terms, session.TaiKhoanId, DateTime.Now.AddDays(7));
+        return new { ok = true };
+    }
+
+    public async Task<object> GhiNhanCocAsync(SessionInfo session, JsonElement data)
+    {
+        var h = await LayTheoQuyenAsync(session, AccountService.GetInt(data, "hopDongId"));
+        var required = Convert.ToDecimal(h["tien_coc"]);
+        var amount = data.TryGetProperty("soTien", out var value) && value.TryGetDecimal(out var parsed) ? parsed : -1;
+        if ((string)h["trang_thai"]! != "ChoNhanPhong" || required <= 0 || amount < required)
+            throw new ValidationException("Số tiền ghi nhận phải đủ tiền cọc của hợp đồng đang chờ nhận phòng.");
+        await _repo.GhiNhanCocAsync(Convert.ToInt32(h["id"]), amount, session.TaiKhoanId);
+        return new { ok = true };
     }
 
     private static string SinhPinMoi()

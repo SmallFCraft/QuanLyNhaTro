@@ -60,22 +60,23 @@ public sealed class SuCoService
                 throw new NotFoundOrDeniedException();
         }
 
-        var id = await _repo.InsertAsync(phongId, session.TaiKhoanId, mucDo, moTa);
+        var id = await _repo.InsertAsync(phongId, session.TaiKhoanId, mucDo, moTa,
+            requireAssignment: session.VaiTro == VaiTroNguoiDung.NhanVien);
+        if (id == 0) throw new NotFoundOrDeniedException();
         return new { suCoId = id };
     }
 
     public async Task<object> LayTheoKhuAsync(SessionInfo session, JsonElement data)
     {
-        // QuanLy chưa được gán khu → không xem được khu nào
         if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId is null)
             return Array.Empty<object>();
 
-        // QuanLy chỉ xem khu của session; ChuTro/LeTan/NhanVien xem tất cả hoặc lọc theo khuTroId
         int? khuId = session.VaiTro == VaiTroNguoiDung.QuanLy
             ? session.KhuTroId
             : AccountService.GetOptionalInt(data, "khuTroId");
+        int? nguoiBaoCaoId = session.VaiTro == VaiTroNguoiDung.NhanVien ? session.TaiKhoanId : null;
 
-        var rows = await _repo.LayTheoKhuAsync(khuId);
+        var rows = await _repo.LayTheoKhuAsync(khuId, nguoiBaoCaoId);
         return rows.Select(r => new
         {
             id = Convert.ToInt32(r["id"]),

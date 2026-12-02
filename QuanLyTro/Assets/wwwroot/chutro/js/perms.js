@@ -41,8 +41,10 @@ const PERMISSION_GROUPS = [
   }, 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'],
   ['Hợp đồng & nhận phòng', {
     HOP_DONG_TAO: 'Tạo hợp đồng', HOP_DONG_GIA_HAN: 'Gia hạn hợp đồng', HOP_DONG_CHAM_DUT: 'Chấm dứt hợp đồng',
-    HOP_DONG_LAY_TAT_CA: 'Xem danh sách hợp đồng', HOP_DONG_SINH_QR: 'Tạo mã QR nhận phòng',
-    PHU_LUC_LAY: 'Xem phụ lục hợp đồng', PHU_LUC_CAP_NHAT: 'Cập nhật phụ lục hợp đồng', KHACH_THUE_NHAN_PHONG_QR: 'Nhận phòng bằng QR hoặc PIN'
+    HOP_DONG_LAY_TAT_CA: 'Xem danh sách hợp đồng', HOP_DONG_SINH_QR: 'Tạo mã QR nhận phòng', HOP_DONG_CUA_TOI: 'Xem hợp đồng của mình',
+    PHU_LUC_LAY: 'Xem phụ lục hợp đồng', PHU_LUC_CAP_NHAT: 'Cập nhật phụ lục hợp đồng', KHACH_THUE_NHAN_PHONG_QR: 'Nhận phòng bằng QR hoặc PIN',
+    HOP_DONG_DONG_Y: 'Đồng ý điều khoản hợp đồng', HOP_DONG_TU_CHOI: 'Từ chối điều khoản hợp đồng',
+    HOP_DONG_CAP_NHAT_DIEU_KHOAN: 'Gửi lại điều khoản hợp đồng', HOP_DONG_GHI_NHAN_COC: 'Ghi nhận đã thu tiền cọc'
   }, 'M14 2H4v20h16V8l-6-6ZM14 2v6h6M8 13h8M8 17h5'],
   ['Điện nước', { DIEN_NUOC_LAY_KY_TRUOC: 'Xem chỉ số điện nước kỳ trước', DIEN_NUOC_GHI_SO: 'Ghi chỉ số điện nước' }, 'm13 2-9 12h7l-1 8 10-13h-7l1-7Z'],
   ['Hóa đơn & đối soát', {
@@ -51,6 +53,8 @@ const PERMISSION_GROUPS = [
   }, 'M5 3h14v18l-3-2-4 2-4-2-3 2V3ZM9 7h6M9 11h6M9 15h3'],
   ['Đặt lịch & công việc', {
     PHONG_LAY_TRONG_PUBLIC: 'Xem phòng trống công khai', KHACH_THUE_DAT_LICH: 'Đặt lịch xem phòng',
+    DAT_LICH_TRA_CUU: 'Tra cứu lịch bằng mã riêng', DAT_LICH_NHAN: 'Nhận lịch vào tài khoản', DAT_LICH_CUA_TOI: 'Xem lịch của mình',
+    DAT_LICH_CHUYEN_THUE: 'Chuyển yêu cầu thuê', DAT_LICH_XAC_NHAN: 'Xác nhận CCCD và tài khoản', DAT_LICH_LAY: 'Xem danh sách yêu cầu thuê',
     LICH_KIEM_TRA_LAY: 'Xem danh sách lịch hẹn', LICH_KIEM_TRA_DUYET: 'Duyệt lịch hẹn', LICH_KIEM_TRA_TU_CHOI: 'Từ chối lịch hẹn',
     LICH_KIEM_TRA_NHAN_VIEN: 'Xem nhân viên cho lịch hẹn', LICH_KIEM_TRA_GAN_NV: 'Gán nhân viên vào lịch hẹn',
     LICH_KIEM_TRA_CUA_TOI: 'Xem công việc của mình', LICH_KIEM_TRA_NHAN_VIEC: 'Nhận công việc', LICH_KIEM_TRA_HOAN_THANH: 'Hoàn thành công việc'

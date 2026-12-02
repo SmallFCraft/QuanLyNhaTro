@@ -15,21 +15,27 @@ namespace QuanLyTro.Tests;
 [TestClass]
 public class HopDongTests
 {
+    private readonly IsolatedTestDb _isolated = new();
     private Database _db = null!;
     private SessionStore _sessions = null!;
     private RequestRouter _router = null!;
     private AuthenticationService _auth = null!;
     private string _chuTroToken = null!;
+    private string _nhanVienToken = null!;
     private int _khuId;
     private int _phongTrongId;   // phòng 101 trống
     private int _phongDaThueId;  // phòng 102 đã có khách
     private int _khachId;        // khách đã đăng ký, chưa có phòng
+    private int _nhanVienId;     // nhân viên đi xem phòng
+
+    [TestCleanup]
+    public async Task Cleanup() => await _isolated.DisposeAsync();
 
     [TestInitialize]
     public async Task Setup()
     {
-        await TestDb.ResetAsync();
-        _db = TestDb.Create();
+        await _isolated.InitializeAsync();
+        _db = _isolated.Db;
         await new SchemaInitializer(_db).InitializeAsync();
         _sessions = new SessionStore();
         _auth = new AuthenticationService(_db, _sessions);
@@ -40,6 +46,12 @@ public class HopDongTests
             new { h = PasswordHasher.Hash("chutro") });
         var s = await _auth.LoginAsync("chutro", "chutro");
         _chuTroToken = s.Token;
+
+        await _db.ExecuteAsync(
+            "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, chuyen_mon) VALUES ('nhanvienxem', @h, 'Nhan Vien Xem', 'NhanVien', 'DonPhong')",
+            new { h = PasswordHasher.Hash("nhanvienxem") });
+        _nhanVienId = await _db.ScalarT<int>("SELECT id FROM tai_khoan WHERE ten_dang_nhap = 'nhanvienxem'");
+        _nhanVienToken = (await _auth.LoginAsync("nhanvienxem", "nhanvienxem")).Token;
 
         _khuId = await _db.ExecuteAsync(
             "INSERT INTO khu_tro (ten_khu_tro, dia_chi) VALUES ('Khu A', 'Da Nang')");
@@ -76,21 +88,41 @@ public class HopDongTests
         return s.Token;
     }
 
-    /// <summary>Lập hợp đồng chuẩn cho phòng trống, trả (hopDongId, pin).</summary>
+    /// <summary>Lập hợp đồng chuẩn sau khi xác nhận lịch, trả (hopDongId, pin) sau khi khách đồng ý và cọc đủ.</summary>
     private async Task<(int Id, string Pin)> TaoHopDongChoPhongTrongAsync()
     {
+        var booking = await Call(ActionNames.KhachThueDatLich, null, new
+        {
+            phongId = _phongTrongId, hoTen = "Khach test", soDienThoai = "0901234567",
+            thoiGian = DateTime.Now.AddDays(1)
+        });
+        Assert.IsTrue(booking.Success, "DAT_LICH: " + booking.Message);
+        var request = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(booking.Data!));
+        var bookingId = request.GetProperty("datLichId").GetInt32();
+        var lichId = request.GetProperty("lichId").GetInt32();
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraDuyet, _chuTroToken, new { lichId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraGanNv, _chuTroToken, new { lichId, nhanVienId = _nhanVienId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraNhanViec, _nhanVienToken, new { lichId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraHoanThanh, _nhanVienToken, new { lichId, ketQua = "Khách đã xem, đồng ý thuê" })).Success);
+        Assert.IsTrue((await Call(ActionNames.DatLichChuyenThue, _chuTroToken, new { datLichId = bookingId })).Success);
+        var cccd = await _db.ScalarT<string>("SELECT cccd FROM ho_so_khach_thue WHERE tai_khoan_id=@id", new { id = _khachId });
+        Assert.IsTrue((await Call(ActionNames.DatLichXacNhan, _chuTroToken, new { datLichId = bookingId, cccd })).Success);
         var resp = await Call(ActionNames.HopDongTao, _chuTroToken, new
         {
-            phongId = _phongTrongId,
-            nguoiDaiDienId = _khachId,
-            ngayBatDau = "2026-12-01",
-            ngayKetThuc = "2027-12-01",
-            giaThue = 2500000,
-            tienCoc = 5000000,
+            phongId = _phongTrongId, nguoiDaiDienId = _khachId, datLichId = bookingId,
+            ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2500000, tienCoc = 5000000,
+            dieuKhoan = "Giá thuê 2.500.000 đồng/tháng; tiền cọc 5.000.000 đồng; thời hạn 12 tháng."
         });
         Assert.IsTrue(resp.Success, "HOP_DONG_TAO: " + resp.Message);
         var el = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(resp.Data!));
-        return (el.GetProperty("hopDongId").GetInt32(), el.GetProperty("pin").GetString()!);
+        var id = el.GetProperty("hopDongId").GetInt32();
+        var token = await DangNhapKhachAsync("012345678901");
+        Assert.IsTrue((await Call(ActionNames.HopDongDongY, token, new { hopDongId = id, phienBan = 1 })).Success);
+        Assert.IsTrue((await Call(ActionNames.HopDongGhiNhanCoc, _chuTroToken, new { hopDongId = id, soTien = 5000000 })).Success);
+        var code = await Call(ActionNames.HopDongSinhQr, _chuTroToken, new { hopDongId = id });
+        Assert.IsTrue(code.Success, code.Message);
+        var codeData = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(code.Data!));
+        return (id, codeData.GetProperty("maPin").GetString()!);
     }
 
     private static int GetInt(ResponsePacket resp, string prop)
@@ -161,13 +193,10 @@ public class HopDongTests
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2500000,
             trangThai = "HieuLuc",
         });
-        Assert.IsTrue(resp.Success, resp.Message);
-        var id = GetInt(resp, "hopDongId");
-        Assert.AreEqual("HieuLuc", await _db.ScalarT<string>("SELECT trang_thai FROM hop_dong WHERE id = @id", new { id }));
-        Assert.AreEqual("DaThue", await _db.ScalarT<string>("SELECT trang_thai FROM phong WHERE id = @id", new { id = _phongTrongId }));
-        Assert.AreEqual(_phongTrongId, await _db.ScalarT<int?>("SELECT phong_id FROM ho_so_khach_thue WHERE tai_khoan_id = @id", new { id = _khachId }));
-        Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM ma_nhan_phong WHERE hop_dong_id = @id", new { id }));
-        Assert.AreEqual(1, await _db.ScalarT<int>("SELECT COUNT(*) FROM lich_su_cu_tru WHERE tai_khoan_khach_id = @id AND phong_id = @p AND loai_bien_dong = 'NhanPhong'", new { id = _khachId, p = _phongTrongId }));
+        Assert.IsFalse(resp.Success, "Khách chưa cư trú không được nhận phòng trực tiếp qua hợp đồng HieuLuc.");
+        Assert.AreEqual("Trong", await _db.ScalarT<string>("SELECT trang_thai FROM phong WHERE id=@id", new { id = _phongTrongId }));
+        Assert.IsNull(await _db.ScalarT<int?>("SELECT phong_id FROM ho_so_khach_thue WHERE tai_khoan_id=@id", new { id = _khachId }));
+        Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM hop_dong"));
     }
 
     [TestMethod]
@@ -184,7 +213,7 @@ public class HopDongTests
             trangThai = "HieuLuc",
         });
         Assert.IsFalse(response.Success);
-        StringAssert.Contains(response.Message, "đầy");
+        StringAssert.Contains(response.Message, "QR/PIN");
         Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM hop_dong"));
     }
 
@@ -303,11 +332,14 @@ public class HopDongTests
             "INSERT INTO phong (khu_tro_id, so_phong, gia_thue, so_nguoi_toi_da) VALUES (@k, '201', 2000000, 2)", new { k = khuB });
         await DangKyKhachAsync("012345678902");
         var khachB = await _db.ScalarT<int>("SELECT id FROM tai_khoan WHERE ten_dang_nhap = '012345678902'");
-        await Call(ActionNames.HopDongTao, _chuTroToken, new
+        await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@t", new { p = phongB, t = khachB });
+        await _db.ExecuteAsync("UPDATE phong SET trang_thai='DaThue' WHERE id=@p", new { p = phongB });
+        var created = await Call(ActionNames.HopDongTao, _chuTroToken, new
         {
-            phongId = phongB, nguoiDaiDienId = khachB,
+            phongId = phongB, nguoiDaiDienId = khachB, trangThai = "HieuLuc",
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2000000,
         });
+        Assert.IsTrue(created.Success, created.Message);
 
         // ChuTro thấy cả 2
         var all = await Call(ActionNames.HopDongLayTatCa, _chuTroToken, new { });

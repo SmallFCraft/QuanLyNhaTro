@@ -29,7 +29,7 @@ public sealed class RequestRouter
     private readonly BaoCaoService _baoCao;
 
     private static readonly HashSet<string> PublicActions = new(StringComparer.Ordinal)
-    { ActionNames.DANG_NHAP, ActionNames.KHACH_THUE_DANG_KY, ActionNames.PhongLayTrongPublic, ActionNames.KhachThueDatLich };
+    { ActionNames.DANG_NHAP, ActionNames.KHACH_THUE_DANG_KY, ActionNames.PhongLayTrongPublic, ActionNames.KhachThueDatLich, ActionNames.DatLichTraCuu };
 
     public RequestRouter(Database db, SessionStore sessions,
         Repositories.SiteRepository? siteRepo = null,
@@ -63,7 +63,8 @@ public sealed class RequestRouter
 
     private async Task<bool> RoleAllowsAsync(VaiTroNguoiDung role, string action)
     {
-        if (!DefaultPermissions.IsRegisteredAction(action)) return false;
+        if (!DefaultPermissions.IsRegisteredAction(action) ||
+            (role == VaiTroNguoiDung.CongAn && !DefaultPermissions.Allowed(role, action))) return false;
         var rows = await _db.QueryAsync("SELECT hanh_dong FROM quyen_vai_tro WHERE vai_tro=@v", new { v = role.ToString() });
         if (rows.Count > 0) return rows.Any(r => (string)r["hanh_dong"]! == action);
         var custom = await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro_tuy_chinh WHERE vai_tro=@v", new { v = role.ToString() });
@@ -80,13 +81,26 @@ public sealed class RequestRouter
 
             // 2. Phiên: public action không cần token, còn lại bắt buộc token hợp lệ
             SessionInfo? session = null;
-            if (!PublicActions.Contains(packet.Action))
+            if (!PublicActions.Contains(packet.Action) ||
+                (packet.Action == ActionNames.KhachThueDatLich && !string.IsNullOrEmpty(packet.Token)))
             {
                 if (string.IsNullOrEmpty(packet.Token))
                     return Deny(packet.RequestId);
                 session = await _sessions.GetAsync(packet.Token);
                 if (session is null)
                     return Deny(packet.RequestId);
+                var accounts = await _db.QueryAsync(
+                    "SELECT vai_tro, khu_tro_id, bi_khoa FROM tai_khoan WHERE id=@id",
+                    new { id = session.TaiKhoanId });
+                var account = accounts.SingleOrDefault();
+                int? currentSite = account?["khu_tro_id"] is null or DBNull
+                    ? null : Convert.ToInt32(account["khu_tro_id"]);
+                if (account is null || Convert.ToInt32(account["bi_khoa"]) != 0 ||
+                    (string)account["vai_tro"]! != session.VaiTro.ToString() || currentSite != session.KhuTroId)
+                {
+                    await _sessions.RemoveAsync(packet.Token);
+                    return Deny(packet.RequestId);
+                }
             }
 
             // 3. RBAC: vai trò phải được phép với action (default permissions, chạy mỗi request)
@@ -138,6 +152,10 @@ public sealed class RequestRouter
                 ActionNames.HopDongChamDut => await _hopDongs.ChamDutAsync(session!, packet.Data),
                 ActionNames.HopDongLayTatCa => await _hopDongs.GetAllAsync(session!, packet.Data),
                 ActionNames.HopDongSinhQr => await _hopDongs.SinhQrAsync(session!, packet.Data),
+                ActionNames.HopDongCapNhatDieuKhoan => await _hopDongs.CapNhatDieuKhoanAsync(session!, packet.Data),
+                ActionNames.HopDongGhiNhanCoc => await _hopDongs.GhiNhanCocAsync(session!, packet.Data),
+                ActionNames.HopDongDongY => await _hopDongs.DongYDieuKhoanAsync(session!, packet.Data),
+                ActionNames.HopDongTuChoi => await _hopDongs.TuChoiDieuKhoanAsync(session!, packet.Data),
                 ActionNames.PhuLucLay => await _hopDongs.PhuLucLayAsync(session!, packet.Data),
                 ActionNames.PhuLucCapNhat => await _hopDongs.PhuLucCapNhatAsync(session!, packet.Data),
                 ActionNames.KhachThueNhanPhongQr => await _hopDongs.NhanPhongQrAsync(session!, packet.Data),
@@ -156,7 +174,14 @@ public sealed class RequestRouter
                 ActionNames.DOI_SOAT_CHAY => await _hoaDon.DoiSoatAsync(session!, packet.Data),
                 // M5: đặt lịch public + lịch kiểm tra + lưu trú công an
                 ActionNames.PhongLayTrongPublic => await _datLich.GetVacantRoomsPublicAsync(),
-                ActionNames.KhachThueDatLich => await _datLich.BookPublicAsync(packet.Data),
+                ActionNames.KhachThueDatLich => await _datLich.BookPublicAsync(packet.Data, session),
+                ActionNames.HopDongCuaToi => await _datLich.MyContractAsync(session!),
+                ActionNames.DatLichTraCuu => await _datLich.LookupAsync(packet.Data),
+                ActionNames.DatLichNhan => await _datLich.ClaimAsync(session!, packet.Data),
+                ActionNames.DatLichCuaToi => await _datLich.MineAsync(session!),
+                ActionNames.DatLichLay => await _datLich.ListAsync(session!),
+                ActionNames.DatLichChuyenThue => await _datLich.ForwardAsync(session!, packet.Data),
+                ActionNames.DatLichXacNhan => await _datLich.ConfirmAsync(session!, packet.Data),
                 ActionNames.LichKiemTraLay => await _lichKiemTra.ListAsync(session!),
                 ActionNames.LichKiemTraDuyet => await _lichKiemTra.ApproveAsync(session!, packet.Data),
                 ActionNames.LichKiemTraTuChoi => await _lichKiemTra.RejectAsync(session!, packet.Data),

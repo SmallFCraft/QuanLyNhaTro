@@ -12,6 +12,14 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Dancing Script";
+  src: url("shared/fonts/dancing-script/DancingScript.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+1EA0-1EF9, U+2000-206F, U+20AB;
+}
+
 html:has(.booking-document) {
   --booking-header-height: 68px;
   scroll-behavior: smooth;
@@ -66,9 +74,14 @@ html:has(.booking-document) {
 
 .booking-hero { padding-block: calc(var(--booking-header-height) + clamp(32px, 4vw, 56px)) clamp(32px, 4vw, 56px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: clamp(24px, 4vw, 56px); }
 .booking-hero h1 { margin: 0; font: 700 clamp(38px, 4.6vw, 62px)/1.03 var(--font-sans); letter-spacing: -.04em; text-wrap: balance; }
+.booking-hero h1 .booking-title-text { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.booking-motion-toggle { display: none; min-height: 44px; margin-top: 4px; padding: 4px 0; border: 0; background: none; color: var(--booking-muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: .24em; cursor: pointer; }
+.booking-motion-toggle[aria-pressed="true"] { color: var(--booking-ink); }
+.booking-handwriting { display: block; width: 100%; height: auto; overflow: visible; }
+.booking-handwriting text { font-family: "Dancing Script", "Segoe Script", cursive; font-size: 62px; font-weight: 700; fill: currentColor; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 700; stroke-dashoffset: 0; }
 .booking-hero-copy > p { max-width: 40ch; margin: 20px 0 0; color: var(--booking-muted); font-size: 17px; line-height: 1.7; text-wrap: pretty; }
 .booking-hero-photo { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; object-position: center 54%; border-radius: var(--booking-radius); }
-.booking-browse { min-height: 52px; margin-top: 28px; padding: 7px 20px 7px 7px; color: var(--booking-ink); background: var(--booking-lime); }
+.booking-browse { position: relative; overflow: hidden; isolation: isolate; min-height: 52px; margin-top: 28px; padding: 7px 20px 7px 7px; color: var(--booking-ink); background: var(--booking-lime); }
 .booking-browse .booking-arrow { color: var(--booking-lime); background: var(--booking-ink); }
 .booking-browse:is(:hover, :focus-visible) { background: var(--booking-lime-hover); }
 .booking-trust { display: flex; flex-wrap: wrap; gap: 10px 18px; max-width: 46ch; padding: 16px 0 0; margin: 34px 0 0; border-top: 1px solid var(--booking-line); color: var(--booking-muted); font-size: 12px; list-style: none; }
@@ -185,9 +198,51 @@ html:has(.booking-document) {
 
 @media (prefers-reduced-motion: no-preference) {
   @keyframes booking-arrive { from { opacity: .5; transform: translateY(14px); } }
+  @keyframes booking-photo-open { from { opacity: .4; transform: scale(1.06) translateY(10px); clip-path: inset(0 12% 0 12% round var(--booking-radius)); } to { opacity: 1; transform: none; clip-path: inset(0 0 0 0 round var(--booking-radius)); } }
+  @keyframes booking-lift { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes booking-scroll-reveal { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+  @keyframes booking-underline-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   .booking-hero-copy { animation: booking-arrive .6s var(--booking-ease) both; }
+  .booking-motion-toggle { display: inline-flex; }
+  .booking-handwriting text:nth-of-type(1) { animation: booking-handwrite 6.5s linear .15s infinite both; }
+  .booking-handwriting text:nth-of-type(2) { animation: booking-handwrite 6.5s linear 1.05s infinite both; }
+  .booking-handwriting.is-motion-paused text { animation-play-state: paused; }
+  .booking-handwriting.is-motion-stopped text { animation: none; }
+  @keyframes booking-handwrite {
+    0% { stroke-dashoffset: 700; clip-path: inset(0 100% 0 0); fill: transparent; }
+    22% { stroke-dashoffset: 0; clip-path: inset(0 -3% 0 0); fill: currentColor; }
+    80% { opacity: 1; }
+    92%, 100% { opacity: 0; stroke-dashoffset: 0; clip-path: inset(0 -3% 0 0); }
+  }
+  .booking-hero-copy > p { animation: booking-lift .7s .12s var(--booking-ease) both; }
+  .booking-browse { animation: booking-lift .7s .2s var(--booking-ease) both; }
+  .booking-trust { animation: booking-lift .7s .28s var(--booking-ease) both; }
+  .booking-hero-photo { animation: booking-photo-open 1s cubic-bezier(.16, 1, .3, 1) both; }
   .booking-browse .booking-icon { transition: transform .34s var(--booking-ease); }
   .booking-browse:is(:hover, :focus-visible) .booking-icon { transform: translateX(4px); }
+  .booking-rooms-head h2::after, .booking-form-card h2::after { display: block; width: 2.4em; height: 3px; margin-top: 12px; border-radius: 2px; content: ""; background: var(--booking-lime); transform-origin: left; animation: booking-underline-grow .7s .15s var(--booking-ease) both; }
+  .booking-browse::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(105deg, transparent 30%, #ffffff8c 50%, transparent 70%); transform: translateX(-120%); pointer-events: none; animation: booking-cta-sheen 3.2s 1.2s var(--booking-ease) 2; }
+  @keyframes booking-cta-sheen { to { transform: translateX(140%); } }
+}
+
+/* Theo cuộn: chỉ bật khi runtime hỗ trợ; không JS, nội dung vẫn hiện đầy đủ. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .booking-rooms, .booking-form-card, .booking-bento > section { animation: booking-scroll-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; }
+    .booking-hero-photo { animation: booking-photo-open 1s cubic-bezier(.16, 1, .3, 1) both, booking-photo-scroll linear both; animation-timeline: auto, view(); animation-range: normal, contain 0% contain 55%; }
+    .booking-bento { animation: booking-scroll-drift linear both; animation-timeline: view(); animation-range: entry 0% cover 100%; }
+  }
+  @keyframes booking-photo-scroll { to { transform: translateY(-18px) scale(1.015); } }
+  @keyframes booking-scroll-drift { to { transform: translateY(-6px); } }
+}
+
+/* Thanh tiến trình đọc trang dưới header. */
+.booking-top::after { content: ""; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--booking-lime); transform: scaleX(var(--booking-progress, 0)); transform-origin: left; }
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .booking-top::after { transform: scaleX(0); animation: booking-progress linear both; animation-timeline: scroll(root block); }
+  }
+  @keyframes booking-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {

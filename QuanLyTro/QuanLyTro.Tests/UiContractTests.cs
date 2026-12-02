@@ -476,4 +476,11 @@ public class UiContractTests
         StringAssert.Contains(html, "id=\"tab-nhan-phong\"");
         StringAssert.Contains(html, "id=\"checkinTabs\"");
     }
+
+    [TestMethod]
+    public void Client_StartsMaximized()
+    {
+        var host = File.ReadAllText(Path.Combine(FindWwwroot(), "..", "..", "QuanLyTro.Client", "Form1.cs"));
+        StringAssert.Contains(host, "WindowState = FormWindowState.Maximized;");
+    }
 }

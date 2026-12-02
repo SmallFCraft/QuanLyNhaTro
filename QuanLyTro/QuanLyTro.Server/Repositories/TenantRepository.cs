@@ -66,6 +66,7 @@ public sealed class TenantRepository
                     cmd.Parameters.AddWithValue("@id", taiKhoanId);
                     var raw = await cmd.ExecuteScalarAsync();
                     phongCu = raw is null or DBNull ? null : Convert.ToInt32(raw);
+                    if (phongCu is null) throw new BusinessRuleException("Lần nhận phòng đầu tiên phải qua hợp đồng và QR/PIN.");
                 }
                 await using (var cmd = conn.CreateCommand())
                 {
@@ -84,6 +85,14 @@ public sealed class TenantRepository
                     count.Parameters.AddWithValue("@id", taiKhoanId);
                     if (Convert.ToInt32(await count.ExecuteScalarAsync()) >= capacity)
                         throw new BusinessRuleException("Phòng đã đầy, không thể gán thêm.");
+                }
+                await using (var reserved = conn.CreateCommand())
+                {
+                    reserved.Transaction = tx;
+                    reserved.CommandText = "SELECT COUNT(*) FROM hop_dong WHERE phong_id=@p AND trang_thai='ChoNhanPhong'";
+                    reserved.Parameters.AddWithValue("@p", phongId.Value);
+                    if (Convert.ToInt32(await reserved.ExecuteScalarAsync()) > 0)
+                        throw new BusinessRuleException("Phòng đang chờ bàn giao theo hợp đồng.");
                 }
                 if (phongCu != phongId)
                 {
@@ -158,6 +167,7 @@ public sealed class TenantRepository
         string cccd, DateOnly ngaySinh, string soDienThoai, string queQuan, string? noiLamViec,
         int? phongId = null, bool daDangKyTamTru = false, int? nguoiThucHienId = null)
     {
+        if (phongId is not null) throw new BusinessRuleException("Thêm hồ sơ không bàn giao phòng; hãy lập hợp đồng và cấp QR/PIN.");
         var (conn, tx) = await _db.BeginAsync();
         try
         {
@@ -187,41 +197,6 @@ public sealed class TenantRepository
                 cmd.Parameters.AddWithValue("@p", (object?)phongId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@tamtru", daDangKyTamTru ? 1 : 0);
                 await cmd.ExecuteNonQueryAsync();
-            }
-            if (phongId is not null)
-            {
-                await using (var room = conn.CreateCommand())
-                {
-                    room.Transaction = tx;
-                    room.CommandText = "SELECT khu_tro_id, so_nguoi_toi_da FROM phong WHERE id=@p AND trang_thai<>'BaoTri' FOR UPDATE";
-                    room.Parameters.AddWithValue("@p", phongId.Value);
-                    await using var reader = await room.ExecuteReaderAsync();
-                    if (!await reader.ReadAsync()) throw new NotFoundOrDeniedException();
-                    var khuTroId = reader.GetInt32(0);
-                    var capacity = reader.GetInt32(1);
-                    await reader.CloseAsync();
-                    await using var count = conn.CreateCommand();
-                    count.Transaction = tx;
-                    count.CommandText = "SELECT COUNT(*) FROM ho_so_khach_thue WHERE phong_id=@p AND tai_khoan_id<>@t";
-                    count.Parameters.AddWithValue("@p", phongId.Value);
-                    count.Parameters.AddWithValue("@t", tkId);
-                    if (Convert.ToInt32(await count.ExecuteScalarAsync()) >= capacity)
-                        throw new BusinessRuleException("Phòng đã đầy, không thể gán thêm.");
-                    await using var mark = conn.CreateCommand();
-                    mark.Transaction = tx;
-                    mark.CommandText = "UPDATE phong SET trang_thai='DaThue' WHERE id=@p";
-                    mark.Parameters.AddWithValue("@p", phongId.Value);
-                    await mark.ExecuteNonQueryAsync();
-                    await using var history = conn.CreateCommand();
-                    history.Transaction = tx;
-                    history.CommandText = @"INSERT INTO lich_su_cu_tru (tai_khoan_khach_id, phong_id, khu_tro_id, loai_bien_dong, nguoi_thuc_hien_id)
-                        VALUES (@t, @p, @k, 'NhanPhong', @n)";
-                    history.Parameters.AddWithValue("@t", tkId);
-                    history.Parameters.AddWithValue("@p", phongId.Value);
-                    history.Parameters.AddWithValue("@k", khuTroId);
-                    history.Parameters.AddWithValue("@n", (object?)nguoiThucHienId ?? DBNull.Value);
-                    await history.ExecuteNonQueryAsync();
-                }
             }
             await tx.CommitAsync();
             return tkId;
@@ -304,6 +279,7 @@ public static class TransactionHelper
                 var raw = await cmd.ExecuteScalarAsync();
                 phongCu = raw is DBNull or null ? 0 : Convert.ToInt32(raw);
             }
+            if (phongCu == 0) throw new BusinessRuleException("Lần nhận phòng đầu tiên phải qua hợp đồng và QR/PIN.");
             if (phongCu != 0)
             {
                 await using var source = conn.CreateCommand();
@@ -326,6 +302,15 @@ public static class TransactionHelper
                 var trangThaiMoi = reader.GetString(2);
                 if (trangThaiMoi == "BaoTri") throw new BusinessRuleException("Phòng đang bảo trì, không thể chuyển vào.");
                 await reader.CloseAsync();
+
+                await using (var reserved = conn.CreateCommand())
+                {
+                    reserved.Transaction = tx;
+                    reserved.CommandText = "SELECT COUNT(*) FROM hop_dong WHERE phong_id=@p AND trang_thai='ChoNhanPhong'";
+                    reserved.Parameters.AddWithValue("@p", phongIdMoi);
+                    if (Convert.ToInt32(await reserved.ExecuteScalarAsync()) > 0)
+                        throw new BusinessRuleException("Phòng đang chờ bàn giao theo hợp đồng.");
+                }
 
                 // sức chứa: người đang ở (không tính khách chuyển) + 1 phải <= sucChua
                 await using (var cnt = conn.CreateCommand())

@@ -52,6 +52,10 @@ public static class ActionNames
     public const string PhuLucLay = "PHU_LUC_LAY";
     public const string PhuLucCapNhat = "PHU_LUC_CAP_NHAT";
     public const string KhachThueNhanPhongQr = "KHACH_THUE_NHAN_PHONG_QR";
+    public const string HopDongDongY = "HOP_DONG_DONG_Y";
+    public const string HopDongTuChoi = "HOP_DONG_TU_CHOI";
+    public const string HopDongCapNhatDieuKhoan = "HOP_DONG_CAP_NHAT_DIEU_KHOAN";
+    public const string HopDongGhiNhanCoc = "HOP_DONG_GHI_NHAN_COC";
 
     // M4a - dien nuoc / hoa don / doi soat
     public const string DIEN_NUOC_LAY_KY_TRUOC = "DIEN_NUOC_LAY_KY_TRUOC";
@@ -64,6 +68,13 @@ public static class ActionNames
     // M5 - dat lich public / lich kiem tra / luu tru cong an
     public const string PhongLayTrongPublic = "PHONG_LAY_TRONG_PUBLIC";
     public const string KhachThueDatLich = "KHACH_THUE_DAT_LICH";
+    public const string HopDongCuaToi = "HOP_DONG_CUA_TOI";
+    public const string DatLichTraCuu = "DAT_LICH_TRA_CUU";
+    public const string DatLichNhan = "DAT_LICH_NHAN";
+    public const string DatLichCuaToi = "DAT_LICH_CUA_TOI";
+    public const string DatLichChuyenThue = "DAT_LICH_CHUYEN_THUE";
+    public const string DatLichXacNhan = "DAT_LICH_XAC_NHAN";
+    public const string DatLichLay = "DAT_LICH_LAY";
     public const string LichKiemTraLay = "LICH_KIEM_TRA_LAY";
     public const string LichKiemTraDuyet = "LICH_KIEM_TRA_DUYET";
     public const string LichKiemTraTuChoi = "LICH_KIEM_TRA_TU_CHOI";

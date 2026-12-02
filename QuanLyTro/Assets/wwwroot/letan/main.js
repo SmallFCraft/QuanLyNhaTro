@@ -17,8 +17,8 @@ function loadLeTanTab(key) {
   document.getElementById('pane-schedule').hidden = key !== 'schedule';
   document.getElementById('pane-incidents').hidden = key !== 'incidents';
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
-  if (key === 'schedule') { document.getElementById('ptitle').textContent = 'Lịch kiểm tra phòng'; napLich(); }
-  else if (key === 'incidents') napSuCo();
+  if (key === 'schedule') { document.getElementById('ptitle').textContent = 'Lịch kiểm tra phòng'; return napLich(); }
+  else if (key === 'incidents') return napSuCo();
 }
 
 async function napLich() {
@@ -28,9 +28,14 @@ async function napLich() {
       // Danh sách nhân viên để gán việc: dùng chung LICH_KIEM_TRA_LAY kèm cache phía server;
       // nếu server chưa trả, dropdown rỗng và nút Gán sẽ nhắc chọn.
       nhanVienCache = (await window.bridge.call('LICH_KIEM_TRA_NHAN_VIEN', {})) || [];
-    } catch { nhanVienCache = []; }
+    } catch (error) { nhanVienCache = []; toast('Không tải được nhân viên: ' + error.message, 'err'); }
     renderLich();
-  } catch (err) { toast(err.message, 'err'); }
+  } catch (err) {
+    lichCache = [];
+    const el = document.getElementById('ltab-lich');
+    if (el) el.innerHTML = `<p role="status">Không tải được lịch: ${esc(err.message)}. Vui lòng thử lại.</p>`;
+    toast(err.message, 'err');
+  }
 }
 
 function renderLich() {
@@ -46,14 +51,15 @@ function renderLich() {
       ? `<button class="btn btn-primary btn-sm" onclick="duyetLich(${l.id})"><i class="fas fa-check"></i> Duyệt</button>
          <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})"><i class="fas fa-ban"></i> Từ chối</button>`
       : l.trangThai === 'DaDuyet'
-        ? `<select class="select" id="nv-${l.id}" style="width:170px">
+        ? `${l.nhanVienTen ? `<p>Đã giao: ${esc(l.nhanVienTen)}</p>` : ''}<select class="select" id="nv-${l.id}" aria-label="Nhân viên cho ${esc(l.tenKhu)} / ${esc(l.soPhong)}" style="width:170px"${nhanVienCache.length ? '' : ' disabled'}>
              <option value="">— Chọn nhân viên —</option>
-             ${nhanVienCache.map(n => `<option value="${n.id}">${esc(n.hoTen)} (${esc(n.chuyenMon)})</option>`).join('')}
+             ${nhanVienCache.map(n => `<option value="${n.id}"${Number(n.id) === Number(l.nhanVienId) ? ' selected' : ''}>${esc(n.hoTen)} (${esc(({ KyThuat: 'Kỹ thuật', DonPhong: 'Dọn phòng', ThuTien: 'Thu tiền' })[n.chuyenMon] || n.chuyenMon)})</option>`).join('')}
            </select>
-           <button class="btn btn-primary btn-sm" onclick="ganNv(${l.id})"><i class="fas fa-user-plus"></i> Gán</button>`
+           <button class="btn btn-primary btn-sm" onclick="ganNv(${l.id})"${nhanVienCache.length ? '' : ' disabled'}><i class="fas fa-user-plus"></i> Gán</button>
+           <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})"><i class="fas fa-ban"></i> Từ chối</button>`
         : `<span class="pill ${tag}">${l.nhanVienTen ? esc(l.nhanVienTen) : '—'}</span>`;
     return `<tr>
-      <td><b>${esc(l.soPhong)}</b></td>
+      <td>${esc(l.tenKhu)} / <b>${esc(l.soPhong)}</b></td>
       <td>${esc(l.hoTen)}<br><span class="mono" style="font-size:11px">${esc(l.soDienThoai)}</span></td>
       <td class="mono">${esc(tg)}</td>
       <td><span class="pill ${tag}">${esc(label)}</span></td>

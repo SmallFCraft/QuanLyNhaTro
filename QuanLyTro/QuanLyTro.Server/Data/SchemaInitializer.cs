@@ -141,9 +141,34 @@ public sealed class SchemaInitializer
     CONSTRAINT CK_hd_ngay CHECK (ngay_ket_thuc > ngay_bat_dau)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-        // M3: mã nhận phòng QR/PIN dùng một lần (BR-19)
-        // "chỉ 1 mã chưa dùng mỗi hợp đồng" đảm bảo ở service (vô hiệu mã cũ trước khi sinh mã mới);
-        // lần quét kép bị chặn bởi FOR UPDATE + UPDATE da_su_dung trong transaction.
+        // Điều khoản immutable theo phiên bản; consent/refusal ghi nhận nguyên trạng phiên bản khách phản hồi.
+        await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS hop_dong_dieu_khoan (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    hop_dong_id INT NOT NULL,
+    phien_ban INT NOT NULL,
+    noi_dung TEXT NOT NULL,
+    nguoi_gui_id INT NOT NULL,
+    gui_luc DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    han_phan_hoi DATETIME NOT NULL,
+    phan_hoi VARCHAR(20) NULL,
+    phan_hoi_boi INT NULL,
+    phan_hoi_luc DATETIME NULL,
+    UNIQUE KEY UK_hd_dk_version (hop_dong_id, phien_ban),
+    CONSTRAINT FK_hd_dk_hd FOREIGN KEY (hop_dong_id) REFERENCES hop_dong(id) ON DELETE CASCADE,
+    CONSTRAINT FK_hd_dk_gui FOREIGN KEY (nguoi_gui_id) REFERENCES tai_khoan(id),
+    CONSTRAINT FK_hd_dk_phanhoi FOREIGN KEY (phan_hoi_boi) REFERENCES tai_khoan(id),
+    CONSTRAINT CK_hd_dk_phanhoi CHECK (phan_hoi IS NULL OR phan_hoi IN ('DongY','TuChoi','YeuCauSua'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+        await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS hop_dong_tien_coc (
+    hop_dong_id INT NOT NULL PRIMARY KEY,
+    so_tien DECIMAL(12,2) NOT NULL,
+    ghi_nhan_boi INT NOT NULL,
+    ghi_nhan_luc DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT FK_hd_coc_hd FOREIGN KEY (hop_dong_id) REFERENCES hop_dong(id) ON DELETE CASCADE,
+    CONSTRAINT FK_hd_coc_tk FOREIGN KEY (ghi_nhan_boi) REFERENCES tai_khoan(id),
+    CONSTRAINT CK_hd_coc_so_tien CHECK (so_tien >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
         await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS ma_nhan_phong (
     id INT AUTO_INCREMENT PRIMARY KEY,
     hop_dong_id INT NOT NULL,
@@ -258,6 +283,35 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
     CONSTRAINT FK_lkt_dl FOREIGN KEY (dat_lich_id) REFERENCES dat_lich_xem_phong(id) ON DELETE SET NULL,
     CONSTRAINT FK_lkt_nv FOREIGN KEY (nhan_vien_id) REFERENCES tai_khoan(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+        foreach (var (table, column, definition) in new[]
+        {
+            ("dat_lich_xem_phong", "tai_khoan_id", "INT NULL"),
+            ("dat_lich_xem_phong", "ma_tra_cuu_hash", "CHAR(64) NULL"),
+            ("dat_lich_xem_phong", "chuyen_thue_luc", "DATETIME NULL"),
+            ("dat_lich_xem_phong", "xac_nhan_boi", "INT NULL"),
+            ("hop_dong", "dat_lich_id", "INT NULL UNIQUE")
+        })
+        {
+            var exists = await _db.ScalarT<int>(@"SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema=DATABASE() AND table_name=@table AND column_name=@column", new { table, column });
+            if (exists == 0)
+                await _db.ExecuteAsync($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
+        }
+
+        foreach (var (table, column, target, constraint) in new[]
+        {
+            ("dat_lich_xem_phong", "tai_khoan_id", "tai_khoan", "FK_dl_tai_khoan"),
+            ("dat_lich_xem_phong", "xac_nhan_boi", "tai_khoan", "FK_dl_xac_nhan"),
+            ("hop_dong", "dat_lich_id", "dat_lich_xem_phong", "FK_hd_dat_lich")
+        })
+        {
+            var exists = await _db.ScalarT<int>(@"SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=@table AND COLUMN_NAME=@column
+                  AND REFERENCED_TABLE_NAME=@target", new { table, column, target });
+            if (exists == 0)
+                await _db.ExecuteAsync($"ALTER TABLE {table} ADD CONSTRAINT {constraint} FOREIGN KEY ({column}) REFERENCES {target}(id)");
+        }
 
         // FK tai_khoan.khu_tro_id -> khu_tro tạo sau khu_tro để thứ tự CREATE ổn định
         await _db.ExecuteAsync(@"SET @fk_exists = (SELECT COUNT(*) FROM information_schema.statistics

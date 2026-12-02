@@ -11,6 +11,7 @@ namespace QuanLyTro.Tests;
 [TestClass]
 public class TenantTests
 {
+    private readonly IsolatedTestDb _isolated = new();
     private Database _db = null!;
     private SessionStore _sessions = null!;
     private RequestRouter _router = null!;
@@ -19,11 +20,14 @@ public class TenantTests
     private int _phong1Id;
     private int _phong2Id;
 
+    [TestCleanup]
+    public async Task Cleanup() => await _isolated.DisposeAsync();
+
     [TestInitialize]
     public async Task Setup()
     {
-        await TestDb.ResetAsync();
-        _db = TestDb.Create();
+        await _isolated.InitializeAsync();
+        _db = _isolated.Db;
         await new SchemaInitializer(_db).InitializeAsync();
         _sessions = new SessionStore();
         var auth = new AuthenticationService(_db, _sessions);
@@ -193,8 +197,9 @@ public class TenantTests
             cccd = "012345678904", ngaySinh = "1999-02-03", soDienThoai = "0902222334",
             queQuan = "Hue", phongId = _phong1Id,
         });
-        Assert.IsTrue(response.Success, response.Message);
-        Assert.AreEqual(1, await _db.ScalarT<int>("SELECT COUNT(*) FROM ho_so_khach_thue WHERE phong_id=@p", new { p = _phong1Id }));
+        Assert.IsFalse(response.Success, "Thêm hồ sơ không được gán phòng lần đầu dù còn chỗ.");
+        Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM ho_so_khach_thue WHERE phong_id=@p", new { p = _phong1Id }));
+        Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM tai_khoan WHERE ten_dang_nhap='khachcuoicho'"));
     }
 
     [TestMethod]
@@ -204,15 +209,15 @@ public class TenantTests
         {
             tenDangNhap = "khachmoi", matKhau = "mk123456", hoTen = "Khach moi",
             cccd = "012345678902", ngaySinh = "1999-02-03", soDienThoai = "0902222333",
-            queQuan = "Hue", phongId = _phong1Id, daDangKyTamTru = true,
+            queQuan = "Hue", daDangKyTamTru = true,
         });
         Assert.IsTrue(resp.Success, resp.Message);
         var id = GetInt(resp, "taiKhoanId");
         var profile = await _db.QueryAsync("SELECT phong_id, da_dang_ky_tam_tru FROM ho_so_khach_thue WHERE tai_khoan_id=@id", new { id });
-        Assert.AreEqual(_phong1Id, Convert.ToInt32(profile[0]["phong_id"]));
+        Assert.IsTrue(profile[0]["phong_id"] is null or DBNull);
         Assert.AreEqual(1, Convert.ToInt32(profile[0]["da_dang_ky_tam_tru"]));
-        Assert.AreEqual(1, await _db.ScalarT<int>("SELECT COUNT(*) FROM lich_su_cu_tru WHERE tai_khoan_khach_id=@id AND loai_bien_dong='NhanPhong'", new { id }));
-        Assert.AreEqual("DaThue", await _db.ScalarT<string>("SELECT trang_thai FROM phong WHERE id=@p", new { p = _phong1Id }));
+        Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM lich_su_cu_tru WHERE tai_khoan_khach_id=@id AND loai_bien_dong='NhanPhong'", new { id }));
+        Assert.AreEqual("Trong", await _db.ScalarT<string>("SELECT trang_thai FROM phong WHERE id=@p", new { p = _phong1Id }));
     }
 
     [TestMethod]
@@ -282,16 +287,16 @@ public class TenantTests
         {
             taiKhoanId = tk, hoTen = "Ten da sua", cccd = "012345678902",
             ngaySinh = "1999-02-03", soDienThoai = "0902222333", queQuan = "Hue",
-            noiLamViec = "Cong ty moi", daDangKyTamTru = true, phongId = _phong1Id,
+            noiLamViec = "Cong ty moi", daDangKyTamTru = true,
         });
         Assert.IsTrue(resp.Success, resp.Message);
         var profile = await _db.QueryAsync("SELECT * FROM ho_so_khach_thue WHERE tai_khoan_id = @id", new { id = tk });
         var account = await _db.ScalarT<string>("SELECT ho_ten FROM tai_khoan WHERE id = @id", new { id = tk });
         Assert.AreEqual("Ten da sua", account);
         Assert.AreEqual("012345678902", profile[0]["cccd"]);
-        Assert.AreEqual(_phong1Id, Convert.ToInt32(profile[0]["phong_id"]));
+        Assert.IsTrue(profile[0]["phong_id"] is null or DBNull);
         Assert.AreEqual(1, Convert.ToInt32(profile[0]["da_dang_ky_tam_tru"]));
-        Assert.AreEqual(1, await _db.ScalarT<int>("SELECT COUNT(*) FROM lich_su_cu_tru WHERE tai_khoan_khach_id = @id AND loai_bien_dong = 'NhanPhong'", new { id = tk }));
+        Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM lich_su_cu_tru WHERE tai_khoan_khach_id = @id AND loai_bien_dong = 'NhanPhong'", new { id = tk }));
     }
 
     [TestMethod]
@@ -447,6 +452,8 @@ public class TenantTests
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id = @p WHERE tai_khoan_id IN (@a, @b)",
             new { p = _phong1Id, a = tk1, b = tk2 });
         var tk3 = await DangKyAsync("012345678903");
+        await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@id", new { p = _phong2Id, id = tk3 });
+        await _db.ExecuteAsync("UPDATE phong SET trang_thai='DaThue' WHERE id IN (@a,@b)", new { a = _phong1Id, b = _phong2Id });
         var resp = await Call(ActionNames.KHACH_THUE_CHUYEN_PHONG, _chuTroToken,
             new { taiKhoanId = tk3, phongIdMoi = _phong1Id });
         Assert.IsFalse(resp.Success);

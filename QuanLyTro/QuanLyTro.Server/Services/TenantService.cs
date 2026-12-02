@@ -238,13 +238,18 @@ public sealed class TenantService
             int? myPhong = mine?["phong_id"] is null or DBNull ? (int?)null : Convert.ToInt32(mine["phong_id"]);
             if (myPhong != (phongId == 0 ? null : phongId)) throw new NotFoundOrDeniedException();
         }
-        else if (session.VaiTro == VaiTroNguoiDung.QuanLy && phongId != 0)
+        else if (session.VaiTro == VaiTroNguoiDung.QuanLy)
         {
+            if (phongId <= 0) throw new NotFoundOrDeniedException();
             var phong = await _rooms.RoomByIdAsync(phongId) ?? throw new NotFoundOrDeniedException();
             if (session.KhuTroId != Convert.ToInt32(phong["khu_tro_id"]))
                 throw new NotFoundOrDeniedException();
         }
+        if (phongId == 0 && session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.KhachThue))
+            return Array.Empty<object>();
         var rows = await _repo.ByPhongAsync(phongId);
+        if (session.VaiTro == VaiTroNguoiDung.KhachThue && phongId == 0)
+            rows = rows.Where(r => Convert.ToInt32(r["id"]) == session.TaiKhoanId).ToList();
         return rows.Select(r => new
         {
             id = Convert.ToInt32(r["id"]),

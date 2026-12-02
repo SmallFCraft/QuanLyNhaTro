@@ -58,7 +58,9 @@ public sealed class LichKiemTraService
         RequireCoordinator(session);
         var lichId = AccountService.GetInt(data, "lichId");
         var lyDo = (AccountService.GetString(data, "lyDoTuChoi") ?? AccountService.GetString(data, "lyDo"))?.Trim();
-        if (lyDo is not null && lyDo.Length > 500)
+        if (string.IsNullOrWhiteSpace(lyDo))
+            throw new ValidationException("Vui lòng nhập lý do từ chối lịch.");
+        if (lyDo.Length > 500)
             throw new ValidationException("Lý do từ chối không được vượt quá 500 ký tự.");
 
         var row = await _repo.FindByIdOrDatLichAsync(lichId) ?? throw new NotFoundOrDeniedException();

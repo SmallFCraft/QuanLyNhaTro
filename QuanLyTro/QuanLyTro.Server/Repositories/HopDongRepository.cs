@@ -50,10 +50,68 @@ public sealed class HopDongRepository
               VALUES (@h, @l, @n, @d, 'HieuLuc')",
             new { h = hopDongId, l = loai, n = noiDung, d = ngayApDung });
 
+    public async Task<int> TaoDieuKhoanAsync(int hopDongId, string noiDung, int nguoiGuiId, DateTime hanPhanHoi)
+    {
+        var (conn, tx) = await _db.BeginAsync();
+        await using var connection = conn;
+        await using var transaction = tx;
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.Parameters.AddWithValue("@h", hopDongId);
+        cmd.CommandText = "SELECT trang_thai FROM hop_dong WHERE id=@h FOR UPDATE";
+        if (await cmd.ExecuteScalarAsync() as string != "ChoNhanPhong")
+            throw new BusinessRuleException("Chỉ sửa được điều khoản khi hợp đồng đang chờ nhận phòng.");
+        cmd.CommandText = "UPDATE ma_nhan_phong SET da_su_dung=1,ma_pin_hash=NULL,ma_qr_token_hash=NULL,het_han=NULL WHERE hop_dong_id=@h AND da_su_dung=0";
+        await cmd.ExecuteNonQueryAsync();
+        cmd.CommandText = @"INSERT INTO hop_dong_dieu_khoan (hop_dong_id, phien_ban, noi_dung, nguoi_gui_id, han_phan_hoi)
+            SELECT @h, COALESCE(MAX(phien_ban),0)+1, @n, @g, @han FROM hop_dong_dieu_khoan WHERE hop_dong_id=@h";
+        cmd.Parameters.AddWithValue("@n", noiDung);
+        cmd.Parameters.AddWithValue("@g", nguoiGuiId);
+        cmd.Parameters.AddWithValue("@han", hanPhanHoi);
+        await cmd.ExecuteNonQueryAsync();
+        var id = (int)cmd.LastInsertedId;
+        await tx.CommitAsync();
+        return id;
+    }
+
+    public Task<List<Dictionary<string, object?>>> DieuKhoanAsync(int hopDongId) =>
+        _db.QueryAsync("SELECT * FROM hop_dong_dieu_khoan WHERE hop_dong_id=@h ORDER BY phien_ban DESC LIMIT 1", new { h = hopDongId });
+
+    public Task<int> PhanHoiDieuKhoanAsync(int hopDongId, int tenantId, int version, string response) =>
+        _db.ExecuteAsync(@"UPDATE hop_dong_dieu_khoan d JOIN hop_dong h ON h.id=d.hop_dong_id
+            SET d.phan_hoi=@r, d.phan_hoi_boi=@who, d.phan_hoi_luc=NOW()
+            WHERE d.hop_dong_id=@h AND d.phien_ban=@v AND d.phan_hoi IS NULL
+              AND d.han_phan_hoi>=NOW() AND h.nguoi_dai_dien_id=@who AND h.trang_thai='ChoNhanPhong'",
+            new { h = hopDongId, who = tenantId, v = version, r = response });
+
+    public Task<int> VoHieuMaAsync(int hopDongId) =>
+        _db.ExecuteAsync("UPDATE ma_nhan_phong SET da_su_dung=1,ma_pin_hash=NULL,ma_qr_token_hash=NULL,het_han=NULL WHERE hop_dong_id=@h AND da_su_dung=0", new { h = hopDongId });
+
+    public Task<int> GhiNhanCocAsync(int hopDongId, decimal amount, int by) =>
+        _db.ExecuteAsync(@"INSERT INTO hop_dong_tien_coc (hop_dong_id,so_tien,ghi_nhan_boi) VALUES (@h,@s,@by)
+            ON DUPLICATE KEY UPDATE so_tien=VALUES(so_tien),ghi_nhan_boi=VALUES(ghi_nhan_boi),ghi_nhan_luc=NOW()",
+            new { h = hopDongId, s = amount, by });
+
+    public Task<Dictionary<string, object?>?> HopDongCuaKhachAsync(int hopDongId, int tenantId) =>
+        _db.QueryAsync(@"SELECT h.id, h.tien_coc, d.phien_ban, d.noi_dung, d.han_phan_hoi, d.phan_hoi
+            FROM hop_dong h LEFT JOIN hop_dong_dieu_khoan d ON d.hop_dong_id=h.id
+            AND d.phien_ban=(SELECT MAX(x.phien_ban) FROM hop_dong_dieu_khoan x WHERE x.hop_dong_id=h.id)
+            WHERE h.id=@h AND h.nguoi_dai_dien_id=@who AND h.trang_thai='ChoNhanPhong'", new { h = hopDongId, who = tenantId })
+            .ContinueWith(t => t.Result.SingleOrDefault());
+
+    public Task<bool> CocDaDuAsync(int hopDongId, decimal required) => required <= 0 ? Task.FromResult(true) :
+        _db.ScalarT<int>("SELECT COUNT(*) FROM hop_dong_tien_coc WHERE hop_dong_id=@h AND so_tien>=@s", new { h = hopDongId, s = required })
+            .ContinueWith(t => t.Result > 0);
+
+    public Task<bool> DaDongYPhienBanAsync(int hopDongId) =>
+        _db.ScalarT<int>(@"SELECT COUNT(*) FROM hop_dong_dieu_khoan
+            WHERE hop_dong_id=@h AND phan_hoi='DongY' AND phien_ban=(SELECT MAX(x.phien_ban) FROM hop_dong_dieu_khoan x WHERE x.hop_dong_id=@h)
+              AND han_phan_hoi>=NOW()", new { h = hopDongId }).ContinueWith(t => t.Result > 0);
+
     /// <summary>Tạo hợp đồng + mã nhận phòng PIN trong 1 transaction, nguyên tử.</summary>
     public async Task<(int HopDongId, string? Pin)> TaoHopDongAsync(
         int phongId, int nguoiDaiDienId, DateOnly ngayBatDau, DateOnly ngayKetThuc,
-        decimal giaThue, decimal tienCoc, string trangThai, string? ghiChu, DateOnly hetHanMa, int nguoiThucHienId)
+        decimal giaThue, decimal tienCoc, string trangThai, string? ghiChu, DateOnly hetHanMa, int nguoiThucHienId, int? datLichId = null)
     {
         var (conn, tx) = await _db.BeginAsync();
         try
@@ -89,27 +147,40 @@ public sealed class HopDongRepository
                 currentRoom = raw is null or DBNull ? null : Convert.ToInt32(raw);
                 if (raw is null) throw new NotFoundOrDeniedException();
             }
-            if (trangThai == "ChoNhanPhong" && (roomStatus != "Trong" || currentRoom is not null))
-                throw new BusinessRuleException("Mã nhận phòng chỉ dùng cho khách chưa được gán vào phòng.");
-            if (trangThai == "HieuLuc" && !((roomStatus == "Trong" && currentRoom is null) || (roomStatus == "DaThue" && currentRoom == phongId)))
-                throw new BusinessRuleException("Chỉ có thể bàn giao phòng trống hoặc phòng khách đã được gán trực tiếp.");
-            if (trangThai == "HieuLuc")
+            if (trangThai == "ChoNhanPhong")
             {
+                if (roomStatus != "Trong" || currentRoom is not null)
+                    throw new BusinessRuleException("Khách phải chưa có phòng và phòng phải còn trống.");
+                await using var booking = conn.CreateCommand();
+                booking.Transaction = tx;
+                booking.CommandText = @"SELECT d.id FROM dat_lich_xem_phong d
+                    JOIN lich_kiem_tra l ON l.dat_lich_id=d.id
+                    JOIN tai_khoan t ON t.id=d.tai_khoan_id
+                    WHERE d.id=@id AND d.phong_id=@p AND d.tai_khoan_id=@who
+                      AND d.xac_nhan_boi IS NOT NULL AND d.chuyen_thue_luc IS NOT NULL
+                      AND l.trang_thai IN ('DaDuyet','DangLam','HoanThanh')
+                      AND t.bi_khoa=0 AND t.vai_tro='KhachThue' FOR UPDATE";
+                booking.Parameters.AddWithValue("@id", (object?)datLichId ?? DBNull.Value);
+                booking.Parameters.AddWithValue("@p", phongId);
+                booking.Parameters.AddWithValue("@who", nguoiDaiDienId);
+                if (await booking.ExecuteScalarAsync() is null)
+                    throw new BusinessRuleException("Cần lịch đã chuyển thuê và quản lý xác nhận CCCD đúng tài khoản trước khi lập hợp đồng.");
                 await using var count = conn.CreateCommand();
                 count.Transaction = tx;
-                count.CommandText = "SELECT COUNT(*) FROM ho_so_khach_thue WHERE phong_id=@p AND tai_khoan_id<>@t";
+                count.CommandText = "SELECT COUNT(*) FROM ho_so_khach_thue WHERE phong_id=@p";
                 count.Parameters.AddWithValue("@p", phongId);
-                count.Parameters.AddWithValue("@t", nguoiDaiDienId);
-                if (Convert.ToInt32(await count.ExecuteScalarAsync()) >= capacity)
-                    throw new BusinessRuleException("Phòng đã đầy, không thể bàn giao.");
+                if (Convert.ToInt32(await count.ExecuteScalarAsync()) != 0)
+                    throw new BusinessRuleException("Phòng không còn trống.");
             }
+            else if (trangThai != "HieuLuc" || currentRoom != phongId || roomStatus != "DaThue")
+                throw new BusinessRuleException("Khách mới phải nhận phòng bằng QR/PIN; hợp đồng hiệu lực chỉ dành cho người đã cư trú.");
             int hopDongId;
             await using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
                 cmd.CommandText = @"INSERT INTO hop_dong
-                    (phong_id, nguoi_dai_dien_id, ngay_bat_dau, ngay_ket_thuc, gia_thue, tien_coc, trang_thai, ghi_chu)
-                    VALUES (@p, @n, @bd, @kt, @g, @c, @t, @gc)";
+                    (phong_id, nguoi_dai_dien_id, ngay_bat_dau, ngay_ket_thuc, gia_thue, tien_coc, trang_thai, ghi_chu, dat_lich_id)
+                    VALUES (@p, @n, @bd, @kt, @g, @c, @t, @gc, @booking)";
                 cmd.Parameters.AddWithValue("@p", phongId);
                 cmd.Parameters.AddWithValue("@n", nguoiDaiDienId);
                 cmd.Parameters.AddWithValue("@bd", ngayBatDau.ToDateTime(TimeOnly.MinValue));
@@ -118,54 +189,12 @@ public sealed class HopDongRepository
                 cmd.Parameters.AddWithValue("@c", tienCoc);
                 cmd.Parameters.AddWithValue("@t", trangThai);
                 cmd.Parameters.AddWithValue("@gc", (object?)ghiChu ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@booking", (object?)datLichId ?? DBNull.Value);
                 await cmd.ExecuteNonQueryAsync();
                 hopDongId = (int)cmd.LastInsertedId;
             }
-            string? pin = null;
-            if (trangThai == "ChoNhanPhong")
-            {
-                pin = SinhPin();
-                var qrData = $"QLT|{hopDongId}|{pin}";
-                await using var cmd = conn.CreateCommand();
-                cmd.Transaction = tx;
-                cmd.CommandText = @"INSERT INTO ma_nhan_phong (hop_dong_id, ma_pin_hash, ma_qr_token_hash, het_han)
-                                    VALUES (@h, @pinHash, @qrHash, @hh)";
-                cmd.Parameters.AddWithValue("@h", hopDongId);
-                cmd.Parameters.AddWithValue("@pinHash", HashMa(pin));
-                cmd.Parameters.AddWithValue("@qrHash", HashMa(qrData));
-                cmd.Parameters.AddWithValue("@hh", hetHanMa.ToDateTime(TimeOnly.MinValue));
-                await cmd.ExecuteNonQueryAsync();
-            }
-            else if (currentRoom is null)
-            {
-                await using (var cmd = conn.CreateCommand())
-                {
-                    cmd.Transaction = tx;
-                    cmd.CommandText = "UPDATE phong SET trang_thai='DaThue' WHERE id=@p AND trang_thai='Trong'";
-                    cmd.Parameters.AddWithValue("@p", phongId);
-                    if (await cmd.ExecuteNonQueryAsync() != 1) throw new BusinessRuleException("Phòng không còn trống, không thể bàn giao.");
-                }
-                await using (var cmd = conn.CreateCommand())
-                {
-                    cmd.Transaction = tx;
-                    cmd.CommandText = "UPDATE ho_so_khach_thue SET phong_id=@p, ngay_cap_nhat=NOW() WHERE tai_khoan_id=@t AND phong_id IS NULL";
-                    cmd.Parameters.AddWithValue("@p", phongId);
-                    cmd.Parameters.AddWithValue("@t", nguoiDaiDienId);
-                    if (await cmd.ExecuteNonQueryAsync() != 1) throw new BusinessRuleException("Người đại diện đã được gán phòng khác hoặc không có hồ sơ thuê.");
-                }
-                await using (var cmd = conn.CreateCommand())
-                {
-                    cmd.Transaction = tx;
-                    cmd.CommandText = @"INSERT INTO lich_su_cu_tru (tai_khoan_khach_id, phong_id, khu_tro_id, loai_bien_dong, nguoi_thuc_hien_id)
-                        SELECT @t, p.id, p.khu_tro_id, 'NhanPhong', @n FROM phong p WHERE p.id=@p";
-                    cmd.Parameters.AddWithValue("@t", nguoiDaiDienId);
-                    cmd.Parameters.AddWithValue("@p", phongId);
-                    cmd.Parameters.AddWithValue("@n", nguoiThucHienId);
-                    await cmd.ExecuteNonQueryAsync();
-                }
-            }
             await tx.CommitAsync();
-            return (hopDongId, pin);
+            return (hopDongId, null);
         }
         catch
         {
@@ -197,8 +226,7 @@ public sealed class HopDongRepository
                                       AND m.da_su_dung = 0
                                       AND m.het_han >= @today
                                       AND hd.nguoi_dai_dien_id = @who
-                                    LIMIT 1
-                                    FOR UPDATE";
+                                    LIMIT 1";
                 cmd.Parameters.AddWithValue("@hash", HashMa(tokenOrPin));
                 cmd.Parameters.AddWithValue("@isQr", tokenOrPin.StartsWith("QLT|", StringComparison.Ordinal) ? 1 : 0);
                 cmd.Parameters.AddWithValue("@today", DateOnly.FromDateTime(DateTime.Today).ToDateTime(TimeOnly.MinValue));
@@ -216,18 +244,46 @@ public sealed class HopDongRepository
                 await reader.CloseAsync();
             }
 
-            // BR-19: hợp đồng phải đang chờ nhận phòng
-            await using (var chk = conn.CreateCommand())
+            await using (var cmd = conn.CreateCommand())
             {
-                chk.Transaction = tx;
-                chk.CommandText = "SELECT trang_thai FROM hop_dong WHERE id = @id";
-                chk.Parameters.AddWithValue("@id", hopDongId);
-                var tt = (string)(await chk.ExecuteScalarAsync())!;
-                if (tt != "ChoNhanPhong")
+                cmd.Transaction = tx;
+                cmd.CommandText = "SELECT id FROM hop_dong WHERE id=@h FOR UPDATE";
+                cmd.Parameters.AddWithValue("@h", hopDongId);
+                await cmd.ExecuteScalarAsync();
+                cmd.CommandText = @"SELECT id FROM ma_nhan_phong
+                    WHERE hop_dong_id=@h AND da_su_dung=0 AND het_han>=@today
+                      AND ((ma_qr_token_hash=@hash AND @isQr=1) OR (ma_pin_hash=@hash AND @isQr=0)) FOR UPDATE";
+                cmd.Parameters.AddWithValue("@today", DateTime.Today);
+                cmd.Parameters.AddWithValue("@hash", HashMa(tokenOrPin));
+                cmd.Parameters.AddWithValue("@isQr", tokenOrPin.StartsWith("QLT|", StringComparison.Ordinal) ? 1 : 0);
+                if (await cmd.ExecuteScalarAsync() is null)
                 {
                     await tx.RollbackAsync();
-                    throw new BusinessRuleException("Hợp đồng không ở trạng thái chờ nhận phòng.");
+                    return null;
                 }
+            }
+            await RequireCheckinReadyAsync(conn, tx, hopDongId);
+
+            await using (var room = conn.CreateCommand())
+            {
+                room.Transaction = tx;
+                room.CommandText = "SELECT so_nguoi_toi_da FROM phong WHERE id=@p AND trang_thai='Trong' FOR UPDATE";
+                room.Parameters.AddWithValue("@p", phongId);
+                var capacity = await room.ExecuteScalarAsync();
+                if (capacity is null) throw new BusinessRuleException("Phòng không còn sẵn sàng bàn giao.");
+                await using var count = conn.CreateCommand();
+                count.Transaction = tx;
+                count.CommandText = "SELECT COUNT(*) FROM ho_so_khach_thue WHERE phong_id=@p";
+                count.Parameters.AddWithValue("@p", phongId);
+                if (Convert.ToInt32(await count.ExecuteScalarAsync()) >= Convert.ToInt32(capacity))
+                    throw new BusinessRuleException("Phòng đã đầy, không thể nhận phòng.");
+                await using var tenant = conn.CreateCommand();
+                tenant.Transaction = tx;
+                tenant.CommandText = @"SELECT hs.tai_khoan_id FROM ho_so_khach_thue hs
+                    JOIN tai_khoan t ON t.id=hs.tai_khoan_id
+                    WHERE hs.tai_khoan_id=@who AND hs.phong_id IS NULL AND t.bi_khoa=0 AND t.vai_tro='KhachThue' FOR UPDATE";
+                tenant.Parameters.AddWithValue("@who", nguoiThucHienId);
+                if (await tenant.ExecuteScalarAsync() is null) throw new BusinessRuleException("Tài khoản không đủ điều kiện nhận phòng.");
             }
 
             await using (var cmd = conn.CreateCommand())
@@ -364,11 +420,6 @@ public sealed class HopDongRepository
         _db.ExecuteAsync("UPDATE hop_dong SET ngay_ket_thuc = @d WHERE id = @h",
             new { d = ngayKetThucMoi.ToDateTime(TimeOnly.MinValue), h = hopDongId });
 
-    /// <summary>Vô hiệu toàn bộ mã chưa dùng của hợp đồng (sinh lại QR).</summary>
-    public Task<int> VoHieuMaAsync(int hopDongId) =>
-        _db.ExecuteAsync("UPDATE ma_nhan_phong SET da_su_dung = 1 WHERE hop_dong_id = @h AND da_su_dung = 0",
-            new { h = hopDongId });
-
     /// <summary>Phòng đang có hợp đồng chưa chấm dứt (ChoNhanPhong/HieuLuc) — chặn lập trùng.</summary>
     public Task<bool> CoHopDongChuaKetThucAsync(int phongId) =>
         _db.ScalarT<long>(
@@ -376,12 +427,33 @@ public sealed class HopDongRepository
             new { p = phongId })
         .ContinueWith(t => t.Result > 0);
 
+    private static async Task RequireCheckinReadyAsync(MySqlConnection conn, MySqlTransaction tx, int hopDongId)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.Parameters.AddWithValue("@h", hopDongId);
+        cmd.CommandText = "SELECT trang_thai FROM hop_dong WHERE id=@h FOR UPDATE";
+        if (await cmd.ExecuteScalarAsync() as string != "ChoNhanPhong")
+            throw new BusinessRuleException("Hợp đồng không ở trạng thái chờ nhận phòng.");
+        cmd.CommandText = @"SELECT COALESCE(phan_hoi='DongY' AND han_phan_hoi>=NOW(),0)
+            FROM hop_dong_dieu_khoan WHERE hop_dong_id=@h
+            ORDER BY phien_ban DESC LIMIT 1 FOR UPDATE";
+        if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) != 1)
+            throw new BusinessRuleException("Khách chưa đồng ý phiên bản điều khoản hiện tại hoặc đã hết hạn.");
+        cmd.CommandText = @"SELECT h.tien_coc<=0 OR COALESCE(c.so_tien,0)>=h.tien_coc
+            FROM hop_dong h LEFT JOIN hop_dong_tien_coc c ON c.hop_dong_id=h.id
+            WHERE h.id=@h FOR UPDATE";
+        if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) != 1)
+            throw new BusinessRuleException("Cần ghi nhận đã thu đủ tiền cọc trước khi nhận phòng.");
+    }
+
     /// <summary>Vô hiệu mã cũ + thêm mã mới trong 1 transaction (SinhQr nguyên tử).</summary>
     public async Task VoHieuVaThemMaAsync(int hopDongId, string pin, string qrData, DateOnly hetHan)
     {
         var (conn, tx) = await _db.BeginAsync();
         try
         {
+            await RequireCheckinReadyAsync(conn, tx, hopDongId);
             await using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;

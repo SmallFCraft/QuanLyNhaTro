@@ -33,7 +33,6 @@
 .tenant-brand { display: flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; }
 .tenant-brand-mark { width: 38px; height: 38px; display: grid; place-items: center; color: var(--accent); background: #fff; border: 1px solid var(--glass-outline); border-radius: 12px; }
 .tenant-brand strong { display: block; font-size: 12px; font-weight: 700; }
-.tenant-brand small { display: block; margin-top: 3px; color: var(--tenant-muted); font-size: 12px; }
 .tenant-account { display: flex; align-items: center; gap: 13px; font-size: 12px; }
 .tenant-page .tenant-room-pill { padding: 7px 10px; color: var(--ink); font-weight: 400; box-shadow: none; }
 .tenant-room-pill .tenant-icon { width: 16px; height: 16px; }
@@ -45,12 +44,15 @@
 .tenant-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .tenant-page .tenant-tabs { display: flex; width: 100%; gap: 25px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; overflow-x: auto; scrollbar-width: none; }
 .tenant-page .tenant-tab-btn { position: relative; display: inline-flex; min-height: 48px; padding: 10px 0 14px; flex: 0 0 auto; color: var(--text-secondary); background: transparent; border: 0; border-radius: 0; outline: 0; box-shadow: none; font-family: inherit; font-size: 13px; font-weight: 400; gap: 8px; }
-.tenant-page .tenant-tab-btn.on { color: #1D4ED8; font-weight: 700; background: transparent; border-color: transparent; box-shadow: inset 0 -3px var(--accent); }
+.tenant-page .tenant-tab-btn.on { color: #1D4ED8; font-weight: 700; background: transparent; border-color: transparent; }
+.tenant-page .tenant-tab-btn::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px 2px 0 0; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+.tenant-page .tenant-tab-btn.on::after { transform: scaleX(1); animation: tenant-underline .32s cubic-bezier(.22, 1, .36, 1) both; }
 .tenant-page .tenant-tab-btn:hover { color: #1D4ED8; background: transparent; }
 .tenant-page .tenant-tab-btn:focus-visible, .tenant-page .method-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .tenant-page .tenant-content { display: block; flex: 1; min-height: 0; width: 100%; max-width: 1180px; margin-inline: auto; padding: 25px 30px 36px; overflow-y: auto; overscroll-behavior-y: contain; }
 .tenant-page .tab-pane { display: none; min-width: 0; }
 .tenant-page .tab-pane.active { display: block; }
+.tenant-page .tenant-content > .tab-pane.active:not(#tab-nhan-phong) { animation: tenant-pane-in .3s cubic-bezier(.22, 1, .36, 1); }
 .tenant-page [hidden] { display: none !important; }
 .tenant-footer { flex: 0 0 auto; display: flex; justify-content: space-between; gap: 12px; padding: 9px 30px; background: rgba(255,255,255,.52); border-top: 1px solid var(--glass-border); color: var(--tenant-muted); font-size: 11px; }
 .tenant-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -65,6 +67,7 @@
 .tenant-bill-state { color: #e1eafb; font-size: 12px; max-width: 65%; line-height: 1.6; }
 .tenant-page .tenant-bill-button { width: fit-content; min-height: 41px; margin-top: 22px; padding: 8px 13px; color: #142d4e; background: #fff; border-radius: 9px; font-size: 12px; font-weight: 700; }
 .tenant-bill-art { position: absolute; right: -54px; bottom: -2px; width: 315px; height: 195px; object-fit: contain; opacity: .32; pointer-events: none; }
+.tenant-bill::after { content: ""; position: absolute; top: -25%; bottom: -25%; left: 0; width: 42%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .1), transparent); transform: translateX(-150%) skewX(-18deg); animation: tenant-bill-sweep 4.5s ease-in-out; }
 .tenant-residency { min-width: 0; }
 .tenant-page .tenant-residency h2 { font-size: 14px; }
 .tenant-profile { display: flex; gap: 12px; align-items: center; }
@@ -77,6 +80,11 @@
 .tenant-page .alert-due { margin: 18px 0 0; padding: 14px 17px; color: var(--text-secondary); background: rgba(255,255,255,.65); outline: none; border: 1px solid var(--tenant-line); border-radius: 12px; box-shadow: none; flex-wrap: nowrap; font-size: 12px; line-height: 1.65; }
 .alert-due > .tenant-icon { color: var(--accent); }
 .alert-due > p { flex: 1; }
+.tenant-page .alert-due:has(.tag.unpaid) { animation: tenant-alert-pulse 2s ease-in-out 2; }
+@keyframes tenant-alert-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 119, 6, 0); }
+  50% { box-shadow: 0 0 0 4px rgba(217, 119, 6, .1); }
+}
 .tenant-meter-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
 .tenant-page .tenant-meter { display: flex; align-items: flex-start; gap: 17px; }
 .tenant-meter-icon { width: 38px; height: 38px; flex-shrink: 0; display: grid; place-items: center; border: 1px solid var(--tenant-line); border-radius: 11px; color: var(--accent); background: #f1f6fd; }
@@ -147,34 +155,147 @@
 .pagination-controls .btn { min-height: 38px; font-size: 11px; }
 
 .tenant-checkin-layout { display: grid; grid-template-columns: minmax(0,.8fr) minmax(0,1.2fr); gap: 46px; max-width: 950px; margin: 12px auto; align-items: start; }
-.tenant-checkin-guide { padding-top: 30px; }
+.tenant-checkin-guide { padding-top: 30px; animation: tenant-rise .5s .06s cubic-bezier(.22,1,.36,1) both; }
 .tenant-checkin-icon { width: 42px; height: 42px; margin-bottom: 19px; color: var(--accent); }
 .tenant-checkin-guide > p { margin-top: 16px; color: var(--text-secondary); font-size: 13px; line-height: 1.85; }
 .tenant-checkin-guide ol { margin: 22px 0; padding-left: 20px; color: var(--text-secondary); font-size: 13px; line-height: 1.75; }
 .tenant-checkin-guide li { padding: 7px 0 7px 5px; }
-.tenant-page .checkin-card { display: block; min-width: 0; text-align: center; padding: 25px; }
-.method-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; padding: 5px; border: 1px solid var(--tenant-line); border-radius: 11px; background: #eef3f9; }
-.method-btn { min-height: 43px; padding: 7px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); font-family: inherit; font-size: 12px; cursor: pointer; }
-.method-btn.on { color: var(--ink); background: #fff; box-shadow: 0 2px 4px rgba(15,23,42,.06); font-weight: 700; }
-.checkin-pane { display: none; min-height: 325px; padding: 25px 0 20px; }
-.checkin-pane.active { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 13px; }
-.checkin-pane > .tenant-muted { max-width: 45ch; }
-.checkin-pane .field { width: 100%; text-align: left; margin: 5px 0; }
-.tenant-page .checkin-pane .input { background: #fff; }
-.tenant-upload-icon { width: 44px; height: 44px; margin-bottom: 8px; color: var(--accent); }
-.qr-video { display: block; width: 100%; max-width: 380px; height: 185px; border-radius: 10px; background: var(--ink); object-fit: cover; }
-.qr-canvas { max-width: 100%; max-height: 180px; object-fit: contain; }
-.pin-inp { letter-spacing: .35em; text-align: center; font-size: 24px; }
-#btnTenantCheckinSubmit { width: 100%; }
+.tenant-page .checkin-card { width: 100%; min-width: 0; margin: 0; padding: 24px; animation: tenant-rise .5s cubic-bezier(.22,1,.36,1) both; }
+.method-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 4px; border: 1px solid var(--tenant-line); border-radius: 12px; background: var(--accent-soft); }
+.method-btn { display: flex; justify-content: center; min-height: 44px; padding: 6px; border: 0; outline: 0; border-radius: 8px; background: transparent; font-size: 13px; line-height: 1.3; text-align: center; transition: background-color .18s ease, color .18s ease, box-shadow .18s ease; }
+.method-btn:hover { color: var(--ink); }
+.method-btn.on { color: var(--accent); background: #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, .12); animation: tenant-tab-glow 1.4s ease-in-out; }
+.checkin-methods { display: grid; }
+/* Chồng các pane để pane lớn nhất quyết định chiều cao card, kể cả khi chữ xuống dòng. */
+.checkin-pane { grid-area: 1 / 1; display: grid; grid-template-rows: auto auto 1fr auto; min-width: 0; gap: 8px; padding-block: 20px 12px; text-align: left; visibility: hidden; }
+.checkin-pane.active { visibility: visible; animation: tenant-pane-in .35s cubic-bezier(.22,1,.36,1) both; }
+/* base.css transition:all làm input của pane vừa ẩn còn visible ~0.16s, đè lên pane mới. */
+.checkin-pane, .checkin-pane * { transition-property: none; }
+.tenant-page .checkin-pane h3 { font-size: 17px; }
+.tenant-page .checkin-pane .tenant-muted { font-size: 13px; }
+.checkin-pane .field { min-width: 0; margin: 0; }
+.checkin-pane > .btn { min-height: 44px; }
+.checkin-preview { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; aspect-ratio: 4 / 3; margin-block: 4px; overflow: hidden; border: 1px solid var(--tenant-line); border-radius: 12px; background: var(--accent-soft); }
+.tenant-upload-icon { width: 34px; height: 34px; color: var(--accent); }
+.checkin-preview:has(.qr-canvas:not([hidden])) .tenant-upload-icon { display: none; }
+.checkin-preview > :is(video, canvas) { display: block; width: 100%; height: 100%; object-fit: contain; }
+.tenant-page .checkin-pane .input { min-height: 44px; background: #fff; }
+.tenant-page .checkin-pane input[type=file] { padding: 5px 8px; font-size: 12px; color: var(--text-secondary); }
+.checkin-pane input[type=file]::file-selector-button { margin-right: 8px; padding: 7px 10px; border: 0; border-radius: 8px; background: var(--accent-soft); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+/* PIN ngắn hơn hai tab kia: cụm nhập + nút dồn lên đầu, khoảng dư xuống đáy thẻ. */
+#checkin-pin { grid-template-rows: auto auto auto; align-content: start; }
+.pin-inp { letter-spacing: .3em; text-align: center; font-size: 24px; font-weight: 700; }
 #btnBackToOverview { margin-top: 8px; }
+.checkin-booking-prompt { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--tenant-line); }
+.tenant-page .checkin-booking-prompt h3 { font-size: 16px; }
+.checkin-booking-prompt p { margin: 8px 0 16px; max-width: 42ch; color: var(--tenant-muted); font-size: 13px; line-height: 1.8; }
+.checkin-booking-prompt .btn { min-height: 44px; }
+.tenant-onboarding { max-width: 950px; margin: 32px auto 0; padding-top: 8px; border-top: 1px solid var(--tenant-line); }
+.tenant-onboarding .tenant-section-heading { margin-top: 20px; }
+#tenant-bookings ul { list-style: none; margin: 0; padding: 0; }
+.tenant-booking-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--tenant-line); font-size: 14px; }
+.tenant-booking-row p, .tenant-booking-empty { color: var(--tenant-muted); font-size: 13px; line-height: 1.8; }
+.tenant-booking-row p { margin-top: 4px; }
+.tenant-booking-row .tag { flex-shrink: 1; text-align: center; }
+.tenant-claim { margin-top: 20px; font-size: 13px; }
+.tenant-claim summary { width: fit-content; padding: 10px 0; color: var(--accent); cursor: pointer; }
+.tenant-claim summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#tenant-claim-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; max-width: 700px; padding-top: 14px; }
+#tenant-claim-form .field { flex: 1 1 260px; margin: 0; }
+#tenant-claim-form :is(.input, .btn) { min-height: 44px; }
+.tenant-contract-terms { margin: 18px 0; padding: 18px; border: 1px solid var(--tenant-line); border-radius: 12px; background: var(--tenant-surface, #fff); }
+.tenant-contract-terms h3 { margin: 0 0 10px; font-size: 16px; }
+.tenant-contract-terms p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tenant-contract-terms .btn { min-height: 44px; margin: 6px 8px 0 0; }
+.tenant-pending-contract { padding: 18px 0 0; }
+.tenant-pending-contract p { margin-top: 7px; color: var(--tenant-muted); font-size: 13px; line-height: 1.8; }
+.tenant-page #modal-root .modal .inp { min-height: 44px; }
+@media (max-width: 640px) {
+  .tenant-onboarding .tenant-section-heading { align-items: start; gap: 4px; }
+  .tenant-booking-row { align-items: start; flex-wrap: wrap; gap: 8px; }
+  .checkin-booking-prompt { margin-top: 18px; padding-top: 18px; }
+  .checkin-booking-prompt .btn { width: 100%; }
+  #tenant-claim-form .btn { width: 100%; }
+}
 .tenant-page .modal-box { max-width: 500px; padding: 25px; background: #fff; }
+.tenant-page .modal-backdrop.open .modal-box, .tenant-page #modal-root .modal { animation: tenant-rise .3s cubic-bezier(.22,1,.36,1); }
 .tenant-page .modal-box .input, .tenant-page .modal-box .textarea, .tenant-page .modal-box .select { background: #f8fafc; }
 .tenant-page .modal-box .btn { min-height: 43px; }
 .tenant-page .field label { font-size: 12px; }
-.tenant-page .skel { height: 13px; margin-block: 10px; border-radius: 4px; background: #dce7f4; }
+.tenant-page .skel { height: 13px; margin-block: 10px; border-radius: 4px; background: linear-gradient(90deg, #dce7f4 25%, #eef4fb 50%, #dce7f4 75%) 0 0 / 200% 100%; animation: tenant-shimmer 1.4s linear infinite; }
 /* Biểu tượng tạo từ JS không dùng ký tự thay cho hình vẽ. */
 .glass-role-compat .fas::before { content: none; }
 .tenant-page .fas { display: none; }
+
+/* Nền trôi một lượt rồi dừng; camera chỉ quét trong lúc đang chạy. */
+@keyframes tenant-orb-drift {
+  from { transform: translate3d(-12px, 8px, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+@keyframes tenant-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes tenant-pane-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes tenant-scan {
+  from { top: 8%; opacity: .5; }
+  to { top: 86%; opacity: .9; }
+}
+@keyframes tenant-sheen {
+  from { transform: translateX(-120%) skewX(-20deg); }
+  to { transform: translateX(240%) skewX(-20deg); }
+}
+@keyframes tenant-hit {
+  from { box-shadow: 0 0 0 0 rgba(37, 99, 235, .45); }
+  to { box-shadow: 0 0 0 14px rgba(37, 99, 235, 0); }
+}
+@keyframes tenant-bill-sweep {
+  0%, 58% { transform: translateX(-150%) skewX(-18deg); }
+  100% { transform: translateX(260%) skewX(-18deg); }
+}
+@keyframes tenant-underline {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes tenant-tab-glow {
+  0%, 100% { box-shadow: 0 1px 4px rgba(15, 23, 42, .12); }
+  50% { box-shadow: 0 1px 4px rgba(15, 23, 42, .12), 0 0 0 3px var(--accent-soft); }
+}
+@keyframes tenant-shimmer {
+  from { background-position: -160% 0; }
+  to { background-position: 260% 0; }
+}
+@keyframes tenant-toast-in {
+  from { opacity: 0; transform: translateY(10px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+.tenant-page .glass-orbs .orb { animation: tenant-orb-drift 4.5s ease-out; }
+.tenant-page .glass-orbs .orb-2 { animation-direction: reverse; }
+.tenant-page .glass-orbs .orb-3 { animation-duration: 4s; }
+.method-btn { position: relative; overflow: hidden; isolation: isolate; }
+.method-btn.on::after { content: ""; position: absolute; inset: 0; width: 50%; background: linear-gradient(90deg, transparent, var(--accent-soft), transparent); pointer-events: none; animation: tenant-sheen .6s ease-out both; }
+.tenant-page .checkin-pane :is(.input, .btn), .tenant-page .btn, .tenant-page .icon-btn { transition: transform .16s ease, border-color .18s ease, box-shadow .18s ease, background-color .18s ease, color .18s ease; }
+.tenant-page .checkin-pane .input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.tenant-page .btn:active:not(:disabled), .tenant-page .icon-btn:active { transform: translateY(1px) scale(.985); }
+@media (hover: hover) and (pointer: fine) {
+  .tenant-page :is(.btn, .icon-btn):hover:not(:active, :disabled) { transform: translateY(-1px); }
+}
+.checkin-preview::before { content: ""; position: absolute; inset: 18px; pointer-events: none; z-index: 1; border-radius: 4px; background: linear-gradient(var(--accent), var(--accent)) top left / 24px 2px, linear-gradient(var(--accent), var(--accent)) top left / 2px 24px, linear-gradient(var(--accent), var(--accent)) top right / 24px 2px, linear-gradient(var(--accent), var(--accent)) top right / 2px 24px, linear-gradient(var(--accent), var(--accent)) bottom left / 24px 2px, linear-gradient(var(--accent), var(--accent)) bottom left / 2px 24px, linear-gradient(var(--accent), var(--accent)) bottom right / 24px 2px, linear-gradient(var(--accent), var(--accent)) bottom right / 2px 24px; background-repeat: no-repeat; opacity: .45; }
+.checkin-preview.is-scanning { border-color: var(--accent); }
+.checkin-preview.is-scanning::before { opacity: 1; }
+.checkin-preview.is-scanning::after { content: ""; position: absolute; left: 6%; right: 6%; top: 8%; height: 2px; border-radius: 2px; pointer-events: none; background: linear-gradient(90deg, transparent, var(--accent) 15%, var(--accent) 85%, transparent); box-shadow: 0 0 12px rgba(37, 99, 235, .55); animation: tenant-scan 2.2s ease-in-out infinite alternate; }
+.checkin-preview.is-hit { border-color: var(--accent); animation: tenant-hit .5s ease-out; }
+#qrPin.is-ready { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+body.tenant-page #modal-root > .toast { animation: tenant-toast-in .25s cubic-bezier(.22, 1, .36, 1); }
+.tenant-page .tab-pane.active > :is(.tenant-overview-grid, .tenant-payment-grid, .tenant-meter-grid) > * { animation: tenant-rise .55s cubic-bezier(.22, 1, .36, 1) backwards; }
+.tenant-page .tab-pane.active > :is(.tenant-overview-grid, .tenant-payment-grid, .tenant-meter-grid) > :nth-child(2) { animation-delay: .09s; }
+@media (hover: hover) and (pointer: fine) {
+  .tenant-page :is(.tenant-residency, .tenant-meter, .pay-card) { transition: border-color .2s ease, box-shadow .2s ease; }
+  .tenant-page :is(.tenant-residency, .tenant-meter, .pay-card):is(:hover, :focus-within) { border-color: var(--accent-border); box-shadow: 0 10px 28px rgba(30, 58, 138, .1); }
+}
 
 @media (max-width: 940px) {
   .tenant-page .tenant-topbar { padding-inline: 22px; }
@@ -251,10 +372,10 @@
   .tenant-page .checkin-card { padding: 17px; }
   .checkin-pane { min-height: 310px; }
   .tenant-footer { padding: 7px 16px; }
-  .tenant-footer > span:last-child { display: none; }
   .tenant-page .modal-box { padding: 20px; }
   .tenant-page .toast-stack { left: 16px; right: 16px; bottom: 16px; max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tenant-page *, .tenant-page *::before, .tenant-page *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .method-btn.on::after, .checkin-preview.is-scanning::after { display: none !important; }
 }

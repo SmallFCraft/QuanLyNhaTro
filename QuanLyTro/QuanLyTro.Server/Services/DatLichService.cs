@@ -1,14 +1,12 @@
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
+using QuanLyTro.Server.Security;
 using QuanLyTro.Server.Repositories;
 using QuanLyTro.Shared.Models;
 
 namespace QuanLyTro.Server.Services;
 
-/// <summary>
-/// Nghiệp vụ đặt lịch xem phòng public (không cần đăng nhập):
-/// - PHONG_LAY_TRONG_PUBLIC: chỉ trả thông tin phòng trống an toàn (phongId, soPhong, tenKhu, giaThue).
-/// - KHACH_THUE_DAT_LICH: kiểm tra phòng trống, thời gian tương lai, BR tối đa 3 yêu cầu chờ duyệt/ngày/SĐT.
-/// </summary>
 public sealed class DatLichService
 {
     private readonly DatLichRepository _repo;
@@ -32,8 +30,9 @@ public sealed class DatLichService
         }).ToArray();
     }
 
-    public async Task<object> BookPublicAsync(JsonElement data)
+    public async Task<object> BookPublicAsync(JsonElement data, SessionInfo? session = null)
     {
+        if (session is not null && session.VaiTro != VaiTroNguoiDung.KhachThue) throw new NotFoundOrDeniedException();
         var phongId = AccountService.GetInt(data, "phongId");
         var hoTen = AccountService.GetString(data, "hoTen")?.Trim()
             ?? throw new ValidationException("Thiếu họ tên người đặt lịch.");
@@ -41,7 +40,6 @@ public sealed class DatLichService
             ?? throw new ValidationException("Thiếu số điện thoại.");
         var thoiGianStr = AccountService.GetString(data, "thoiGian")?.Trim()
             ?? throw new ValidationException("Thiếu thời gian xem phòng.");
-
         if (string.IsNullOrWhiteSpace(hoTen) || hoTen.Length > 100)
             throw new ValidationException("Họ tên không hợp lệ.");
         if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(c => char.IsAsciiDigit(c) || c == '+'))
@@ -50,24 +48,137 @@ public sealed class DatLichService
             throw new ValidationException("Thời gian xem phòng không đúng định dạng.");
         if (thoiGian <= DateTime.Now)
             throw new ValidationException("Thời gian hẹn xem phòng phải ở tương lai.");
-
         var phong = await _rooms.RoomByIdAsync(phongId) ?? throw new NotFoundOrDeniedException();
         if ((string)phong["trang_thai"]! != "Trong")
             throw new BusinessRuleException("Phòng không còn trống để đặt lịch xem.");
+        var receipt = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+        var (datLichId, lichKiemTraId) = await _repo.CreateBookingAsync(phongId, hoTen, soDienThoai, thoiGian, session?.TaiKhoanId, HashReceipt(receipt));
+        return new { id = lichKiemTraId, datLichId, lichId = lichKiemTraId, phongId, trangThai = "ChoDuyet", maTraCuu = receipt };
+    }
 
-        // BR: không quá 3 yêu cầu CHỜ DUYỆT/ngày từ một số điện thoại
-        var pendingCount = await _repo.CountPendingTodayByPhoneAsync(soDienThoai);
-        if (pendingCount >= 3)
-            throw new BusinessRuleException("Mỗi số điện thoại không được quá 3 yêu cầu chờ duyệt trong một ngày.");
+    private static string HashReceipt(string code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
 
-        var (datLichId, lichKiemTraId) = await _repo.CreateBookingAsync(phongId, hoTen, soDienThoai, thoiGian);
-        return new
-        {
-            id = lichKiemTraId,
-            datLichId,
-            lichId = lichKiemTraId,
-            phongId,
-            trangThai = "ChoDuyet",
-        };
+    private static string Receipt(JsonElement data)
+    {
+        var code = AccountService.GetString(data, "maTraCuu")?.Trim();
+        if (code is null || code.Length != 48 || !code.All(Uri.IsHexDigit)) throw new NotFoundOrDeniedException();
+        return HashReceipt(code.ToUpperInvariant());
+    }
+
+    private const string BookingSelect = @"SELECT d.id AS dat_lich_id, d.phong_id, p.so_phong, k.ten_khu_tro AS ten_khu,
+        d.thoi_gian, l.trang_thai, d.tai_khoan_id, d.chuyen_thue_luc, d.xac_nhan_boi,
+        d.ho_ten, d.so_dien_thoai, h.id AS hop_dong_id, h.trang_thai AS hop_dong_trang_thai
+        FROM dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id JOIN khu_tro k ON k.id=p.khu_tro_id
+        JOIN lich_kiem_tra l ON l.dat_lich_id=d.id LEFT JOIN hop_dong h ON h.dat_lich_id=d.id ";
+
+    private static object MapBooking(Dictionary<string, object?> r) => new
+    {
+        datLichId = Convert.ToInt32(r["dat_lich_id"]), phongId = Convert.ToInt32(r["phong_id"]),
+        soPhong = (string)r["so_phong"]!, tenKhu = (string)r["ten_khu"]!,
+        thoiGian = Convert.ToDateTime(r["thoi_gian"]).ToString("yyyy-MM-ddTHH:mm"),
+        trangThai = (string)r["trang_thai"]!, hoTen = r["ho_ten"], soDienThoai = r["so_dien_thoai"],
+        taiKhoanId = r["tai_khoan_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["tai_khoan_id"]),
+        daChuyenThue = r["chuyen_thue_luc"] is not (null or DBNull),
+        daXacNhan = r["xac_nhan_boi"] is not (null or DBNull),
+        hopDongId = r["hop_dong_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["hop_dong_id"]),
+        hopDongTrangThai = r["hop_dong_trang_thai"] as string
+    };
+
+    public async Task<object> LookupAsync(JsonElement data)
+    {
+        var rows = await _repo.Db.QueryAsync(BookingSelect + " WHERE d.ma_tra_cuu_hash=@hash", new { hash = Receipt(data) });
+        var row = rows.SingleOrDefault() ?? throw new NotFoundOrDeniedException();
+        // Receipt is a bearer secret; public lookup never returns contact or account identity.
+        return new { datLichId = Convert.ToInt32(row["dat_lich_id"]), soPhong = row["so_phong"],
+            tenKhu = row["ten_khu"], thoiGian = row["thoi_gian"], trangThai = row["trang_thai"],
+            hopDongTrangThai = row["hop_dong_trang_thai"] as string,
+            daChuyenThue = row["chuyen_thue_luc"] is not (null or DBNull), daXacNhan = row["xac_nhan_boi"] is not (null or DBNull) };
+    }
+
+    public async Task<object> ClaimAsync(SessionInfo session, JsonElement data)
+    {
+        if (session.VaiTro != VaiTroNguoiDung.KhachThue) throw new NotFoundOrDeniedException();
+        var n = await _repo.Db.ExecuteAsync(@"UPDATE dat_lich_xem_phong SET tai_khoan_id=@who
+            WHERE ma_tra_cuu_hash=@hash AND (tai_khoan_id IS NULL OR tai_khoan_id=@who)
+              AND xac_nhan_boi IS NULL", new { who = session.TaiKhoanId, hash = Receipt(data) });
+        if (n == 0) throw new NotFoundOrDeniedException();
+        return new { ok = true };
+    }
+
+    public async Task<object> MineAsync(SessionInfo session)
+    {
+        if (session.VaiTro != VaiTroNguoiDung.KhachThue) throw new NotFoundOrDeniedException();
+        var rows = await _repo.Db.QueryAsync(BookingSelect + " WHERE d.tai_khoan_id=@who ORDER BY d.id DESC", new { who = session.TaiKhoanId });
+        return rows.Select(MapBooking).ToArray();
+    }
+
+    public async Task<object?> MyContractAsync(SessionInfo session)
+    {
+        if (session.VaiTro != VaiTroNguoiDung.KhachThue) throw new NotFoundOrDeniedException();
+        var rows = await _repo.Db.QueryAsync(@"SELECT h.id, p.so_phong, h.trang_thai, h.ngay_bat_dau, h.ngay_ket_thuc, h.gia_thue
+            FROM hop_dong h JOIN phong p ON p.id=h.phong_id
+            WHERE h.nguoi_dai_dien_id=@who AND h.trang_thai IN ('ChoNhanPhong','HieuLuc') ORDER BY h.id DESC LIMIT 1",
+            new { who = session.TaiKhoanId });
+        var row = rows.SingleOrDefault();
+        if (row is null) return null;
+        var terms = await _repo.Db.QueryAsync(@"SELECT d.phien_ban,d.noi_dung,d.han_phan_hoi,d.phan_hoi,d.phan_hoi_luc,
+                   EXISTS(SELECT 1 FROM hop_dong_tien_coc c WHERE c.hop_dong_id=h.id AND c.so_tien>=h.tien_coc) AS cocDaThu
+            FROM hop_dong h LEFT JOIN hop_dong_dieu_khoan d ON d.hop_dong_id=h.id
+              AND d.phien_ban=(SELECT MAX(x.phien_ban) FROM hop_dong_dieu_khoan x WHERE x.hop_dong_id=h.id)
+            WHERE h.id=@id", new { id = row["id"] });
+        var t = terms.SingleOrDefault();
+        return new { id = row["id"], soPhong = row["so_phong"], trangThai = row["trang_thai"],
+            ngayBatDau = Convert.ToDateTime(row["ngay_bat_dau"]).ToString("yyyy-MM-dd"),
+            ngayKetThuc = Convert.ToDateTime(row["ngay_ket_thuc"]).ToString("yyyy-MM-dd"), giaThue = row["gia_thue"],
+            phienBanDieuKhoan = t?["phien_ban"], dieuKhoan = t?["noi_dung"], hanPhanHoi = t?["han_phan_hoi"], phanHoi = t?["phan_hoi"], cocDaThu = t?["cocDaThu"] };
+    }
+
+    private static void RequireStaff(SessionInfo session, bool managerOnly = false)
+    {
+        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy) &&
+            (managerOnly || session.VaiTro != VaiTroNguoiDung.LeTan)) throw new NotFoundOrDeniedException();
+        if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId is null) throw new NotFoundOrDeniedException();
+    }
+
+    public async Task<object> ListAsync(SessionInfo session)
+    {
+        RequireStaff(session);
+        var rows = await _repo.Db.QueryAsync(BookingSelect + " WHERE (@site IS NULL OR p.khu_tro_id=@site) ORDER BY d.id DESC",
+            new { site = session.VaiTro == VaiTroNguoiDung.QuanLy ? session.KhuTroId : null });
+        return rows.Select(MapBooking).ToArray();
+    }
+
+    public async Task<object> ForwardAsync(SessionInfo session, JsonElement data)
+    {
+        RequireStaff(session);
+        // Chỉ chuyển sau khi khách đã đến xem (đang xem hoặc xem xong); lịch mới duyệt thì chưa có quyết định thuê.
+        var n = await _repo.Db.ExecuteAsync(@"UPDATE dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id
+            JOIN lich_kiem_tra l ON l.dat_lich_id=d.id SET d.chuyen_thue_luc=NOW()
+            WHERE d.id=@id AND l.trang_thai IN ('DangLam','HoanThanh')
+              AND d.chuyen_thue_luc IS NULL AND (@site IS NULL OR p.khu_tro_id=@site)",
+            new { id = AccountService.GetInt(data, "datLichId"), site = session.VaiTro == VaiTroNguoiDung.QuanLy ? session.KhuTroId : null });
+        if (n == 0) throw new BusinessRuleException("Khách phải đến xem phòng và đồng ý thuê trước khi chuyển yêu cầu; kiểm tra phạm vi hoặc yêu cầu đã chuyển.");
+        return new { ok = true };
+    }
+
+    public async Task<object> ConfirmAsync(SessionInfo session, JsonElement data)
+    {
+        RequireStaff(session, managerOnly: true);
+        var cccd = AccountService.GetString(data, "cccd")?.Trim();
+        if (cccd is null || cccd.Length != 12 || !cccd.All(char.IsAsciiDigit)) throw new ValidationException("CCCD phải đủ 12 chữ số.");
+        var id = AccountService.GetInt(data, "datLichId");
+        var n = await _repo.Db.ExecuteAsync(@"UPDATE dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id
+            JOIN lich_kiem_tra l ON l.dat_lich_id=d.id
+            JOIN ho_so_khach_thue hs ON hs.cccd=@cccd JOIN tai_khoan t ON t.id=hs.tai_khoan_id
+            SET d.tai_khoan_id=hs.tai_khoan_id, d.xac_nhan_boi=@who
+            WHERE d.id=@id AND d.chuyen_thue_luc IS NOT NULL AND d.xac_nhan_boi IS NULL
+              AND l.trang_thai IN ('DaDuyet','DangLam','HoanThanh')
+              AND (d.tai_khoan_id IS NULL OR d.tai_khoan_id=hs.tai_khoan_id)
+              AND hs.phong_id IS NULL AND t.vai_tro='KhachThue' AND t.bi_khoa=0
+              AND (@site IS NULL OR p.khu_tro_id=@site)",
+            new { id, cccd, who = session.TaiKhoanId, site = session.VaiTro == VaiTroNguoiDung.QuanLy ? session.KhuTroId : null });
+        if (n == 0) throw new BusinessRuleException("Không thể xác nhận. Kiểm tra khu, tài khoản đã đăng ký và CCCD đúng người đặt lịch; không ghép theo SĐT.");
+        var owner = await _repo.Db.ScalarT<int>("SELECT tai_khoan_id FROM dat_lich_xem_phong WHERE id=@id", new { id });
+        return new { taiKhoanId = owner, datLichId = id };
     }
 }

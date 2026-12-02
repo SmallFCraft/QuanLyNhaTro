@@ -16,6 +16,8 @@ public sealed class DatLichRepository
               FROM phong p
               JOIN khu_tro k ON k.id = p.khu_tro_id
               WHERE p.trang_thai = 'Trong' AND k.bi_ngung_hoat_dong = 0
+                AND NOT EXISTS (SELECT 1 FROM hop_dong h WHERE h.phong_id=p.id AND h.trang_thai IN ('ChoNhanPhong','HieuLuc'))
+                AND NOT EXISTS (SELECT 1 FROM ho_so_khach_thue hs WHERE hs.phong_id=p.id)
               ORDER BY k.id, p.so_phong");
 
     public Task<int> CountPendingTodayByPhoneAsync(string soDienThoai) =>
@@ -31,7 +33,7 @@ public sealed class DatLichRepository
     /// Tạo yêu cầu đặt lịch xem phòng và bản ghi lịch kiểm tra chờ duyệt trong 1 transaction.
     /// </summary>
     public async Task<(int DatLichId, int LichKiemTraId)> CreateBookingAsync(
-        int phongId, string hoTen, string soDienThoai, DateTime thoiGian)
+        int phongId, string hoTen, string soDienThoai, DateTime thoiGian, int? taiKhoanId = null, string? receiptHash = null)
     {
         var (conn, tx) = await _db.BeginAsync();
         // MySQL named lock serializes this phone across rooms and server instances.
@@ -60,6 +62,15 @@ public sealed class DatLichRepository
                     throw new BusinessRuleException("Phòng không còn trống để đặt lịch xem.");
             }
 
+            await using (var reserved = conn.CreateCommand())
+            {
+                reserved.Transaction = tx;
+                reserved.CommandText = @"SELECT COUNT(*) FROM hop_dong WHERE phong_id=@p AND trang_thai IN ('ChoNhanPhong','HieuLuc')";
+                reserved.Parameters.AddWithValue("@p", phongId);
+                if (Convert.ToInt32(await reserved.ExecuteScalarAsync()) > 0)
+                    throw new BusinessRuleException("Phòng đã được giữ theo hợp đồng, không thể đặt lịch.");
+            }
+
             await using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
@@ -77,12 +88,14 @@ public sealed class DatLichRepository
             await using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = @"INSERT INTO dat_lich_xem_phong (phong_id, ho_ten, so_dien_thoai, thoi_gian, trang_thai)
-                                    VALUES (@p, @ht, @sdt, @tg, 'ChoDuyet')";
+                cmd.CommandText = @"INSERT INTO dat_lich_xem_phong (phong_id, ho_ten, so_dien_thoai, thoi_gian, trang_thai, tai_khoan_id, ma_tra_cuu_hash)
+                                    VALUES (@p, @ht, @sdt, @tg, 'ChoDuyet', @owner, @receipt)";
                 cmd.Parameters.AddWithValue("@p", phongId);
                 cmd.Parameters.AddWithValue("@ht", hoTen);
                 cmd.Parameters.AddWithValue("@sdt", soDienThoai);
                 cmd.Parameters.AddWithValue("@tg", thoiGian);
+                cmd.Parameters.AddWithValue("@owner", (object?)taiKhoanId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@receipt", (object?)receiptHash ?? DBNull.Value);
                 await cmd.ExecuteNonQueryAsync();
                 datLichId = (int)cmd.LastInsertedId;
             }

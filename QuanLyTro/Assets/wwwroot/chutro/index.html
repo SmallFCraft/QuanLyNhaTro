@@ -206,6 +206,7 @@
 
       <!-- CONTRACTS -->
 <div id="tab-hop_dong" hidden>
+<section id="rental-workflow" class="card" data-role="ChuTro" aria-label="Tiếp nhận thuê phòng"><p>Đang tải yêu cầu thuê…</p></section>
         <div class="toolbar">
           <input class="inp" placeholder="Tìm CCCD, SĐT, tên khách hoặc số phòng…" style="width:280px">
           <select class="inp" style="width:190px">
@@ -243,6 +244,8 @@
           <button class="btn btn-outline btn-sm" onclick="renewContract(selectedContractId())"><i class="fas fa-calendar-plus"></i> Gia hạn…</button>
           <button class="btn btn-outline btn-sm" onclick="terminateContract(selectedContractId())"><i class="fas fa-ban"></i> Chấm dứt…</button>
           <button class="btn btn-outline btn-sm" onclick="showContractQr(selectedContractId())"><i class="fas fa-qrcode"></i> Xem QR / PIN…</button>
+          <button class="btn btn-outline btn-sm" onclick="resendTerms(selectedContractId())"><i class="fas fa-file-signature"></i> Gửi điều khoản…</button>
+          <button class="btn btn-outline btn-sm" onclick="recordDeposit(selectedContractId())"><i class="fas fa-hand-holding-dollar"></i> Ghi nhận cọc…</button>
           <button class="btn btn-outline btn-sm" onclick="moPhuLuc()"><i class="fas fa-users"></i> Người ở chung…</button>
           <button class="btn btn-outline btn-sm" onclick="inPhuLuc()"><i class="fas fa-print"></i> In phụ lục</button>
         </div>
@@ -751,7 +754,7 @@
   <script src="js/dash.js?v=2"></script>
   <script src="js/phong.js?v=2"></script>
   <script src="js/khach_thue.js?v=2"></script>
-  <script src="js/hop_dong.js?v=2"></script>
+  <script src="js/hop_dong.js?v=3"></script>
   <script src="js/utils.js?v=2"></script>
   <script src="js/hoa_don.js?v=2"></script>
   <script src="js/reports.js?v=2"></script>
@@ -759,5 +762,6 @@
   <script src="js/tai_khoan.js?v=2"></script>
   <script src="js/perms.js?v=4"></script>
   <script src="js/cai_dat.js?v=2"></script>
+  <script src="../shared/js/rental-workflow.js?v=1"></script>
 </body>
 </html>

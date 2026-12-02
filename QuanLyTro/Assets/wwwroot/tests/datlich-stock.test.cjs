@@ -25,12 +25,13 @@ async function openPage(initial) {
     },
   };
   doc.getElementById('bookSdt');
-  const page = { read: () => success(initial), loads: 0, elements, doc, listeners, timers, bookings };
+  const page = { read: () => success(initial), book: () => success({}), lookup: () => success({}), lookups: [], loads: 0, elements, doc, listeners, timers, bookings };
   const ctx = { document: doc, requestAnimationFrame: setImmediate, setInterval: (tick, ms) => timers.push({ tick, ms }),
     Option: class { constructor(text, value) { this.text = text; this.value = String(value); } },
     window: { QuanLyTroBridge: { async invoke(action, payload) {
       if (action === 'PHONG_LAY_TRONG_PUBLIC') { page.loads++; return page.read(); }
-      assert.equal(action, 'KHACH_THUE_DAT_LICH'); bookings.push({ ...payload }); return success({});
+      if (action === 'DAT_LICH_TRA_CUU') { page.lookups.push({ ...payload }); return page.lookup(payload); }
+      assert.equal(action, 'KHACH_THUE_DAT_LICH'); bookings.push({ ...payload }); return page.book(payload);
     } } },
   };
   for (const [, src, inline] of html.matchAll(/<script\b(?:\s+src="([^"]+)")?[^>]*>([\s\S]*?)<\/script>/g)) {
@@ -39,6 +40,31 @@ async function openPage(initial) {
   await settle();
   return page;
 }
+
+test('Khách giữ mã riêng và tra cứu đúng trạng thái kể cả từ chối hay đã có hợp đồng', async () => {
+  const p = await openPage([room]), e = p.elements;
+  const code = 'A'.repeat(48);
+  p.doc.getElementById('bookingLookupCode');
+  p.book = () => success({ maTraCuu: code });
+  e.bookHoTen.value = 'Khách kiểm thử'; e.bookSdt.value = '0900000000'; e.bookPhong.value = '11';
+  await e.publicBookingForm.submit({ preventDefault() {} });
+  assert.equal(e.bookingReceipt.hidden, false);
+  assert.ok(e.bookingReceipt.textContent.includes(code));
+  assert.match(e.bookingReceipt.textContent, /không phải mã nhận phòng/);
+  assert.deepEqual(Object.keys(p.bookings[0]).sort(), ['hoTen', 'phongId', 'soDienThoai', 'thoiGian']);
+  e.bookingLookupCode.value = '  ' + code + '  ';
+  for (const [data, expected] of [
+    [{ trangThai: 'ChoDuyet' }, /Chờ duyệt lịch/],
+    [{ trangThai: 'TuChoi', daChuyenThue: true, daXacNhan: true }, /Lịch bị từ chối/],
+    [{ trangThai: 'DaDuyet', daXacNhan: true, hopDongTrangThai: 'ChoNhanPhong' }, /Hợp đồng chờ nhận phòng/],
+    [{ trangThai: 'HoanThanh', daXacNhan: true, hopDongTrangThai: 'ChamDut' }, /Hợp đồng đã chấm dứt/],
+  ]) {
+    p.lookup = () => success({ soPhong: '103', tenKhu: 'Khu A', thoiGian: '2026-12-05T09:30', ...data });
+    await e.bookingLookupForm.submit({ preventDefault() {} });
+    assert.match(e.bookingLookupResult.textContent, expected);
+    assert.deepEqual(p.lookups.at(-1), { maTraCuu: code });
+  }
+});
 
 const ids = e => e.bookPhong.options.map(o => o.value).filter(Boolean);
 

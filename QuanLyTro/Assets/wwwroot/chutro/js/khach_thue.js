@@ -155,19 +155,18 @@ async function freeRooms() {
 
 async function addTenant() {
   try {
-    const phong = await freeRooms();
-    if (!phong.length) { toast('Không còn phòng trống.', 'err'); return; }
+    const phong = [];
     openModal({
       title: 'Thêm người thuê',
-      fields: tenantFields(null, phong, true),
+      fields: tenantFields(null, phong, true).filter(f => f.name !== 'phongId'),
       onSubmit: async v => {
         const digits = String(v.cccd || '').replace(/\D/g, '');
         const matKhau = (v.matKhau || '').trim() || digits.slice(-6);
         const payload = { tenDangNhap: v.tenDangNhap, matKhau, hoTen: v.hoTen, cccd: v.cccd, ngaySinh: v.ngaySinh,
           soDienThoai: v.soDienThoai, queQuan: v.queQuan, noiLamViec: v.noiLamViec || null,
-          phongId: Number(v.phongId), daDangKyTamTru: v.daDangKyTamTru === 'true' };
+          daDangKyTamTru: v.daDangKyTamTru === 'true' };
         await window.bridge.call('KHACH_THUE_THEM', payload);
-        toast(`Đã thêm ${v.hoTen}. Đăng nhập: ${v.tenDangNhap} | MK: ${matKhau}`, 'ok');
+        toast(`Đã tạo hồ sơ ${v.hoTen}. Chưa bàn giao phòng; hãy xác nhận yêu cầu thuê và lập hợp đồng.`, 'ok');
         await loadTenants();
       }
     });
@@ -194,7 +193,7 @@ async function editTenant(id) {
   if (!t) { toast('Vui lòng chọn người thuê cần sửa.', 'err'); return; }
   // Khách chờ gán phòng không có id phòng thật — không được build option value "null" (submit ra NaN).
   const phongOptions = t.phongId == null
-    ? [{ value: '', label: '— Chưa gán phòng —' }, ...await freeRooms()]
+    ? [{ value: '', label: '— Chưa có hợp đồng —' }]
     : [{ value: String(t.phongId), label: t.soPhong || ('P.' + t.phongId) }];
   openModal({
     title: `Sửa — ${t.hoTen}`,
@@ -212,8 +211,7 @@ async function editTenant(id) {
 async function moveTenant(id) {
   const t = findTenant(id);
   if (!t) { toast('Vui lòng chọn người thuê cần chuyển phòng.', 'err'); return; }
-  // Khách chờ nhận phòng chưa có phongId — moveTenant vẫn dùng được (gán phòng đầu tiên),
-  // nhưng phải chặn trả phòng để không báo thành công giả.
+  if (t.phongId == null) { toast('Lần nhận phòng đầu tiên cần hợp đồng và QR/PIN.', 'warn'); return; }
   try {
     const phong = await freeRooms();
     const target = phong.filter(r => r.value !== String(t.phongId));

@@ -15,15 +15,20 @@ function loadNhanVienTab(key) {
   document.getElementById('pane-tasks').hidden = key !== 'tasks';
   document.getElementById('pane-incidents').hidden = key !== 'incidents';
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
-  if (key === 'tasks') { document.getElementById('ptitle').textContent = 'Việc được giao'; napViec(); }
-  else if (key === 'incidents') napSuCo();
+  if (key === 'tasks') { document.getElementById('ptitle').textContent = 'Việc được giao'; return napViec(); }
+  else if (key === 'incidents') return napSuCo();
 }
 
 async function napViec() {
   try {
     viecCache = (await window.bridge.call('LICH_KIEM_TRA_CUA_TOI', {})) || [];
     renderViec();
-  } catch (err) { toast(err.message, 'err'); }
+  } catch (err) {
+    viecCache = [];
+    const el = document.getElementById('ntab-viec');
+    if (el) el.innerHTML = `<p role="status">Không tải được công việc: ${esc(err.message)}. Vui lòng thử lại.</p>`;
+    toast(err.message, 'err');
+  }
 }
 
 function renderViec() {
@@ -43,7 +48,7 @@ function renderViec() {
         ? `<button class="btn btn-primary btn-sm" onclick="hoanThanhViec(${v.id})"><i class="fas fa-check-double"></i> Hoàn thành</button>`
         : `<span class="pill ${tag}">${v.ketQua ? esc(v.ketQua) : '—'}</span>`;
     return `<tr>
-      <td><b>${esc(v.soPhong)}</b></td>
+      <td>${esc(v.tenKhu)} / <b>${esc(v.soPhong)}</b></td>
       <td>${esc(v.hoTen)}<br><span class="mono" style="font-size:11px">${esc(v.soDienThoai)}</span></td>
       <td class="mono">${esc(tg)}</td>
       <td><span class="pill ${tag}">${esc(label)}</span></td>
@@ -106,7 +111,7 @@ async function openStaffIssueModal() {
     rooms = (Array.isArray(tasks) ? tasks : [])
       .filter(t => Number(t?.phongId) > 0)
       .filter(t => { const id = Number(t.phongId); if (seen.has(id)) return false; seen.add(id); return true; })
-      .map(t => ({ value: String(Number(t.phongId)), label: t.soPhong ? `Phòng ${t.soPhong}` : `Phòng #${t.phongId}` }));
+      .map(t => ({ value: String(Number(t.phongId)), label: `${t.tenKhu || 'Khu chưa rõ'} / ${t.soPhong ? `Phòng ${t.soPhong}` : `Phòng #${t.phongId}`}` }));
   } catch (err) {
     toast(err.message || 'Không tải được danh sách phòng được giao.', 'err');
     return;

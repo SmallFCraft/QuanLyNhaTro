@@ -31,9 +31,11 @@ async function doRegister() {
   const cccd = $('regCccd').value.trim();
   const matKhau = $('regMatKhau').value;
   const ngaySinh = $('regNgaySinh').value;
+  const soDienThoai = $('regSdt').value;
   if (!$('regHoTen').value.trim()) return showError('registerError', 'Vui lòng nhập họ tên.');
   if (!/^\d{12}$/.test(cccd)) return showError('registerError', 'Số CCCD phải gồm đúng 12 chữ số.');
   if (!ngaySinh) return showError('registerError', 'Vui lòng chọn ngày sinh.');
+  if (!/^\d{9,15}$/.test(soDienThoai)) return showError('registerError', 'Số điện thoại phải gồm 9–15 chữ số.');
   if (!matKhau || matKhau.length < 6) return showError('registerError', 'Mật khẩu phải từ 6 ký tự trở lên.');
 
   const btn = $('btnRegister');
@@ -43,7 +45,7 @@ async function doRegister() {
       HoTen: $('regHoTen').value.trim(),
       NgaySinh: ngaySinh,
       Cccd: cccd,
-      SoDienThoai: $('regSdt').value.trim(),
+      SoDienThoai: soDienThoai,
       QueQuan: $('regQueQuan').value.trim(),
       NoiLamViec: $('regNoiLamViec').value.trim() || null,
       matKhau,
@@ -53,7 +55,7 @@ async function doRegister() {
     $('loginPassword').value = '';
     $('regMatKhau').value = '';
     switchAuthTab('login');
-    UIChrome.openModal('Thành công', '<p>Đăng ký thành công. Hãy đăng nhập để nhận phòng bằng mã QR/PIN của phòng.</p>');
+    UIChrome.openModal('Thành công', '<p>Đăng ký thành công. Hãy đăng nhập để tiếp tục.</p>');
   } catch (err) {
     showError('registerError', err.message);
   } finally {
@@ -87,6 +89,17 @@ async function doLogin() {
 document.addEventListener('DOMContentLoaded', () => {
   $('loginForm').addEventListener('submit', e => { e.preventDefault(); doLogin(); });
   $('formRegister').addEventListener('submit', e => { e.preventDefault(); doRegister(); });
+  // Giữ vị trí con trỏ khi loại ký tự khỏi giữa số điện thoại.
+  $('regSdt').addEventListener('input', e => {
+    const field = e.target;
+    const raw = field.value;
+    const digits = raw.replace(/\D/g, '');
+    if (digits === raw) return;
+    const caret = field.selectionStart;
+    const digitsBefore = raw.slice(0, caret).replace(/\D/g, '').length;
+    field.value = digits;
+    field.setSelectionRange(digitsBefore, digitsBefore);
+  });
   $('tabLogin').addEventListener('click', () => switchAuthTab('login'));
   $('tabRegister').addEventListener('click', () => switchAuthTab('register'));
   $('togglePwdBtn').addEventListener('click', () => {

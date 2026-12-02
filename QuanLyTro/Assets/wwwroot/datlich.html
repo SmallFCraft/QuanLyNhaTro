@@ -6,8 +6,8 @@
   <title>Đặt lịch xem phòng — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="shared/css/base.css?v=2" />
-  <link rel="stylesheet" href="datlich.css?v=3" />
-  <script src="datlich-nav.js?v=2" defer></script>
+  <link rel="stylesheet" href="datlich.css?v=6" />
+  <script src="datlich-nav.js?v=3" defer></script>
 </head>
 <body class="booking-document">
   <div id="s08b" class="screen-view active public-page booking-page">
@@ -35,7 +35,7 @@
     <main>
       <section class="booking-wrap booking-hero" id="trang-chu" aria-labelledby="bookingTitle">
         <div class="booking-hero-copy">
-          <h1 id="bookingTitle">Xem phòng trọ quanh Ngũ Hành Sơn</h1>
+          <h1 id="bookingTitle"><span class="booking-title-text">Xem phòng trọ quanh Ngũ Hành Sơn</span><svg class="booking-handwriting" viewBox="0 0 510 170" aria-hidden="true" focusable="false"><text x="2" y="78">Xem phòng trọ</text><text x="2" y="148">quanh Ngũ Hành Sơn</text></svg></h1>
           <p>Chọn phòng đang trống và gửi giờ bạn muốn đến xem. Không cần đăng nhập.</p>
           <a class="booking-pill booking-browse" href="#phong-trong">
             <span class="booking-arrow" aria-hidden="true"><svg class="booking-icon" viewBox="0 0 24 24" width="19" height="19"><path d="M5 12h13m-5-5 5 5-5 5" /></svg></span>
@@ -45,6 +45,7 @@
             <li><strong>2</strong> khu trọ</li>
             <li>Giá mẫu từ <strong>2.300.000 đ/tháng</strong></li>
           </ul>
+          <button type="button" class="booking-motion-toggle" id="bookingMotionToggle" aria-pressed="false" aria-controls="bookingTitle" hidden>Dừng hiệu ứng chữ</button>
         </div>
         <img class="booking-hero-photo" src="assets/hero-bg.jpg" alt="Cầu Sông Hàn ở Đà Nẵng" width="1920" height="1080" />
       </section>
@@ -88,6 +89,13 @@
             <button type="submit" class="booking-pill booking-submit" id="bookingSubmit">Gửi yêu cầu</button>
           </fieldset>
           <p class="booking-limit">Tối đa 3 yêu cầu chờ duyệt mỗi ngày cho mỗi số điện thoại.</p>
+        </form>
+        <div id="bookingReceipt" class="booking-feedback" role="status" hidden></div>
+        <p>Đã có tài khoản? Đăng nhập để đặt và theo dõi lịch trong Sổ phòng của tôi. Đã đặt khi chưa đăng nhập? Giữ mã tra cứu để nhận lịch vào tài khoản; không tự ghép bằng SĐT.</p>
+        <form id="bookingLookupForm">
+          <div class="field"><label for="bookingLookupCode">Mã tra cứu lịch riêng</label><input id="bookingLookupCode" name="maTraCuu" class="input" autocomplete="off" required /></div>
+          <button type="submit" class="booking-pill booking-pill-outline">Tra cứu lịch</button>
+          <p id="bookingLookupResult" class="booking-feedback" role="status"></p>
         </form>
       </section>
 
@@ -300,12 +308,39 @@
           if (!res?.success) throw new Error(res?.message || "Không thể đặt lịch xem phòng.");
           feedback.dataset.tone = "success";
           feedback.textContent = "Đã gửi yêu cầu xem phòng " + picked.soPhong + ". Lịch đang chờ duyệt.";
+          const receipt = document.getElementById("bookingReceipt");
+          if (res.data?.maTraCuu) {
+            receipt.hidden = false;
+            receipt.textContent = "Mã tra cứu riêng của bạn: " + res.data.maTraCuu + ". Lưu ngay — mã chỉ hiện một lần và không phải mã nhận phòng.";
+          }
         } catch (err) {
           const msg = err?.message;
           feedback.textContent = msg && !msg.startsWith("Timeout:") ? msg : "Không nhận được phản hồi. Hãy kiểm tra kết nối.";
         } finally {
           submit.disabled = false;
           submit.textContent = "Gửi yêu cầu";
+        }
+      });
+
+      document.getElementById("bookingLookupForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const result = document.getElementById("bookingLookupResult");
+        result.dataset.tone = "error";
+        try {
+          const res = await window.QuanLyTroBridge.invoke("DAT_LICH_TRA_CUU", { maTraCuu: document.getElementById("bookingLookupCode").value.trim() });
+          if (!res?.success) throw new Error(res?.message || "Không tìm thấy lịch.");
+          const d = res.data;
+          const stage = d.hopDongTrangThai === "HieuLuc" ? "Đã nhận phòng"
+            : d.hopDongTrangThai === "ChoNhanPhong" ? "Hợp đồng chờ nhận phòng"
+            : d.hopDongTrangThai === "ChamDut" ? "Hợp đồng đã chấm dứt"
+            : d.trangThai === "TuChoi" ? "Lịch bị từ chối"
+            : d.daXacNhan ? "Đã xác nhận tài khoản, chờ hợp đồng"
+            : d.daChuyenThue ? "Chờ quản lý xác nhận CCCD"
+            : ({ ChoDuyet: "Chờ duyệt lịch", DaDuyet: "Lịch đã duyệt", DangLam: "Đang xem phòng", HoanThanh: "Đã xem phòng" }[d.trangThai] || d.trangThai);
+          result.dataset.tone = "success";
+          result.textContent = d.soPhong + " · " + d.tenKhu + " · " + String(d.thoiGian).replace("T", " ") + " — " + stage;
+        } catch (err) {
+          result.textContent = err?.message && !err.message.startsWith("Timeout:") ? err.message : "Không nhận được phản hồi. Hãy kiểm tra kết nối.";
         }
       });
 

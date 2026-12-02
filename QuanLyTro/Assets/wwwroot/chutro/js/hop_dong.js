@@ -119,11 +119,12 @@ function renderContracts() {
     const st = CONTRACT_STATUS[stVal] || { label: stVal, tag: 'warn' };
     const urgent = isExpiring(c);
     const tag = urgent ? 'warn' : st.tag;
-    const label = urgent ? 'Sắp hết hạn' : st.label;
+    const label = stVal === 'ChoNhanPhong' ? ({ ChoKhachDongY: 'Chờ khách đồng ý', ChoXacNhanCoc: 'Chờ xác nhận tiền cọc', SanSangCapMa: 'Đủ điều kiện cấp mã' }[c.tinhTrangDongThuan] || st.label) : urgent ? 'Sắp hết hạn' : st.label;
+    const extra = stVal === 'ChoNhanPhong' ? `<div class="muted" style="font-size:12px;margin-top:4px">Điều khoản v${esc(c.phienBanDieuKhoan ?? '—')}${c.phanHoi ? ` · ${esc(c.phanHoi)}` : ''}</div>` : '';
     return `
       <tr data-id="${c.id}" onclick="this.parentNode.querySelectorAll('tr').forEach(r=>r.classList.remove('sel'));this.classList.add('sel');updateContractFoot()">
         <td><b>${esc(c.soPhong ?? c.phongId)}</b></td>
-        <td>${esc(c.representativeName ?? '—')}</td>
+        <td>${esc(c.representativeName ?? '—')}${extra}</td>
         <td class="mono">${fmtDateOnly(c.ngayBatDau)}</td>
         <td class="mono">${fmtDateOnly(c.ngayKetThuc)}</td>
         <td class="num ${urgent ? 'due-red' : ''}">${esc(leftText)}</td>
@@ -148,70 +149,9 @@ function findContract(id) {
 }
 
 async function createContract() {
-  try {
-    const phong = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
-    const busy = new Set(contractCache.filter(c => {
-      const st = c.trangThai ?? c.trang_thai;
-      return st === 'HieuLuc' || st === 'ChoNhanPhong';
-    }).map(c => c.phongId));
-    const free = phong.filter(r => !busy.has(r.id));
-    if (!free.length) { toast('Không có phòng nào còn trống để lập hợp đồng.', 'err'); return; }
-
-    openModal({
-      title: 'Lập hợp đồng — chọn phòng',
-      fields: [{
-        name: 'phongId', label: 'Phòng', type: 'select', value: String(free[0].id),
-        options: free.map(r => ({ value: String(r.id), label: `${r.soPhong} (${fmtMoney(r.giaThue ?? r.gia_thue)} đ)` }))
-      }],
-      onSubmit: async v => openContractForm(Number(v.phongId), phong.find(r => r.id === Number(v.phongId)))
-    });
-  } catch (err) {
-    toast(err.message, 'err');
-  }
-}
-
-async function openContractForm(phongId, room) {
-  // Khách đang ở phòng này + khách tự đăng ký chưa có phòng (chờ nhận phòng bằng QR).
-  const inRoom = await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId }) || [];
-  const pending = await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: 0 }) || [];
-  const khach_thue = [...inRoom, ...pending];
-  if (!khach_thue.length) { toast('Chưa có người thuê nào để lập hợp đồng.', 'err'); return; }
-
-  const roomPrice = room.giaThue ?? room.gia_thue ?? '';
-  openModal({
-    title: `Hợp đồng — ${room.soPhong}`,
-    fields: [
-      {
-        name: 'nguoiDaiDienId', label: 'Người đại diện', type: 'select', value: String(khach_thue[0].id),
-        options: khach_thue.map(t => ({ value: String(t.id), label: `${t.hoTen} (${t.cccd})` }))
-      },
-      { name: 'ngayBatDau', label: 'Ngày bắt đầu', type: 'date', value: todayIso(), required: true },
-      { name: 'ngayKetThuc', label: 'Ngày kết thúc', type: 'date', value: plusYearIso(), required: true },
-      { name: 'giaThue', label: 'Giá thuê', type: 'number', value: String(roomPrice), required: true },
-      { name: 'tienCoc', label: 'Tiền cọc', type: 'number', value: '0' },
-      { name: 'choQr', label: 'Chờ khách quét QR nhận phòng', type: 'select', value: inRoom.length ? '0' : '1',
-        options: [{ value: '1', label: 'Có — sinh mã QR / PIN' }, { value: '0', label: 'Không — bàn giao trực tiếp' }] },
-      { name: 'ghiChu', label: 'Ghi chú', value: '' }
-    ],
-    onSubmit: async v => {
-      const choQr = v.choQr === '1';
-      await window.bridge.call('HOP_DONG_TAO', {
-        id: 0,
-        phongId,
-        nguoiDaiDienId: Number(v.nguoiDaiDienId),
-        ngayBatDau: v.ngayBatDau,
-        ngayKetThuc: v.ngayKetThuc,
-        giaThue: Number(v.giaThue),
-        tienCoc: Number(v.tienCoc || 0),
-        trangThai: choQr ? 'ChoNhanPhong' : 'HieuLuc',
-        ghiChu: v.ghiChu || null
-      });
-      toast(choQr
-        ? `Đã lập hợp đồng chờ nhận phòng cho ${room.soPhong}. Bấm "Xem QR / PIN" để gửi mã cho khách.`
-        : `Đã lập hợp đồng cho phòng ${room.soPhong}.`, 'ok');
-      await Promise.all([loadContracts(), loadRooms(), loadTenants()]);
-    }
-  });
+  document.getElementById('rental-workflow')?.scrollIntoView({ block: 'start' });
+  await window.RentalWorkflow.load();
+  toast('Chọn yêu cầu thuê đã được quản lý xác nhận để lập hợp đồng.', 'info');
 }
 
 /** BR-18: hiện QR + PIN dùng một lần cho hợp đồng đang chờ nhận phòng. */
@@ -312,6 +252,36 @@ function printQrCard(title, imgSrc, pin) {
       toast('Không thể kích hoạt hộp thoại in.', 'err');
     }
   }, 200);
+}
+
+/** Gửi điều khoản mới cho khách; phiên bản tăng và mọi mã đã phát bị vô hiệu. */
+function resendTerms(id) {
+  const c = findContract(id);
+  if (!c) { toast('Vui lòng chọn hợp đồng cần gửi điều khoản.', 'err'); return; }
+  openModal({
+    title: `Điều khoản — phòng ${c.soPhong ?? c.phongId}`,
+    fields: [{ name: 'dieuKhoan', label: 'Nội dung điều khoản gửi khách (bắt buộc)', type: 'textarea', required: true, value: c.dieuKhoan ?? '' }],
+    onSubmit: async v => {
+      await window.bridge.call('HOP_DONG_CAP_NHAT_DIEU_KHOAN', { hopDongId: c.id, dieuKhoan: v.dieuKhoan });
+      toast('Đã gửi điều khoản mới. Khách cần đồng ý lại trước khi cấp mã.', 'ok');
+      await loadContracts();
+    }
+  });
+}
+
+/** Ghi nhận quản lý đã thu đủ tiền cọc của hợp đồng chờ nhận phòng. */
+function recordDeposit(id) {
+  const c = findContract(id);
+  if (!c) { toast('Vui lòng chọn hợp đồng cần ghi nhận cọc.', 'err'); return; }
+  openModal({
+    title: `Ghi nhận tiền cọc — phòng ${c.soPhong ?? c.phongId}`,
+    fields: [{ name: 'soTien', label: `Số tiền đã thu (cọc ${fmtMoney(c.tienCoc)} đ)`, type: 'number', required: true, value: String(c.tienCoc ?? 0) }],
+    onSubmit: async v => {
+      await window.bridge.call('HOP_DONG_GHI_NHAN_COC', { hopDongId: c.id, soTien: Number(v.soTien) });
+      toast('Đã ghi nhận tiền cọc.', 'ok');
+      await loadContracts();
+    }
+  });
 }
 
 function renewContract(id) {

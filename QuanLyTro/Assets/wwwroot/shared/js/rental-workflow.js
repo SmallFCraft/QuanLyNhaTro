@@ -1,0 +1,152 @@
+(() => {
+  const invoke = async (action, data = {}) => {
+    const result = await window.QuanLyTroBridge.invoke(action, data);
+    if (!result?.success) throw new Error(result?.message || 'Không thể thực hiện.');
+    return result.data;
+  };
+  const call = (action, data) => window.bridge ? window.bridge.call(action, data || {}) : invoke(action, data);
+  const labels = { ChoDuyet: 'Chờ duyệt lịch', DaDuyet: 'Lịch đã duyệt', DangLam: 'Đang xem phòng', HoanThanh: 'Đã xem phòng', TuChoi: 'Lịch bị từ chối' };
+  const stage = row => row.hopDongTrangThai === 'HieuLuc' ? 'Đã nhận phòng'
+    : row.hopDongTrangThai === 'ChoNhanPhong' ? 'Hợp đồng chờ nhận phòng'
+    : row.hopDongTrangThai === 'ChamDut' ? 'Hợp đồng đã chấm dứt'
+    : row.trangThai === 'TuChoi' ? 'Lịch bị từ chối'
+    : row.daXacNhan ? 'Đã xác nhận tài khoản'
+    : row.daChuyenThue ? 'Chờ quản lý xác nhận CCCD'
+    : labels[row.trangThai] || row.trangThai;
+  let busy = false;
+
+  async function load() {
+    const host = document.getElementById('rental-workflow');
+    if (!host || busy) return;
+    busy = true;
+    try {
+      const rows = await call('DAT_LICH_LAY');
+      const manager = host.dataset.role !== 'LeTan';
+      const contracts = manager ? await call('HOP_DONG_LAY_TAT_CA') : [];
+      host.innerHTML = '<h2>Tiếp nhận thuê phòng</h2><p>Lễ tân duyệt lịch, tiếp nhận đồng ý thuê và chuyển yêu cầu. Quản lý xác nhận CCCD đúng tài khoản rồi lập hợp đồng; mã tra cứu không phải mã nhận phòng.</p>' +
+        '<button type="button" class="btn btn-secondary" data-rental="refresh">Tải lại yêu cầu</button>' +
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>Khách / phòng</th><th>Lịch hẹn</th><th>Tiến trình</th><th>Thao tác</th></tr></thead><tbody>' +
+        rows.map(row => {
+          const id = Number(row.datLichId);
+          let actions = '';
+          if (!row.daChuyenThue && ['DangLam', 'HoanThanh'].includes(row.trangThai)) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">Khách đồng ý thuê — chuyển quản lý</button>`;
+          if (manager && row.daChuyenThue && !row.daXacNhan && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="confirm" data-id="${id}">Đối chiếu CCCD / tài khoản</button>`;
+          if (manager && row.daXacNhan && !row.hopDongId && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="create" data-id="${id}">Lập hợp đồng</button>`;
+          const contract = contracts.find(c => Number(c.id) === Number(row.hopDongId));
+          const consent = { ChoKhachDongY: 'Chờ khách đồng ý', ChoXacNhanCoc: 'Chờ xác nhận tiền cọc', SanSangCapMa: 'Đủ điều kiện cấp mã' }[contract?.tinhTrangDongThuan];
+          if (manager && row.hopDongTrangThai === 'ChoNhanPhong') {
+            const cid = Number(row.hopDongId);
+            actions += `<button type="button" class="btn btn-secondary" data-rental="terms" data-id="${cid}">Gửi lại điều khoản</button>`;
+            if (Number(contract?.tienCoc) > 0 && !contract.cocDaThu) actions += `<button type="button" class="btn btn-secondary" data-rental="deposit" data-id="${cid}">Ghi nhận cọc đã thu</button>`;
+            actions += `<button type="button" class="btn btn-secondary" data-rental="code" data-id="${cid}"${contract?.tinhTrangDongThuan === 'SanSangCapMa' ? '' : ' disabled'}>Cấp QR / PIN</button>`;
+          }
+          return `<tr><td>${esc(row.hoTen)}<br>${esc(row.soDienThoai)} · ${esc(row.tenKhu)} / ${esc(row.soPhong)}</td><td>${esc(fmtDate(row.thoiGian))}</td><td>${esc(consent || stage(row))}${contract?.phienBanDieuKhoan ? `<br>Điều khoản v${esc(contract.phienBanDieuKhoan)}` : ''}</td><td>${actions || '—'}</td></tr>`;
+        }).join('') + (rows.length ? '' : '<tr><td colspan="4">Chưa có yêu cầu thuê.</td></tr>') + '</tbody></table></div>';
+    } catch (error) {
+      host.innerHTML = `<p role="status">${esc(error.message)}</p><button type="button" class="btn btn-secondary" data-rental="refresh">Thử lại</button>`;
+    } finally { busy = false; }
+  }
+
+  async function confirm(id) {
+    openModal({ title: 'Xác nhận danh tính người thuê', fields: [{ name: 'cccd', label: 'CCCD 12 số đã đối chiếu trực tiếp (tài khoản phải đăng ký trước)', required: true }],
+      onSubmit: async values => { await call('DAT_LICH_XAC_NHAN', { datLichId: Number(id), cccd: values.cccd }); await load(); } });
+  }
+
+  async function create(id) {
+    const rows = await call('DAT_LICH_LAY');
+    const booking = rows.find(row => row.datLichId === Number(id) && row.daXacNhan && !row.hopDongId);
+    if (!booking) throw new Error('Chọn yêu cầu đã được quản lý xác nhận, chưa có hợp đồng.');
+    const rooms = await call('PHONG_LAY_TAT_CA');
+    const room = rooms.find(row => row.id === booking.phongId);
+    if (!room) throw new Error('Phòng không còn trong phạm vi quản lý.');
+    const today = new Date(), end = new Date(); end.setFullYear(end.getFullYear() + 1);
+    const iso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    openModal({ title: `Lập hợp đồng — ${booking.soPhong} / ${booking.hoTen || ''}`, fields: [
+      { name: 'ngayBatDau', label: 'Ngày bắt đầu', type: 'date', value: iso(today), required: true },
+      { name: 'ngayKetThuc', label: 'Ngày kết thúc', type: 'date', value: iso(end), required: true },
+      { name: 'giaThue', label: 'Giá thuê (đ/tháng)', type: 'number', value: String(room.giaThue), required: true },
+      { name: 'tienCoc', label: 'Tiền cọc (đ)', type: 'number', value: '0' }
+    ], onSubmit: async values => {
+      const terms = 'Giá thuê: ' + Number(values.giaThue).toLocaleString('vi-VN') + ' đồng/tháng. Tiền cọc: ' + Number(values.tienCoc || 0).toLocaleString('vi-VN') + ' đồng. Thời hạn: ' + values.ngayBatDau + ' đến ' + values.ngayKetThuc + '.';
+      const contract = await call('HOP_DONG_TAO', { datLichId: booking.datLichId, phongId: booking.phongId, nguoiDaiDienId: booking.taiKhoanId,
+        ngayBatDau: values.ngayBatDau, ngayKetThuc: values.ngayKetThuc, giaThue: Number(values.giaThue), tienCoc: Number(values.tienCoc || 0), trangThai: 'ChoNhanPhong', dieuKhoan: terms });
+      await load();
+      toast('Đã gửi điều khoản cho khách xác nhận. Chưa phát mã nhận phòng.', 'ok');
+      if (typeof window.loadContracts === 'function') window.loadContracts();
+    } });
+  }
+
+  async function updateContract(id, deposit) {
+    const contracts = await call('HOP_DONG_LAY_TAT_CA');
+    const contract = contracts.find(c => Number(c.id) === id && c.trangThai === 'ChoNhanPhong');
+    if (!contract) throw new Error('Hợp đồng không còn chờ nhận phòng. Vui lòng tải lại.');
+    openModal({
+      title: deposit ? 'Ghi nhận tiền cọc đã thu' : 'Gửi phiên bản điều khoản mới — khách phải đồng ý lại',
+      fields: deposit
+        ? [{ name: 'soTien', label: `Số tiền thực tế đã thu (cọc ${fmtMoney(contract.tienCoc)} đ)`, type: 'number', required: true, value: String(contract.tienCoc) }]
+        : [{ name: 'dieuKhoan', label: 'Toàn bộ điều khoản mới (tối đa 10.000 ký tự)', type: 'textarea', required: true }],
+      onSubmit: async values => {
+        if (deposit) {
+          const amount = Number(values.soTien);
+          if (!Number.isFinite(amount) || amount < Number(contract.tienCoc)) throw new Error('Cần nhập đủ số tiền cọc thực tế đã thu.');
+          await call('HOP_DONG_GHI_NHAN_COC', { hopDongId: id, soTien: amount });
+        } else {
+          const terms = values.dieuKhoan.trim();
+          if (!terms || terms.length > 10000) throw new Error('Điều khoản phải có nội dung, tối đa 10.000 ký tự.');
+          await call('HOP_DONG_CAP_NHAT_DIEU_KHOAN', { hopDongId: id, dieuKhoan: terms });
+        }
+        await load();
+        toast(deposit ? 'Đã ghi nhận tiền cọc. Kiểm tra tiến trình trước khi cấp mã.' : 'Đã gửi điều khoản mới; khách cần đồng ý lại.', 'ok');
+      }
+    });
+  }
+
+  function showCode(pin, qr) {
+    const root = getModalRoot();
+    if (!root || typeof root.appendChild !== 'function') return alertDialog(`PIN nhận phòng: ${pin}. QR: ${qr || ''}. Giao riêng cho đúng khách đã xác nhận.`, 'Mã bàn giao riêng', 'ok');
+    let image = '';
+    if (qr && typeof qrcode === 'function') {
+      const code = qrcode(0, 'M');
+      code.addData(qr); code.make();
+      image = `<img src="${esc(code.createDataURL(6, 8))}" width="220" height="220" alt="Mã QR nhận phòng">`;
+    }
+    const back = document.createElement('div');
+    back.className = 'modal-back';
+    back.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Mã bàn giao riêng">
+      <div class="modal-hdr">Mã bàn giao riêng</div><div class="modal-body">
+      ${image || `<p>Không tải được ảnh QR. Nhập PIN hoặc nội dung QR: ${esc(qr || '')}</p>`}
+      <p>PIN nhận phòng: <strong>${esc(pin)}</strong></p>
+      <p>Giao riêng cho đúng khách đã xác nhận. Mã dùng một lần, không phải mã tra cứu lịch.</p>
+      <div class="modal-ft"><button type="button" class="btn btn-primary" data-close>Đóng</button></div></div></div>`;
+    const previous = document.activeElement;
+    const close = () => { back.remove(); document.removeEventListener('keydown', onKey); previous?.focus(); };
+    const onKey = event => {
+      if (event.key === 'Escape') close();
+      if (event.key === 'Tab') { event.preventDefault(); back.querySelector('[data-close]').focus(); }
+    };
+    back.querySelector('[data-close]').addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    root.appendChild(back);
+    back.querySelector('[data-close]').focus();
+  }
+
+  document.addEventListener('click', async event => {
+    const button = event.target.closest('[data-rental]');
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    try {
+      const id = Number(button.dataset.id);
+      if (button.dataset.rental === 'forward') {
+        if (!await confirmDialog('Khách đã đồng ý thuê phòng này và muốn chuyển yêu cầu cho quản lý?', 'Chuyển yêu cầu thuê')) return;
+        await call('DAT_LICH_CHUYEN_THUE', { datLichId: id }); await load();
+      } else if (button.dataset.rental === 'confirm') await confirm(id);
+      else if (button.dataset.rental === 'create') await create(id);
+      else if (button.dataset.rental === 'deposit' || button.dataset.rental === 'terms') await updateContract(id, button.dataset.rental === 'deposit');
+      else if (button.dataset.rental === 'code') { const qr = await call('HOP_DONG_SINH_QR', { hopDongId: id }); showCode(qr.maPin, qr.qrDataString); }
+      else await load();
+    } catch (error) { toast(error.message, 'err'); }
+    finally { button.disabled = false; }
+  });
+  document.addEventListener('DOMContentLoaded', () => { load(); startAutoRefresh(load, 30000); });
+  window.RentalWorkflow = { load, create, stage };
+})();

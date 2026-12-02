@@ -53,8 +53,10 @@ public static class DefaultPermissions
             ActionNames.KHACH_THUE_TRA_PHONG, ActionNames.KHACH_THUE_TIM_KIEM,
             ActionNames.KHACH_THUE_LAY_THEO_PHONG,
             // M3: hop dong trong khu duoc gan
+            ActionNames.DatLichLay, ActionNames.DatLichChuyenThue, ActionNames.DatLichXacNhan,
             ActionNames.HopDongTao, ActionNames.HopDongGiaHan,
             ActionNames.HopDongLayTatCa, ActionNames.HopDongSinhQr,
+            ActionNames.HopDongCapNhatDieuKhoan, ActionNames.HopDongGhiNhanCoc,
             ActionNames.PhuLucLay, ActionNames.PhuLucCapNhat,
             // M4a: dien nuoc + hoa don khu cua minh (scope kiem tra trong service)
             ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
@@ -72,6 +74,7 @@ public static class DefaultPermissions
         {
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
             ActionNames.PHONG_LAY_TAT_CA, ActionNames.PHONG_LAY_CHI_TIET,
+            ActionNames.DatLichLay, ActionNames.DatLichChuyenThue,
             ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi, ActionNames.LichKiemTraNhanVien, ActionNames.LichKiemTraGanNv,
             // M4b: le tan bao su co + xem su co khu
             ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
@@ -94,7 +97,8 @@ public static class DefaultPermissions
             ActionNames.KHACH_THUE_HO_SO_CUA_TOI, ActionNames.KHACH_THUE_CAP_NHAT_LIEN_HE,
             ActionNames.KHACH_THUE_LAY_THEO_PHONG,
             // M3: nhan phong bang QR/PIN (BR-19) — duy nhat action hop dong cua KhachThue
-            ActionNames.KhachThueNhanPhongQr,
+            ActionNames.KhachThueDatLich, ActionNames.DatLichNhan, ActionNames.DatLichCuaToi,
+            ActionNames.HopDongCuaToi, ActionNames.HopDongDongY, ActionNames.HopDongTuChoi, ActionNames.KhachThueNhanPhongQr,
             // M4a: khach thue chi xem hoa don phong cua minh
             ActionNames.HOA_DON_CUA_TOI,
             // M4b: khach thue gui de xuat + bao su co phong cua minh

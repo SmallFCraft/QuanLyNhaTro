@@ -1,0 +1,252 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { runInNewContext } = require('node:vm');
+const root = join(__dirname, '..');
+const read = path => readFileSync(join(root, path), 'utf8');
+
+// DOM tối thiểu cho hộp thoại bàn giao mã: chỉ cần biết hộp thoại có mở và chứa gì.
+function codeDialogContext() {
+  let dialog = null;
+  return {
+    dialog: () => dialog,
+    ctx: {
+      getModalRoot: () => ({ appendChild: node => { dialog = node; } }),
+      document: {
+        addEventListener() {}, removeEventListener() {}, activeElement: null, getElementById: () => null,
+        createElement: () => ({ className: '', _html: '', set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; },
+          querySelector: () => ({ addEventListener() {}, focus() {} }), remove() {} }),
+      },
+      toast() {}, alertDialog() {},
+    },
+  };
+}
+
+test('Bảng thuê gửi đúng lịch đã xác nhận vào hợp đồng chờ khách đồng ý', async () => {
+  const calls = [];
+  let form;
+  const { ctx } = codeDialogContext();
+  Object.assign(ctx, { window: {}, toast() {},
+    openModal: value => { form = value; }, esc: s => String(s ?? ''), fmtMoney: String, fmtDate: String });
+  ctx.window.bridge = { call: async (action, data) => { calls.push({ action, data });
+    if (action === 'DAT_LICH_LAY') return [{ datLichId: 12, phongId: 5, taiKhoanId: 9, soPhong: 'T1', daXacNhan: true }];
+    if (action === 'PHONG_LAY_TAT_CA') return [{ id: 5, giaThue: 1000000 }];
+    if (action === 'HOP_DONG_TAO') return { hopDongId: 7, phienBanDieuKhoan: 1 };
+    return [];
+  } };
+  ctx.qrcode = () => ({ addData() {}, make() {}, createDataURL: () => 'data:image/gif;base64,TESTQR' });
+  runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+  await ctx.window.RentalWorkflow.create(12);
+  assert.ok(form);
+  await form.onSubmit({ ngayBatDau: '2026-12-01', ngayKetThuc: '2027-12-01', giaThue: '1000000', tienCoc: '0' });
+  const payload = calls.find(c => c.action === 'HOP_DONG_TAO').data;
+  assert.equal(payload.datLichId, 12);
+  assert.equal(payload.nguoiDaiDienId, 9);
+  assert.equal(payload.trangThai, 'ChoNhanPhong');
+  assert.match(payload.dieuKhoan, /Giá thuê.*1\.000\.000/);
+  assert.ok(!calls.some(c => c.action === 'HOP_DONG_SINH_QR'));
+});
+
+function tenant(contract, bookings = [], rooms = []) {
+  const els = {};
+  const element = id => els[id] ||= { style: {}, hidden: false, textContent: '', innerHTML: '',
+    classList: { contains: () => false, toggle() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+  const calls = [];
+  const ctx = { document: { addEventListener() {}, getElementById: element, querySelector: () => null, querySelectorAll: () => [] },
+    window: { bridge: { call: async action => { calls.push(action); if (action === 'HOP_DONG_CUA_TOI') return contract;
+      if (action === 'DAT_LICH_CUA_TOI') return bookings;
+      if (action === 'PHONG_LAY_TRONG_PUBLIC') return rooms; throw Error(action); } } },
+    esc: s => String(s ?? ''), fmtMoney: String, fmtDate: String, toast() {},
+  };
+  runInNewContext(read('khachthue/js/khach_thue.js'), ctx);
+  ctx.showCheckinScreen = show => { element('tab-nhan-phong').hidden = !show; };
+  return { ctx, els, calls };
+}
+
+test('Chưa có hợp đồng vẫn giữ QR/camera/PIN và chỉ tải phòng khi mở modal', async () => {
+  const { ctx, els, calls } = tenant(null);
+  await ctx.loadTenantOnboarding();
+  assert.equal(els['tenant-onboarding'].hidden, false);
+  assert.equal(els['tab-nhan-phong'].hidden, false);
+  assert.equal(els['checkin-booking-prompt'].hidden, false);
+  assert.ok(calls.includes('DAT_LICH_CUA_TOI'));
+  assert.ok(!calls.includes('PHONG_LAY_TRONG_PUBLIC'));
+  assert.doesNotMatch(els['tenant-onboarding'].innerHTML, /tenant-vacant-rooms|data-book-room/);
+  assert.match(read('khachthue/index.html'), /Chưa có mã nhận phòng\?[\s\S]*btnTenantBookRoom[\s\S]*Đặt lịch xem phòng/);
+});
+
+test('Lịch cá nhân ưu tiên trạng thái từ chối và hợp đồng đã chấm dứt', async () => {
+  const { ctx, els } = tenant(null, [
+    { soPhong: 'T1', trangThai: 'TuChoi', daChuyenThue: true, daXacNhan: true },
+    { soPhong: 'T2', trangThai: 'HoanThanh', daXacNhan: true, hopDongTrangThai: 'ChamDut' },
+  ]);
+  await ctx.loadTenantOnboarding();
+  assert.match(els['tenant-bookings'].innerHTML, /Lịch bị từ chối/);
+  assert.match(els['tenant-bookings'].innerHTML, /Hợp đồng đã chấm dứt/);
+  assert.doesNotMatch(els['tenant-bookings'].innerHTML, /chờ hợp đồng/);
+});
+
+test('Hợp đồng chờ nhận hiện thông tin hợp đồng và cách nhập QR/PIN', async () => {
+  const { ctx, els } = tenant({ id: 7, soPhong: 'T1', trangThai: 'ChoNhanPhong', ngayBatDau: '2026-12-01', ngayKetThuc: '2027-12-01', giaThue: 1000000 });
+  await ctx.loadTenantOnboarding();
+  assert.equal(els['tab-nhan-phong'].hidden, false);
+  assert.match(els['tenant-onboarding'].innerHTML, /T1/);
+  assert.match(els['tenant-onboarding'].innerHTML, /QR|PIN/);
+  assert.equal(els['checkin-booking-prompt'].hidden, true);
+});
+
+test('Cấp lại mã cho khách hiển thị QR quét được và PIN, không hiển thị khi thiếu thư viện', async () => {
+  for (const withLib of [true, false]) {
+    let dialog = null, handler = null;
+    const button = { dataset: { rental: 'code', id: '7' }, disabled: false };
+    const ctx = {
+      getModalRoot: () => ({ appendChild: node => { dialog = node; } }),
+      document: {
+        addEventListener(type, fn) { if (type === 'click') handler = fn; },
+        getElementById: () => null,
+        createElement: () => ({ className: '', _html: '', set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; },
+          querySelector: () => ({ addEventListener() {}, focus() {} }) }),
+      },
+      window: { bridge: { call: async action => {
+        if (action === 'HOP_DONG_SINH_QR') return { maPin: '12345678', qrDataString: 'QLT|7|12345678' };
+        return [];
+      } } },
+      openModal() {}, toast() {}, alertDialog() {}, confirmDialog: async () => false, esc: s => String(s ?? ''), fmtDate: String,
+    };
+    if (withLib) ctx.qrcode = () => ({ addData() {}, make() {}, createDataURL: () => 'data:image/gif;base64,TESTQR' });
+    runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+    await handler({ target: { closest: () => button } });
+    assert.ok(dialog, 'Hộp thoại bàn giao phải mở');
+    assert.ok(dialog.innerHTML.includes('12345678'));
+    if (withLib) {
+      assert.ok(dialog.innerHTML.includes('<img'), 'Có thư viện thì phải vẽ QR ảnh quét được');
+      assert.ok(dialog.innerHTML.includes('data:image/gif;base64,TESTQR'));
+    } else {
+      assert.doesNotMatch(dialog.innerHTML, /<img/, 'Thiếu thư viện không được để img rỗng');
+      assert.ok(dialog.innerHTML.includes('QLT|7|12345678'));
+    }
+    assert.ok(dialog.innerHTML.includes('không phải mã tra cứu'));
+  }
+});
+
+test('Giai đoạn hiển thị thống nhất: từ chối và chấm dứt không còn báo chờ duyệt', () => {
+  const ctx = { document: { addEventListener() {}, getElementById: () => null }, window: {},
+    esc: String, fmtDate: String, toast() {}, alertDialog() {}, openModal() {} };
+  runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+  const stage = ctx.window.RentalWorkflow.stage;
+  assert.equal(stage({ trangThai: 'TuChoi', daChuyenThue: true, daXacNhan: true }), 'Lịch bị từ chối');
+  assert.equal(stage({ trangThai: 'DaDuyet', hopDongTrangThai: 'ChamDut' }), 'Hợp đồng đã chấm dứt');
+  assert.equal(stage({ trangThai: 'ChoDuyet' }), 'Chờ duyệt lịch');
+  assert.equal(stage({ trangThai: 'DaDuyet', daXacNhan: true }), 'Đã xác nhận tài khoản');
+});
+
+test('Chủ trọ thêm hồ sơ không gửi phòng hoặc công khai mật khẩu', async () => {
+  let modal;
+  const calls = [], notices = [];
+  const ctx = { document: { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null },
+    window: { bridge: { call: async (action, data) => { calls.push({ action, data }); return []; } } },
+    openModal: value => { modal = value; }, toast: text => notices.push(text) };
+  runInNewContext(read('chutro/js/khach_thue.js'), ctx);
+  ctx.loadTenants = async () => {};
+  await ctx.addTenant();
+  assert.ok(modal);
+  assert.equal(modal.fields.some(f => f.name === 'phongId'), false);
+  await modal.onSubmit({ tenDangNhap: 'test', matKhau: 'user-supplied', hoTen: 'Test', cccd: '100000000099', ngaySinh: '2000-01-01', soDienThoai: '0900000000', queQuan: 'Test' });
+  assert.equal(calls.find(c => c.action === 'KHACH_THUE_THEM').data.phongId, undefined);
+  assert.ok(notices.every(n => !n.includes('user-supplied')));
+});
+
+
+test('Đặt lịch mở modal chọn phòng và hẹn giờ, không gửi danh tính tài khoản từ form', async () => {
+  const { ctx, calls } = tenant(null, [], [{ phongId: 5, soPhong: 'A101', tenKhu: 'Khu A', giaThue: 2000000 }]);
+  let form, payload;
+  ctx.openModal = value => { form = value; };
+  const call = ctx.window.bridge.call;
+  ctx.window.bridge.call = async (action, data) => {
+    if (action === 'KHACH_THUE_DAT_LICH') { payload = data; return {}; }
+    return call(action, data);
+  };
+  await ctx.openTenantBooking();
+  assert.ok(calls.includes('PHONG_LAY_TRONG_PUBLIC'));
+  const room = form.fields.find(f => f.name === 'phongId');
+  assert.equal(room.type, 'select');
+  assert.match(room.options[0].label, /Khu A.*A101/);
+  assert.ok(form.fields.some(f => f.name === 'thoiGian' && f.type === 'datetime-local'));
+  await form.onSubmit({ phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
+  assert.equal(payload.phongId, 5);
+  assert.equal(payload.taiKhoanId, undefined);
+});
+
+test('Khách thấy điều khoản đúng phiên bản và gửi phản hồi kèm phienBan', async () => {
+  const contract = { id: 7, soPhong: 'A101', trangThai: 'ChoNhanPhong', ngayBatDau: '2026-12-10', ngayKetThuc: '2027-12-09',
+    giaThue: 2500000, phienBanDieuKhoan: 1, dieuKhoan: 'Tiền cọc 5.000.000 đồng.', hanPhanHoi: '2026-12-09', phanHoi: null };
+  const { ctx, els, calls } = tenant(contract);
+  const sent = [];
+  const inner = ctx.window.bridge.call;
+  ctx.window.bridge.call = async (action, data) => {
+    if (action === 'HOP_DONG_DONG_Y' || action === 'HOP_DONG_TU_CHOI') { sent.push({ action, data }); return {}; }
+    return inner(action, data);
+  };
+  await ctx.loadTenantOnboarding();
+  assert.match(els['tenant-onboarding'].innerHTML, /Điều khoản phiên bản 1/);
+  assert.match(els['tenant-onboarding'].innerHTML, /Tiền cọc 5\.000\.000/);
+  const buttons = [];
+  els['tenant-onboarding'].querySelectorAll = () => buttons;
+  const mkBtn = mode => { const b = { dataset: { contractResponse: mode, id: '7', version: '1' }, disabled: false, _h: null,
+    addEventListener(_, fn) { this._h = fn; } }; buttons.push(b); return b; };
+  const agree = mkBtn('agree'), reject = mkBtn('reject');
+  await ctx.loadTenantOnboarding();
+  await agree._h();
+  await reject._h();
+  assert.deepEqual(sent.map(s => s.action), ['HOP_DONG_DONG_Y', 'HOP_DONG_TU_CHOI']);
+  assert.equal(sent[0].data.hopDongId, 7, 'cross-realm object: so từng trường');
+  assert.equal(sent[0].data.phienBan, 1);
+  assert.equal(els['checkin-booking-prompt'].hidden, true);
+});
+
+for (const role of ['QuanLy', 'LeTan']) {
+  test(`${role}: bàn giao hợp đồng chỉ mở thao tác cọc và điều khoản cho quản lý`, async () => {
+    let handler, form;
+    const calls = [];
+    const host = { dataset: { role }, innerHTML: '' };
+    const ctx = {
+      document: { getElementById: id => id === 'rental-workflow' ? host : null, addEventListener(type, fn) { if (type === 'click') handler = fn; } },
+      window: { bridge: { call: async (action, data) => {
+        calls.push({ action, data });
+        if (action === 'DAT_LICH_LAY') return [{ datLichId: 12, hopDongId: 7, hopDongTrangThai: 'ChoNhanPhong', soPhong: '101', tenKhu: 'B', trangThai: 'HoanThanh' }];
+        if (action === 'HOP_DONG_LAY_TAT_CA') return [{ id: 7, trangThai: 'ChoNhanPhong', tienCoc: 2000000, cocDaThu: false, phienBanDieuKhoan: 1, tinhTrangDongThuan: 'ChoXacNhanCoc' }];
+        return {};
+      } } },
+      openModal: value => { form = value; }, esc: s => String(s ?? ''), fmtDate: String, fmtMoney: String, toast() {}
+    };
+    runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+    await ctx.window.RentalWorkflow.load();
+    if (role === 'LeTan') {
+      assert.doesNotMatch(host.innerHTML, /data-rental="(?:deposit|terms)"/);
+      assert.equal(calls.some(c => c.action === 'HOP_DONG_LAY_TAT_CA'), false);
+      return;
+    }
+    assert.match(host.innerHTML, /data-rental="deposit"/);
+    assert.match(host.innerHTML, /data-rental="terms"/);
+    assert.match(host.innerHTML, /Chờ xác nhận tiền cọc/);
+    const click = async action => handler({ target: { closest: () => ({ dataset: { rental: action, id: '7' }, disabled: false }) } });
+    await click('deposit');
+    await form.onSubmit({ soTien: '2000000' });
+    assert.equal(calls.find(c => c.action === 'HOP_DONG_GHI_NHAN_COC').data.hopDongId, 7);
+    assert.equal(calls.find(c => c.action === 'HOP_DONG_GHI_NHAN_COC').data.soTien, 2000000);
+    await click('terms');
+    await form.onSubmit({ dieuKhoan: 'Điều khoản đã đối chiếu' });
+    assert.equal(calls.find(c => c.action === 'HOP_DONG_CAP_NHAT_DIEU_KHOAN').data.hopDongId, 7);
+    assert.equal(calls.find(c => c.action === 'HOP_DONG_CAP_NHAT_DIEU_KHOAN').data.dieuKhoan, 'Điều khoản đã đối chiếu');
+  });
+}
+
+test('Chủ trọ có nút gửi điều khoản và ghi nhận cọc gắn đúng id hợp đồng', () => {
+  const html = read('chutro/index.html');
+  assert.match(html, /resendTerms\(selectedContractId\(\)\)/);
+  assert.match(html, /recordDeposit\(selectedContractId\(\)\)/);
+  const js = read('chutro/js/hop_dong.js');
+  assert.match(js, /HOP_DONG_CAP_NHAT_DIEU_KHOAN[\s\S]*hopDongId: c\.id/);
+  assert.match(js, /HOP_DONG_GHI_NHAN_COC[\s\S]*hopDongId: c\.id/);
+});

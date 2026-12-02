@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync, existsSync } = require('node:fs');
 const { join, resolve } = require('node:path');
+const { runInNewContext } = require('node:vm');
 
 const root = join(__dirname, '..');
 
@@ -16,4 +17,63 @@ test('Đăng nhập và đăng ký có chung nút Trang chủ ngoài biểu mẫ
   assert.equal((html.match(/class="auth-home"/g) || []).length, 1);
   assert.ok(link.index < html.indexOf('class="auth-tabs"'), 'Nút phải ở ngoài hai tab và biểu mẫu');
   assert.ok(existsSync(resolve(root, 'auth', '../datlich.html')));
+});
+
+function authEnv() {
+  const els = {};
+  const el = id => els[id] ||= {
+    value: '', textContent: '', listeners: {},
+    classList: { toggle() {} }, setAttribute() {},
+    setSelectionRange(start) { this.selectionStart = start; },
+    addEventListener(event, fn) { this.listeners[event] = fn; },
+  };
+  let ready, modal;
+  const calls = [];
+  const ctx = {
+    document: {
+      addEventListener: (event, fn) => { if (event === 'DOMContentLoaded') ready = fn; },
+      getElementById: el,
+    },
+    window: { bridge: { call: async (action, data) => { calls.push({ action, data }); return {}; } } },
+    UIChrome: { openModal: (title, body) => { modal = { title, body }; } },
+  };
+  runInNewContext(readFileSync(join(root, 'auth/auth.js'), 'utf8'), ctx);
+  ready();
+  el('regHoTen').value = 'Khách thử nghiệm';
+  el('regNgaySinh').value = '2000-01-01';
+  el('regCccd').value = '012345678901';
+  el('regSdt').value = '0912345678';
+  el('regQueQuan').value = 'Đà Nẵng';
+  el('regMatKhau').value = 'fixture-only';
+  return { el, calls, register: ctx.doRegister, get modal() { return modal; } };
+}
+
+test('Ô điện thoại lọc ký tự khi nhập mà không đẩy con trỏ về cuối', () => {
+  const { el } = authEnv();
+  const phone = el('regSdt');
+  phone.value = '09a1 b2-345';
+  phone.selectionStart = 5;
+  phone.listeners.input?.({ target: phone });
+  assert.equal(phone.value, '0912345');
+  assert.equal(phone.selectionStart, 3);
+});
+
+test('Không gửi yêu cầu đăng ký nếu số điện thoại không hợp lệ', async () => {
+  const { el, calls, register } = authEnv();
+  for (const invalid of ['', '01234567', '0123456789012345', '+0912345678']) {
+    el('regSdt').value = invalid;
+    await register();
+    assert.equal(calls.length, 0);
+    assert.match(el('registerError').textContent, /9–15 chữ số/);
+  }
+});
+
+test('Đăng ký giữ số 0 đầu và không nhắc tới mã QR/PIN khi thành công', async () => {
+  const auth = authEnv();
+  await auth.register();
+  assert.equal(auth.calls[0]?.data.SoDienThoai, '0912345678');
+  assert.equal(auth.el('loginUsername').value, '012345678901');
+  assert.equal(auth.modal?.title, 'Thành công');
+  assert.match(auth.modal.body, /Đăng ký thành công/);
+  assert.doesNotMatch(auth.modal.body, /QR|PIN|nhận phòng/i);
 });

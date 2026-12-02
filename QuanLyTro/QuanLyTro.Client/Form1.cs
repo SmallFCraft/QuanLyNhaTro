@@ -19,6 +19,7 @@ public sealed partial class Form1 : Form
         Width = 1280;
         Height = 800;
         StartPosition = FormStartPosition.CenterScreen;
+        WindowState = FormWindowState.Maximized;
 
         _web = new Microsoft.Web.WebView2.WinForms.WebView2 { Dock = DockStyle.Fill };
         Controls.Add(_web);

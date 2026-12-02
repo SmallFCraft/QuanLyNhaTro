@@ -52,7 +52,7 @@ function startAutoRefresh(fn, ms = 30000) {
   const tick = async () => {
     if (running || document.hidden) return;
     // Bỏ qua khi đang mở modal nhập liệu hoặc người dùng đang gõ trong input/textarea/select.
-    if (document.querySelector('#modal-root .modal-back, #modal-root .modal')) return;
+    if (document.querySelector('#modal-root .modal-back, #modal-root .modal, #appModal.open')) return;
     const active = document.activeElement;
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
     running = true;
@@ -84,7 +84,7 @@ function openModal({ title, fields, onSubmit }) {
   }).join('');
 
   back.innerHTML = `
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title || 'Nhập thông tin')}">
       <div class="modal-hdr">${esc(title || '')}</div>
       <form class="modal-body">${rows}
         <div class="modal-ft">
@@ -94,11 +94,26 @@ function openModal({ title, fields, onSubmit }) {
       </form>
     </div>`;
 
-  const close = () => back.remove();
-  back.querySelector('[data-cancel]').addEventListener('click', close);
-  back.addEventListener('click', e => { if (e.target === back) close(); });
+  const previous = document.activeElement;
+  let submitting = false;
+  const submit = back.querySelector('button[type="submit"]');
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey); previous?.focus(); };
+  const dismiss = () => { if (!submitting) close(); };
+  const onKey = event => {
+    if (event.key === 'Escape') { event.preventDefault(); dismiss(); }
+    if (event.key !== 'Tab') return;
+    const controls = Array.from(back.querySelectorAll('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'));
+    const first = controls[0], last = controls[controls.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+  };
+  back.querySelector('[data-cancel]').addEventListener('click', dismiss);
+  back.addEventListener('click', e => { if (e.target === back) dismiss(); });
   back.querySelector('form').addEventListener('submit', async e => {
     e.preventDefault();
+    if (submitting) return;
+    submitting = true;
+    if (submit) submit.disabled = true;
     const values = {};
     new FormData(e.target).forEach((v, k) => { values[k] = typeof v === 'string' ? v.trim() : v; });
     try {
@@ -106,11 +121,16 @@ function openModal({ title, fields, onSubmit }) {
       close();
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      submitting = false;
+      if (submit) submit.disabled = false;
     }
   });
+  document.addEventListener('keydown', onKey);
   root.appendChild(back);
-  const first = back.querySelector('input:not([disabled]), select:not([disabled])');
+  const first = back.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
   if (first) first.focus();
+  else back.querySelector('[data-cancel]').focus();
   return close;
 }
 
