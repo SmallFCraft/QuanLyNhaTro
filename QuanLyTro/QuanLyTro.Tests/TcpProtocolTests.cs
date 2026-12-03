@@ -44,6 +44,83 @@ public class TcpProtocolTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
+    public async Task ServerStartup_PreservesVietnameseWhenConsoleStartsWithLegacyEncoding()
+    {
+        var originalEncoding = Console.OutputEncoding;
+        var originalOutput = Console.Out;
+        var originalConnection = Environment.GetEnvironmentVariable("QUANLYTRO_CONN");
+        try
+        {
+            Console.OutputEncoding = Encoding.ASCII;
+            Environment.SetEnvironmentVariable("QUANLYTRO_CONN", "InvalidEncodingProbeOption=true");
+            await Assert.ThrowsExceptionAsync<ArgumentException>(() => QuanLyTro.Server.Program.Main(Array.Empty<string>()));
+
+            const string text = "Client kết nối | Đang xử lý | Kết quả | Thành công";
+            CollectionAssert.AreEqual(Encoding.UTF8.GetBytes(text), Console.OutputEncoding.GetBytes(text),
+                "Log tiếng Việt phải giữ nguyên dấu, không bị thay bằng dấu hỏi.");
+            Assert.AreEqual(0, Console.OutputEncoding.GetPreamble().Length);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("QUANLYTRO_CONN", originalConnection);
+            Console.OutputEncoding = originalEncoding;
+            Console.SetOut(originalOutput);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task ServerLogsClientAddressAndActionWithoutCredentialsOrPayloads()
+    {
+        var originalOutput = Console.Out;
+        using var output = new StringWriter();
+        var writer = TextWriter.Synchronized(output);
+        string ReadLog() { lock (writer) return output.ToString(); }
+        var port = Random.Shared.Next(20000, 45000);
+        var server = new TcpServer(new ServerOptions { TcpPort = port }, (packet, _) =>
+            Task.FromResult(packet.Action == ActionNames.DANG_NHAP
+                ? ResponsePacket.Ok(packet.RequestId, new { token = "response-secret" })
+                : ResponsePacket.Fail(packet.RequestId, "private-error-detail")));
+        Console.SetOut(writer);
+        try
+        {
+            await server.StartAsync(CancellationToken.None);
+            using (var client = new TcpClient())
+            {
+                await client.ConnectAsync(IPAddress.Loopback, port);
+                var stream = client.GetStream();
+                var request = RequestPacket.Create(ActionNames.DANG_NHAP, "session-secret", new { password = "password-secret" });
+                var response = await SendAndReceiveLine(stream, JsonDefaults.Serialize(request)).WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.IsTrue(JsonDefaults.Deserialize<ResponsePacket>(response)!.Success);
+                response = await SendAndReceiveLine(stream, JsonDefaults.Serialize(
+                    new RequestPacket("forged\r\nLOG-INJECTION", "fake\r\nLOG-INJECTION", "session-secret", request.Data)))
+                    .WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.IsFalse(JsonDefaults.Deserialize<ResponsePacket>(response)!.Success);
+            }
+            Assert.IsTrue(SpinWait.SpinUntil(() => ReadLog().Contains("Client ngắt kết nối"), TimeSpan.FromSeconds(3)),
+                "Server phải ghi nhận client ngắt kết nối.");
+            var log = ReadLog();
+            StringAssert.Contains(log, $"LISTEN 0.0.0.0:{port}");
+            StringAssert.Contains(log, "Client kết nối: 127.0.0.1");
+            StringAssert.Contains(log, "Đang xử lý: 127.0.0.1 | DANG_NHAP");
+            StringAssert.Contains(log, "Kết quả: 127.0.0.1 | DANG_NHAP | Thành công");
+            StringAssert.Contains(log, "Đang xử lý: 127.0.0.1 | (không xác định)");
+            StringAssert.Contains(log, "Kết quả: 127.0.0.1 | (không xác định) | Thất bại");
+            StringAssert.Contains(log, "Client ngắt kết nối: 127.0.0.1");
+            foreach (var secret in new[] { "session-secret", "password-secret", "response-secret", "private-error-detail", "LOG-INJECTION" })
+                Assert.IsFalse(log.Contains(secret), $"Log không được chứa {secret}.");
+            foreach (var detail in new[] { "conn-", "request=", "bytes=", "client=", "server=", "status=" })
+                Assert.IsFalse(log.Contains(detail), $"Log không nên chứa metadata chi tiết {detail}.");
+        }
+        finally
+        {
+            await server.StopAsync();
+            Console.SetOut(originalOutput);
+        }
+    }
+
+    [TestMethod]
     public async Task TwoPacketsInOneWrite_BothGetResponses_WithCorrectRequestIds()
     {
         var (server, port) = StartServer();

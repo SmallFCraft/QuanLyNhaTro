@@ -31,6 +31,7 @@ public sealed class TcpServer
     {
         _listener = new TcpListener(IPAddress.Any, _opts.TcpPort);
         _listener.Start();
+        Console.WriteLine($"LISTEN {_listener.LocalEndpoint}");
         _ = AcceptLoopAsync(ct);
         await Task.CompletedTask;
     }
@@ -79,6 +80,7 @@ public sealed class ClientConnection : IDisposable
     private readonly Func<RequestPacket, ClientContext, Task<ResponsePacket>> _handler;
     private readonly ClientContext _ctx;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly string _remoteAddress;
     private NetworkStream? _stream;
 
     internal ClientConnection(TcpClient tcp, ServerOptions opts,
@@ -89,6 +91,8 @@ public sealed class ClientConnection : IDisposable
         _handler = handler;
         _ctx = new ClientContext($"conn-{connId}");
         _stream = tcp.GetStream();
+        _remoteAddress = SafeAddress(tcp.Client.RemoteEndPoint);
+        Console.WriteLine($"Client kết nối: {_remoteAddress}");
     }
 
     internal async Task RunAsync(CancellationToken ct)
@@ -111,6 +115,10 @@ public sealed class ClientConnection : IDisposable
         catch (IOException) { /* disconnect giữa chừng */ }
         catch (ObjectDisposedException) { }
         catch (OperationCanceledException) { }
+        finally
+        {
+            Console.WriteLine($"Client ngắt kết nối: {_remoteAddress}");
+        }
     }
 
     private async Task ProcessBufferedLines(MemoryStream buffer, NetworkStream stream, CancellationToken ct)
@@ -126,7 +134,8 @@ public sealed class ClientConnection : IDisposable
             if (lineLen > 0)
                 await HandleFrame(bytes, start, lineLen, stream);
             else
-                await WriteResponseAsync(stream, ResponsePacket.Fail(Guid.NewGuid().ToString("N"), "Empty line."), ct);
+                await WriteResponseAsync(stream, ResponsePacket.Fail(Guid.NewGuid().ToString("N"), "Empty line."), ct,
+                    "(không xác định)");
             start = i + 1;
         }
         buffer.Write(bytes, start, bytes.Length - start); // phần nửa gói còn lại
@@ -135,11 +144,11 @@ public sealed class ClientConnection : IDisposable
 
     private async Task HandleFrame(byte[] bytes, int offset, int length, NetworkStream stream)
     {
+        var action = "(không xác định)";
         if (length > _opts.MaxPacketBytes)
         {
-            await WriteResponseAsync(stream, ResponsePacket.Fail(
-                Guid.NewGuid().ToString("N"),
-                $"Packet vượt giới hạn {_opts.MaxPacketBytes} bytes."), CancellationToken.None);
+            await WriteResponseAsync(stream, ResponsePacket.Fail(Guid.NewGuid().ToString("N"),
+                $"Packet vượt giới hạn {_opts.MaxPacketBytes} bytes."), CancellationToken.None, action);
             _stream = null;
             try { _tcp.Close(); } catch { }
             return;
@@ -151,11 +160,13 @@ public sealed class ClientConnection : IDisposable
         {
             packet = JsonDefaults.Deserialize<RequestPacket>(line)
                      ?? throw new InvalidOperationException();
+            action = SafeAction(packet.Action);
+            Console.WriteLine($"Đang xử lý: {_remoteAddress} | {action}");
         }
         catch
         {
-            await WriteResponseAsync(stream, ResponsePacket.Fail(
-                Guid.NewGuid().ToString("N"), "Packet không phải JSON hợp lệ."), CancellationToken.None);
+            await WriteResponseAsync(stream, ResponsePacket.Fail(Guid.NewGuid().ToString("N"),
+                "Packet không phải JSON hợp lệ."), CancellationToken.None, action);
             _stream = null;
             try { _tcp.Close(); } catch { }
             return;
@@ -168,17 +179,31 @@ public sealed class ClientConnection : IDisposable
             try { resp = await _handler(packet, _ctx); }
             catch (Exception ex) { resp = ResponsePacket.Fail(packet.RequestId, ex.Message); }
             var s = _stream;
-            if (s is not null) await WriteResponseAsync(s, resp, CancellationToken.None);
+            if (s is not null) await WriteResponseAsync(s, resp, CancellationToken.None, action);
         });
     }
 
-    private async Task WriteResponseAsync(NetworkStream stream, ResponsePacket resp, CancellationToken ct)
+    private async Task WriteResponseAsync(NetworkStream stream, ResponsePacket resp, CancellationToken ct,
+        string action)
     {
         var bytes = Encoding.UTF8.GetBytes(JsonDefaults.Serialize(resp) + "\n");
         await _writeLock.WaitAsync(ct);
-        try { await stream.WriteAsync(bytes, ct); await stream.FlushAsync(ct); }
+        try
+        {
+            await stream.WriteAsync(bytes, ct);
+            await stream.FlushAsync(ct);
+            Console.WriteLine($"Kết quả: {_remoteAddress} | {action} | {(resp.Success ? "Thành công" : "Thất bại")}");
+        }
         finally { _writeLock.Release(); }
     }
+
+    private static string SafeRequestId(string? value) =>
+        Guid.TryParse(value, out var id) ? id.ToString("N") : "(invalid)";
+
+    private static string SafeAction(string? value) =>
+        value is not null && DefaultPermissions.AllActionNames.Contains(value) ? value : "(không xác định)";
+
+    private static string SafeAddress(EndPoint? endpoint) => endpoint is IPEndPoint ip ? ip.Address.ToString() : "(không xác định)";
 
     public void Dispose()
     {

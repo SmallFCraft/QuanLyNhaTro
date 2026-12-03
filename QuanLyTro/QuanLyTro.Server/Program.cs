@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using QuanLyTro.Server.Config;
 using QuanLyTro.Server.Data;
 using QuanLyTro.Server.Network;
@@ -12,8 +15,10 @@ public static class Program
 {
     public static async Task Main(string[] args)
     {
+        Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         var opts = ServerOptions.FromEnvironment();
-        Console.WriteLine($"QuanLyTro Server — TCP {opts.TcpPort} | packet {opts.MaxPacketBytes} bytes");
+        Console.WriteLine($"QuanLyTro Server — TCP {opts.DisplayEndpoint} | packet {opts.MaxPacketBytes} bytes");
+        Console.WriteLine($"Server IP LAN: {GetLocalIpv4()}");
 
         var db = new Database(opts.ConnectionString);
         await EnsureDatabaseExistsAsync(opts.ConnectionString);
@@ -30,12 +35,26 @@ public static class Program
 
         var server = new TcpServer(opts, router.HandleAsync);
         await server.StartAsync(CancellationToken.None);
-        Console.WriteLine($"Server dang lang nghe tai cong {opts.TcpPort}. Nhan Ctrl+C de tat.");
+        Console.WriteLine($"Server dang lang nghe tai {opts.DisplayEndpoint}. Nhan Ctrl+C de tat.");
 
         var exit = new TaskCompletionSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; exit.TrySetResult(); };
         await exit.Task;
         await server.StopAsync();
+    }
+
+    private static string GetLocalIpv4()
+    {
+        try
+        {
+            var addresses = Dns.GetHostEntry(Dns.GetHostName()).AddressList;
+            return addresses.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString()
+                ?? "127.0.0.1";
+        }
+        catch (SocketException)
+        {
+            return "127.0.0.1";
+        }
     }
 
     /// <summary>Tạo database nếu chưa có (dev bootstrap); không dùng cho DB test.</summary>

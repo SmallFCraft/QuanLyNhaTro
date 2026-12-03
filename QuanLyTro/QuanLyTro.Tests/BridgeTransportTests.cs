@@ -11,6 +11,38 @@ namespace QuanLyTro.Tests;
 public class BridgeTransportTests
 {
     [TestMethod]
+    [DoNotParallelize]
+    public async Task DefaultTransport_UsesConfiguredHostAndPortEnvironment()
+    {
+        var oldHost = Environment.GetEnvironmentVariable("QUANLYTRO_HOST");
+        var oldPort = Environment.GetEnvironmentVariable("QUANLYTRO_PORT");
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        Environment.SetEnvironmentVariable("QUANLYTRO_HOST", "127.0.0.1");
+        Environment.SetEnvironmentVariable("QUANLYTRO_PORT", port.ToString());
+        try
+        {
+            using var transport = new TcpClientTransport();
+            var accepted = listener.AcceptTcpClientAsync();
+            var requestTask = transport.SendAsync("PING", null).WaitAsync(TimeSpan.FromSeconds(2));
+            using var server = await accepted.WaitAsync(TimeSpan.FromSeconds(2));
+            var reader = new StreamReader(server.GetStream(), Encoding.UTF8);
+            var line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            using var request = JsonDocument.Parse(line!);
+            var requestId = request.RootElement.GetProperty("requestId").GetString();
+            var response = JsonSerializer.Serialize(new { requestId, success = true, message = "pong", data = new { } }) + "\n";
+            await server.GetStream().WriteAsync(Encoding.UTF8.GetBytes(response));
+            Assert.IsTrue((await requestTask).Success);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("QUANLYTRO_HOST", oldHost);
+            Environment.SetEnvironmentVariable("QUANLYTRO_PORT", oldPort);
+        }
+    }
+
+    [TestMethod]
     public async Task SendAsync_WhenServerIsUnavailable_UsesVietnameseMessage()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);

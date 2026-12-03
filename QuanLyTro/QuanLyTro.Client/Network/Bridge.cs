@@ -22,11 +22,16 @@ public sealed class TcpClientTransport : IDisposable
 
     public bool IsConnected => _client?.Connected ?? false;
 
-    public TcpClientTransport(string host = "127.0.0.1", int port = 8888)
+    public TcpClientTransport(string? host = null, int? port = null)
     {
-        _host = host;
-        _port = port;
+        _host = string.IsNullOrWhiteSpace(host)
+            ? Environment.GetEnvironmentVariable("QUANLYTRO_HOST") ?? "127.0.0.1"
+            : host;
+        _port = port ?? ParsePort(Environment.GetEnvironmentVariable("QUANLYTRO_PORT"));
     }
+
+    private static int ParsePort(string? value) =>
+        int.TryParse(value, out var port) && port is > 0 and <= 65535 ? port : 8888;
 
     public async Task ConnectAsync()
     {
