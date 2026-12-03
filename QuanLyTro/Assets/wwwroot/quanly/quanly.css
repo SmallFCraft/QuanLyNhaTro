@@ -1,6 +1,7 @@
 /* quanly.css — màn hình Quản lý khu trọ (giữ nguyên thế giới Chống đen trắng Kính tài chọt theo base.css).
    Từng rule riêng để shell Quản lý không bị mất CSS khi base.css chỉ gắn style trong .glass-role-compat. */
 body:has(> .screen-view) { height: 100vh; overflow: hidden; }
+.shell-main > main.content { min-height: 0; overflow-y: auto; }
 .screen-view.active { height: 100%; min-height: 0; }
 .screen-view.active > .app-shell { height: 100%; min-height: 0; }
 .sidebar-brand .brand-left { padding-block: 4px; }
@@ -15,7 +16,11 @@ body.glass-role-compat .shell-main > .legacy-panes {
 body.glass-role-compat .legacy-panes .toolbar,
 body.glass-role-compat .legacy-panes .tblwrap,
 body.glass-role-compat .legacy-panes .tblfoot { background: var(--glass-bg-pure); border-color: var(--border); }
-body.glass-role-compat .legacy-panes .tblwrap { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; margin-bottom: 12px; }
+body.glass-role-compat .legacy-panes .toolbar { padding: 12px; }
+body.glass-role-compat .legacy-panes .toolbar .spacer { flex: 1; }
+body.glass-role-compat .legacy-panes .tblfoot { padding: 8px 12px; font-size: 12px; }
+body.glass-role-compat .legacy-panes .rowbn { display: flex; gap: 8px; flex-wrap: wrap; }
+body.glass-role-compat .legacy-panes .tblwrap { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow-x: auto; margin-bottom: 12px; }
 body.glass-role-compat .legacy-panes .tbl { width: 100%; border-collapse: collapse; color: var(--text); font-size: 13px; }
 body.glass-role-compat .legacy-panes .tbl th {
   padding: 11px 12px; background: rgba(255,255,255,.55); color: var(--text-secondary);
@@ -28,6 +33,12 @@ body.glass-role-compat .legacy-panes .tbl td {
 body.glass-role-compat .legacy-panes .tbl tbody tr:hover,
 body.glass-role-compat .legacy-panes .tbl tbody tr.sel { background: rgba(37,99,235,.08); }
 body.glass-role-compat .legacy-panes .tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
+body.glass-role-compat .legacy-panes .tbl .manager-table-state { padding: 24px; color: var(--text-secondary); }
+.manager-table-state p { max-width: min(60ch, calc(100vw - 100px)); margin: 0 0 12px; }
+@media (max-width: 760px) {
+  body.glass-role-compat .legacy-panes .toolbar .inp { width: 100% !important; min-width: 0; }
+  body.glass-role-compat .legacy-panes .toolbar .spacer { display: none; }
+}
 body.glass-role-compat .legacy-panes .tag {
   display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
   font-size: 12px; font-weight: 600; white-space: nowrap;

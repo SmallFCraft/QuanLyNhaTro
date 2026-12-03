@@ -966,6 +966,7 @@
     .glass-role-compat .fa-users::before { content: "♙"; }
     .glass-role-compat .fa-id-card::before { content: "▤"; }
     .glass-role-compat .fa-exclamation-triangle::before { content: "!"; }
+    .glass-role-compat .fa-check::before,
     .glass-role-compat .fa-circle-check::before,
     .glass-role-compat .fa-check-circle::before,
     .glass-role-compat .fa-verified::before { content: "✓"; }
@@ -1048,3 +1049,10 @@
     body.sim-mobile .public-header { padding: 10px 14px; }
     body.sim-mobile .public-hero { padding: 22px 14px; }
     body.sim-mobile .public-body { padding: 14px; }
+
+#rental-workflow { margin-bottom: 18px; }
+#rental-workflow td:last-child .btn { white-space: normal; }
+#ltab-lich table.data-table { min-width: 760px; }
+#ltab-lich .table-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 240px; }
+#ltab-lich .table-actions > p { flex-basis: 100%; margin: 0; }
+#ltab-lich .table-actions > .select { width: 100%; }

@@ -23,10 +23,10 @@
       const rows = await call('DAT_LICH_LAY');
       const manager = host.dataset.role !== 'LeTan';
       const contracts = manager ? await call('HOP_DONG_LAY_TAT_CA') : [];
-      host.innerHTML = '<h2>Tiếp nhận thuê phòng</h2><p>' + (manager
+      host.innerHTML = '<div class="card-header"><div><h2 class="card-title">Tiếp nhận thuê phòng</h2><p class="page-subtitle">' + (manager
         ? 'Xác nhận người thuê, lập hợp đồng và theo dõi thủ tục nhận phòng.'
-        : 'Chuyển yêu cầu cho quản lý khi khách đồng ý thuê phòng.') + '</p>' +
-        '<button type="button" class="btn btn-secondary" data-rental="refresh">Tải lại yêu cầu</button>' +
+        : 'Chuyển yêu cầu cho quản lý khi khách đồng ý thuê phòng.') + '</p></div>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-rental="refresh">Tải lại yêu cầu</button></div>' +
         '<div class="table-wrap"><table class="data-table"><thead><tr><th>Khách / phòng</th><th>Lịch hẹn</th><th>Tiến trình</th><th>Thao tác</th></tr></thead><tbody>' +
         rows.map(row => {
           const id = Number(row.datLichId);
@@ -45,7 +45,15 @@
           return `<tr><td>${esc(row.hoTen)}<br>${esc(row.soDienThoai)} · ${esc(row.tenKhu)} / ${esc(row.soPhong)}</td><td>${esc(fmtDate(row.thoiGian))}</td><td>${esc(consent || stage(row))}${contract?.phienBanDieuKhoan ? `<br>Điều khoản v${esc(contract.phienBanDieuKhoan)}` : ''}</td><td>${actions || '—'}</td></tr>`;
         }).join('') + (rows.length ? '' : '<tr><td colspan="4">Chưa có yêu cầu thuê.</td></tr>') + '</tbody></table></div>';
     } catch (error) {
-      host.innerHTML = `<p role="status">${esc(error.message)}</p><button type="button" class="btn btn-secondary" data-rental="refresh">Thử lại</button>`;
+      let message = error.message;
+      if (host.dataset.role === 'QuanLy') {
+        const sites = error.message === 'Khong tim thay du lieu hoac khong co quyen truy cap.'
+          ? await call('KHU_TRO_LAY_TAT_CA').catch(() => null) : null;
+        message = Array.isArray(sites) && sites.length === 0
+          ? 'Tài khoản chưa được phân công khu trọ. Hãy liên hệ Chủ trọ và đăng nhập lại sau khi được phân công.'
+          : 'Không tải được yêu cầu thuê phòng. Hãy thử lại; nếu vẫn lỗi, liên hệ Chủ trọ.';
+      }
+      host.innerHTML = `<p role="status">${esc(message)}</p><button type="button" class="btn btn-secondary" data-rental="refresh">Thử lại</button>`;
     } finally { busy = false; }
   }
 

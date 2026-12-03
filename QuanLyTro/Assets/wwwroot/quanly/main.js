@@ -78,8 +78,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
   // ── Màn Phòng khu tôi / Người thuê: dùng dữ liệu server, không còn bảng mẫu cứng ──
+  function managerTableState(columns, message, retry) {
+    return `<tr><td class="manager-table-state" colspan="${columns}"><p role="status">${message}</p>${retry
+      ? `<button type="button" class="btn btn-secondary btn-sm" onclick="${retry}()">Tải lại</button>` : ''}</td></tr>`;
+  }
+
+  async function showManagerLoadError(error, body, columns, countId, retry, isCurrent) {
+    // Lỗi từ chối dùng chung nhiều trường hợp; chỉ báo chưa phân công khi máy chủ xác nhận danh sách khu rỗng.
+    const denied = error.message === 'Khong tim thay du lieu hoac khong co quyen truy cap.';
+    const sites = denied ? await window.bridge.call('KHU_TRO_LAY_TAT_CA', {}).catch(() => null) : null;
+    if (!isCurrent()) return;
+    const unassigned = Array.isArray(sites) && sites.length === 0;
+    set(countId, unassigned ? 'Chưa được phân công khu' : 'Chưa tải được dữ liệu');
+    body.innerHTML = managerTableState(columns, unassigned
+      ? 'Tài khoản chưa được phân công khu trọ. Hãy liên hệ Chủ trọ và đăng nhập lại sau khi được phân công.'
+      : 'Không tải được dữ liệu. Hãy thử tải lại; nếu vẫn lỗi, liên hệ Chủ trọ.', retry);
+  }
+
   let managerRooms = [];
   let selectedRoomId = null;
+  let roomsRequest = 0;
 
   function selectManagerRoom(id) {
     selectedRoomId = managerRooms.some(r => Number(r.id) === Number(id)) ? Number(id) : null;
@@ -92,8 +110,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function renderManagerRooms() {
     const body = document.getElementById('phong-body');
     if (!body) return;
+    const request = ++roomsRequest;
+    const selection = selectedRoomId;
+    managerRooms = [];
+    selectManagerRoom(null);
+    set('phong-count', 'Đang tải…');
+    body.innerHTML = managerTableState(7, 'Đang tải phòng…');
     try {
-      managerRooms = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
+      const result = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
+      if (request !== roomsRequest) return;
+      managerRooms = result;
+      selectedRoomId = selection;
       const q = (document.getElementById('room-search')?.value || '').toLowerCase().trim();
       const filter = document.getElementById('room-trang_thai')?.value || '';
       const rows = managerRooms.filter(r => {
@@ -113,17 +140,20 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td class="num">${esc(r.soNguoiHienTai ?? 0)}/${esc(r.soNguoiToiDa ?? '')}</td>
           <td><span class="tag ${cls}">${label}</span></td>
           <td>${esc(r.moTa ?? r.mo_ta ?? '')}</td>
-          <td><button class="btn btn-outline btn-sm" onclick="event.stopPropagation();editSelectedManagerRoom(${id})"><i class="fas fa-edit"></i></button></td>
+          <td><button class="btn btn-outline btn-sm" aria-label="Sửa phòng ${esc(r.soPhong ?? r.so_phong ?? '')}" onclick="event.stopPropagation();editSelectedManagerRoom(${id})"><i class="fas fa-edit" aria-hidden="true"></i></button></td>
         </tr>`;
-      }).join('') || '<tr><td colspan="7">Chưa có phòng nào trong khu được gán.</td></tr>';
+      }).join('') || managerTableState(7, q || filter
+        ? 'Không có phòng phù hợp với bộ lọc. Hãy đổi từ khóa hoặc trạng thái.'
+        : 'Chưa có phòng nào trong khu được gán.');
       const count = document.getElementById('phong-count');
       if (count) count.textContent = `Tổng: ${rows.length} bản ghi`;
       selectManagerRoom(selectedRoomId);
     } catch (e) {
-      body.innerHTML = `<tr><td colspan="7">${esc(e.message)}</td></tr>`;
+      if (request !== roomsRequest) return;
+      managerRooms = [];
       selectedRoomId = null;
-      const edit = document.getElementById('btn-edit-room');
-      if (edit) edit.disabled = true;
+      selectManagerRoom(null);
+      await showManagerLoadError(e, body, 7, 'phong-count', 'renderManagerRooms', () => request === roomsRequest);
     }
   }
 
@@ -153,18 +183,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   let managerTenants = [];
+  let tenantsRequest = 0;
   async function renderManagerTenants() {
     const body = document.getElementById('khach_thue-body');
     if (!body) return;
+    const request = ++tenantsRequest;
+    managerTenants = [];
+    set('tenant-count', 'Đang tải…');
+    body.innerHTML = managerTableState(10, 'Đang tải người thuê…');
     try {
-      managerTenants = [];
       const rooms = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
+      if (request !== tenantsRequest) return;
       // ponytail: API đọc theo phòng nên dùng N+1; thêm endpoint theo khu nếu số phòng lớn.
       // Không gọi phongId=0: danh sách chưa gán phòng hiện không có ranh giới khu.
       const lists = await Promise.all(rooms.map(async r => {
         const tenants = await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: Number(r.id) }) || [];
         return tenants.map(t => ({ ...t, phongId: Number(r.id), soPhong: r.soPhong ?? r.so_phong }));
       }));
+      if (request !== tenantsRequest) return;
       managerTenants = lists.flat();
       const roomFilter = document.getElementById('tenant-room');
       if (roomFilter) {
@@ -182,11 +218,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         <td class="mono">${esc(t.ngaySinh ?? '')}</td><td class="mono">${esc(t.soDienThoai ?? '')}</td>
         <td>${esc(t.queQuan ?? '')}</td><td><span class="tag done">Hoạt động</span></td>
         <td><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span></td>
-        <td><button class="btn btn-outline btn-sm" onclick="resetTenantPasswordUI(${Number(t.id)})"><i class="fas fa-key"></i></button></td>
-      </tr>`).join('') || '<tr><td colspan="10">Chưa có người thuê trong khu.</td></tr>';
+        <td><button class="btn btn-outline btn-sm" aria-label="Đặt lại mật khẩu cho ${esc(t.hoTen ?? '')}" onclick="resetTenantPasswordUI(${Number(t.id)})"><i class="fas fa-key" aria-hidden="true"></i></button></td>
+      </tr>`).join('') || managerTableState(10, q || roomFilter?.value
+        ? 'Không có người thuê phù hợp với bộ lọc. Hãy đổi phòng hoặc từ khóa.'
+        : 'Chưa có người thuê trong khu.');
       const count = document.getElementById('tenant-count');
       if (count) count.textContent = `Tổng: ${rows.length} bản ghi`;
-    } catch (e) { body.innerHTML = `<tr><td colspan="10">${esc(e.message)}</td></tr>`; }
+    } catch (e) {
+      if (request !== tenantsRequest) return;
+      managerTenants = [];
+      await showManagerLoadError(e, body, 10, 'tenant-count', 'renderManagerTenants', () => request === tenantsRequest);
+    }
   }
 
   function resetTenantPasswordUI(id) {
@@ -212,21 +254,27 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function loadOverview() {
     // 1. Khu trọ
     let areaName = 'Chưa tải được khu phụ trách';
+    let hasAssignedSite = null;
     try {
       const khus = await window.bridge.call('KHU_TRO_LAY_TAT_CA', {}) || [];
       const khuList = Array.isArray(khus) ? khus : (khus.items || []);
+      hasAssignedSite = khuList.length > 0;
       set('mgKpiKhu', khuList.length);
       areaName = khuList.length === 0 ? 'Chưa được phân công khu'
         : khuList.length === 1 ? (khuList[0].tenKhuTro || khuList[0].ten_khu_tro || 'Khu được phân công')
         : `${khuList.length} khu phụ trách`;
     } catch (e) {
       set('mgKpiKhu', '–');
-      toast(e.message, 'err');
     }
     document.querySelectorAll('[data-manager-scope]').forEach(el => { el.textContent = areaName; });
 
     // 2. Phòng khu tôi
-    try {
+    cachedRooms = [];
+    ['mgKpiPhong', 'mgKpiDangThue', 'mgKpiTrong'].forEach(id => set(id, '–'));
+    const grid = document.getElementById('managerRoomGrid');
+    if (hasAssignedSite === false) {
+      if (grid) grid.innerHTML = '<p class="helper-text" role="status">Tài khoản chưa được phân công khu trọ. Hãy liên hệ Chủ trọ và đăng nhập lại sau khi được phân công.</p>';
+    } else try {
       const phongs = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
       const list = Array.isArray(phongs) ? phongs : (phongs.items || []);
       cachedRooms = list;
@@ -238,7 +286,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       set('mgKpiDangThue', dangThue);
       set('mgKpiTrong', trong);
 
-      const grid = document.getElementById('managerRoomGrid');
       if (grid) {
         if (list.length === 0) {
           grid.innerHTML = '<p class="helper-text">Chưa có phòng nào trong khu được gán.</p>';
@@ -254,7 +301,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       }
     } catch (e) {
-      toast(e.message, 'err');
+      if (grid) grid.innerHTML = '<p class="helper-text" role="status">Không tải được danh sách phòng. Hãy thử lại; nếu vẫn lỗi, liên hệ Chủ trọ.</p>';
     }
 
     // 3. Sự cố khu tôi (sắp xếp KhanCap trước từ server)

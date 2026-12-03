@@ -49,6 +49,32 @@ test('Receptionist sees assigned employee, site, and can reject an approved appo
   assert.match(html, /Khu B/);
   assert.match(html, /value="4" selected/);
   assert.match(html, /tuChoiLich\(7\)/);
+  assert.match(html, /<th>Thao tác<\/th>/);
+  assert.match(html, /<td><div class="table-actions">/);
+});
+
+test('Role shells enable shared icons and put the page heading before rental intake', () => {
+  for (const role of ['chutro', 'quanly', 'letan', 'nhanvien', 'congan', 'khachthue']) {
+    assert.match(source(`${role}/index.html`), /<body[^>]*class="[^"]*\bglass-role-compat\b/, role);
+  }
+  for (const role of ['letan', 'quanly']) {
+    const html = source(`${role}/index.html`);
+    assert.ok(html.indexOf('class="page-header"') < html.indexOf('id="rental-workflow"'), role);
+  }
+});
+
+test('Rental intake groups its title, description and refresh in the card header', async () => {
+  const host = { dataset: { role: 'LeTan' }, innerHTML: '' };
+  const ctx = { document: { getElementById: () => host, addEventListener() {} }, window: { bridge: { call: async () => [] } } };
+  runInNewContext(source('shared/js/rental-workflow.js'), ctx);
+  await ctx.window.RentalWorkflow.load();
+  assert.match(host.innerHTML, /class="card-header"><div><h2 class="card-title">/);
+  assert.match(host.innerHTML, /class="page-subtitle"/);
+  assert.match(host.innerHTML, /data-rental="refresh">[^<]*<\/button><\/div><div class="table-wrap">/);
+});
+
+test('Manager dashboard has its own vertical scroll area', () => {
+  assert.match(source('quanly/quanly.css'), /\.shell-main\s*>\s*main\.content\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/);
 });
 
 test('Staff tasks and incident choices identify the site as well as room number', async () => {

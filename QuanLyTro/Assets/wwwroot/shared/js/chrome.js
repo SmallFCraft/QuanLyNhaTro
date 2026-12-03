@@ -24,6 +24,12 @@
     document.getElementById('drawerBackdrop')?.classList.remove('open');
   }
 
+  function showScreen(id, scrollId) {
+    document.querySelectorAll('.screen-view').forEach(s => s.classList.toggle('active', s.id === id));
+    document.querySelectorAll('.nav-btn[data-goto], .nav-btn[data-scroll]').forEach(b =>
+      b.classList.toggle('active', scrollId ? b.dataset.scroll === scrollId : b.dataset.goto === id));
+  }
+
   document.addEventListener('click', (e) => {
     const openDrawer = e.target.closest('[data-open-drawer]');
     if (openDrawer) {
@@ -46,8 +52,7 @@
         global.loadLandlordTab('dash');
         document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === gotoBtn));
       } else {
-        document.querySelectorAll('.screen-view').forEach(s => s.classList.toggle('active', s.id === id));
-        document.querySelectorAll('.nav-btn[data-goto]').forEach(b => b.classList.toggle('active', b.dataset.goto === id));
+        showScreen(id);
       }
       closeAllDrawers();
       return;
@@ -62,7 +67,14 @@
     const toastBtn = e.target.closest('[data-toast]');
     if (toastBtn) showToast(toastBtn.dataset.toast);
     const scrollBtn = e.target.closest('[data-scroll]');
-    if (scrollBtn) document.getElementById(scrollBtn.dataset.scroll)?.scrollIntoView({ behavior: 'smooth' });
+    const target = scrollBtn && document.getElementById(scrollBtn.dataset.scroll);
+    if (target) {
+      const screen = target.closest('.screen-view');
+      if (screen) showScreen(screen.id, target.id);
+      closeAllDrawers();
+      target.scrollIntoView();
+      target.focus({ preventScroll: true });
+    }
     if (e.target.id === 'appModal' || e.target.closest('#closeModalBtn')) closeModal();
   });
 

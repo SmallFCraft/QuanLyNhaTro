@@ -51,7 +51,7 @@ function renderLich() {
       ? `<button class="btn btn-primary btn-sm" onclick="duyetLich(${l.id})"><i class="fas fa-check"></i> Duyệt</button>
          <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})"><i class="fas fa-ban"></i> Từ chối</button>`
       : l.trangThai === 'DaDuyet'
-        ? `${l.nhanVienTen ? `<p>Đã giao: ${esc(l.nhanVienTen)}</p>` : ''}<select class="select" id="nv-${l.id}" aria-label="Nhân viên cho ${esc(l.tenKhu)} / ${esc(l.soPhong)}" style="width:170px"${nhanVienCache.length ? '' : ' disabled'}>
+        ? `${l.nhanVienTen ? `<p>Đã giao: ${esc(l.nhanVienTen)}</p>` : ''}<select class="select" id="nv-${l.id}" aria-label="Nhân viên cho ${esc(l.tenKhu)} / ${esc(l.soPhong)}"${nhanVienCache.length ? '' : ' disabled'}>
              <option value="">— Chọn nhân viên —</option>
              ${nhanVienCache.map(n => `<option value="${n.id}"${Number(n.id) === Number(l.nhanVienId) ? ' selected' : ''}>${esc(n.hoTen)} (${esc(({ KyThuat: 'Kỹ thuật', DonPhong: 'Dọn phòng', ThuTien: 'Thu tiền' })[n.chuyenMon] || n.chuyenMon)})</option>`).join('')}
            </select>
@@ -64,14 +64,14 @@ function renderLich() {
       <td class="mono">${esc(tg)}</td>
       <td><span class="pill ${tag}">${esc(label)}</span></td>
       <td>${l.lyDoTuChoi ? esc(l.lyDoTuChoi) : (l.ketQua ? esc(l.ketQua) : '—')}</td>
-      <td style="white-space:nowrap">${hanhDong}</td>
+      <td><div class="table-actions">${hanhDong}</div></td>
     </tr>`;
   }).join('');
 
   el.innerHTML = `
     <div class="table-wrap">
     <table class="data-table">
-      <thead><tr><th>Phòng</th><th>Khách</th><th>Thời gian</th><th>Trạng thái</th><th>Ghi chú</th><th></th></tr></thead>
+      <thead><tr><th>Phòng</th><th>Khách</th><th>Thời gian</th><th>Trạng thái</th><th>Ghi chú</th><th>Thao tác</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Chưa có lịch nào</td></tr>'}</tbody>
     </table>
     </div>`;

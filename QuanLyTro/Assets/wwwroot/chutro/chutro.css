@@ -234,7 +234,7 @@ body:has(> .screen-view) {
 .legacy-panes .kpi .val,
 .legacy-panes .tblfoot { color: var(--text-secondary); }
 .legacy-panes .kpi .val { color: var(--text); }
-.legacy-panes .tblwrap { background: var(--glass-bg-pure); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.legacy-panes .tblwrap { background: var(--glass-bg-pure); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow-x: auto; }
 .legacy-panes .tbl { width: 100%; border-collapse: collapse; color: var(--text); font-size: 13px; }
 .legacy-panes .tbl th {
   padding: 11px 12px; background: rgba(255,255,255,.55); color: var(--text-secondary);

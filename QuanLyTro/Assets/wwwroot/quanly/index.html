@@ -54,7 +54,6 @@
             </header>
 
             <main class="content">
-<section id="rental-workflow" class="card" data-role="QuanLy" aria-label="Tiếp nhận thuê phòng"><p>Đang tải yêu cầu thuê…</p></section>
               <div class="page-header">
                 <div>
                   <h1 class="page-title">Tổng quan vận hành — <span data-manager-scope>Đang tải khu phụ trách…</span></h1>
@@ -62,6 +61,7 @@
                 </div>
               </div>
 
+              <section id="rental-workflow" class="card" data-role="QuanLy" aria-label="Tiếp nhận thuê phòng"><p>Đang tải yêu cầu thuê…</p></section>
               <div class="kpi-grid">
                 <div class="kpi-card"><div class="kpi-label">Tổng phòng</div><div class="kpi-value tabular" id="mgKpiPhong">–</div></div>
                 <div class="kpi-card"><div class="kpi-label">Đang thuê</div><div class="kpi-value tabular" id="mgKpiDangThue">–</div></div>
@@ -75,16 +75,16 @@
                   <div class="room-tile-grid" id="managerRoomGrid"></div>
                 </div>
                 <div style="display:flex; flex-direction:column; gap:16px;">
-                  <div class="card" id="managerIncidentsCard">
+                  <section class="card" id="managerIncidentsCard" tabindex="-1" aria-labelledby="managerIncidentsTitle">
                     <div class="card-header">
-                      <h2 class="card-title">Sự cố khu tôi</h2>
+                      <h2 class="card-title" id="managerIncidentsTitle">Sự cố khu tôi</h2>
                       <button type="button" class="btn btn-primary btn-sm" id="btnManagerReportIssue">+ Báo sự cố</button>
                     </div>
                     <div id="managerIncidentsList"></div>
-                  </div>
-                  <div class="card" id="managerProposalsCard">
+                  </section>
+                  <section class="card" id="managerProposalsCard" tabindex="-1" aria-labelledby="managerProposalsTitle">
                     <div class="card-header">
-                      <h2 class="card-title">Đề xuất của tôi</h2>
+                      <h2 class="card-title" id="managerProposalsTitle">Đề xuất của tôi</h2>
                       <button type="button" class="btn btn-secondary btn-sm" id="btnManagerNewProposal">+ Gửi đề xuất</button>
                     </div>
                     <div class="table-wrap">
@@ -95,7 +95,7 @@
                         </tbody>
                       </table>
                     </div>
-                  </div>
+                  </section>
                 </div>
               </div>
             </main>
@@ -110,30 +110,36 @@
             <div class="sidebar-footer"><span data-manager-scope>Đang tải khu phụ trách…</span><span>Không doanh thu</span></div>
           </aside>
           <div class="shell-main">
-            <header class="userbar"><div class="userbar-left"><span class="userbar-context">Phòng khu tôi</span></div></header>
-            <div class="legacy-panes" style="padding:16px;">
+            <header class="userbar">
+              <div class="userbar-left">
+                <button type="button" class="menu-toggle-btn" data-open-drawer="sidebarS04" aria-controls="sidebarS04" aria-label="Mở menu">
+                  <svg class="ms-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+                </button>
+                <span class="userbar-context">Quản lý khu trọ</span>
+              </div>
+            </header>
+            <main class="content legacy-panes">
 <div id="tab-phong" hidden>
+        <div class="page-header"><h1 class="page-title">Phòng khu tôi</h1></div>
         <div class="toolbar">
-          <input class="inp" id="room-search" placeholder="Tìm phòng…" style="width:170px" oninput="renderManagerRooms()">
-          <select class="inp" id="room-trang_thai" onchange="renderManagerRooms()"><option value="">Tất cả trạng thái</option><option value="Trong">Trống</option><option value="DaThue">Đang thuê</option><option value="BaoTri">Bảo trì</option></select>
+          <input class="inp" id="room-search" aria-label="Tìm phòng" placeholder="Tìm phòng…" style="width:170px" oninput="renderManagerRooms()">
+          <select class="inp" id="room-trang_thai" aria-label="Trạng thái phòng" onchange="renderManagerRooms()"><option value="">Tất cả trạng thái</option><option value="Trong">Trống</option><option value="DaThue">Đang thuê</option><option value="BaoTri">Bảo trì</option></select>
           <span class="spacer"></span>
-          <button class="btn btn-outline btn-sm" onclick="UIChrome.showToast('Chủ trọ quản lý việc thêm phòng.')"><i class="fas fa-plus"></i> Thêm (F1)</button>
-          <button class="btn btn-outline btn-sm" id="btn-edit-room" onclick="editSelectedManagerRoom()" disabled title="Chọn một phòng trong bảng để sửa"><i class="fas fa-edit"></i> Sửa (F2)</button>
-          <button class="btn btn-danger btn-sm" id="btn-del-room" disabled title="Chủ trọ quản lý việc xóa phòng"><i class="fas fa-trash"></i> Xóa</button>
+          <button class="btn btn-outline btn-sm" onclick="UIChrome.showToast('Chủ trọ quản lý việc thêm phòng.')"><i class="fas fa-plus" aria-hidden="true"></i> Thêm</button>
+          <button class="btn btn-outline btn-sm" id="btn-edit-room" onclick="editSelectedManagerRoom()" disabled title="Chọn một phòng trong bảng để sửa"><i class="fas fa-edit" aria-hidden="true"></i> Sửa</button>
+          <button class="btn btn-danger btn-sm" id="btn-del-room" disabled title="Chủ trọ quản lý việc xóa phòng"><i class="fas fa-trash" aria-hidden="true"></i> Xóa</button>
         </div>
-        <div class="tblwrap">
+        <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách phòng">
         <table class="tbl">
           <thead>
-            <tr><th>Số phòng</th><th class="num">Giá/tháng</th><th class="num">Sức chứa</th><th class="num">Đang ở</th><th>Trạng thái</th><th>Mô tả</th><th></th></tr>
+            <tr><th>Số phòng</th><th class="num">Giá/tháng</th><th class="num">Sức chứa</th><th class="num">Đang ở</th><th>Trạng thái</th><th>Mô tả</th><th>Thao tác</th></tr>
           </thead>
-          <tbody id="phong-body"><tr><td colspan="7" style="color:var(--dim)">Đang tải phòng…</td></tr></tbody>
+          <tbody id="phong-body"><tr><td class="manager-table-state" colspan="7"><p role="status">Đang tải phòng…</p></td></tr></tbody>
         </table>
-        <div class="tblfoot"><span id="phong-count">Tổng: 0 bản ghi</span><span></span></div>
+        <div class="tblfoot" id="phong-count">Đang tải…</div>
         </div>
       </div>
-
-      <!-- TENANTS -->
-            </div>
+            </main>
           </div>
 </div>
   </section>
@@ -145,23 +151,31 @@
             <div class="sidebar-footer"><span data-manager-scope>Đang tải khu phụ trách…</span><span>Không doanh thu</span></div>
           </aside>
           <div class="shell-main">
-            <header class="userbar"><div class="userbar-left"><span class="userbar-context">Người thuê khu tôi</span></div></header>
-            <div class="legacy-panes" style="padding:16px;">
+            <header class="userbar">
+              <div class="userbar-left">
+                <button type="button" class="menu-toggle-btn" data-open-drawer="sidebarS05" aria-controls="sidebarS05" aria-label="Mở menu">
+                  <svg class="ms-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+                </button>
+                <span class="userbar-context">Quản lý khu trọ</span>
+              </div>
+            </header>
+            <main class="content legacy-panes">
 <div id="tab-khach_thue" hidden>
+        <div class="page-header"><h1 class="page-title">Người thuê khu tôi</h1></div>
         <div class="toolbar">
-          <label style="color:var(--muted);font-size:11.5px">Phòng</label>
+          <label for="tenant-room">Phòng</label>
           <select class="inp" id="tenant-room" style="width:170px" onchange="renderManagerTenants()"></select>
-          <input class="inp" id="tenant-search" placeholder="Tìm tên / CCCD / SĐT…" style="width:220px" oninput="renderManagerTenants()">
+          <input class="inp" id="tenant-search" aria-label="Tìm người thuê" placeholder="Tìm tên / CCCD / SĐT…" style="width:220px" oninput="renderManagerTenants()">
           <button class="btn btn-primary btn-sm" onclick="UIChrome.showToast('Liên hệ Chủ trọ để mở tài khoản khách thuê mới.')"><i class="fas fa-user-plus"></i> Thêm</button>
           <span class="spacer"></span>
           <span style="font-size:10.5px;color:var(--dim)"><i class="fas fa-key" style="color:var(--terracotta)"></i> Mật khẩu mặc định = 6 số cuối CCCD</span>
         </div>
-        <div class="tblwrap">
+        <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách người thuê">
         <table class="tbl">
-          <thead><tr><th>Phòng</th><th>Trạng thái</th><th>Họ tên</th><th>CCCD</th><th>Ngày sinh</th><th>SĐT</th><th>Quê quán</th><th>Tài khoản</th><th>Tạm trú</th><th></th></tr></thead>
-          <tbody id="khach_thue-body"><tr><td colspan="10" style="color:var(--dim)">Đang tải người thuê…</td></tr></tbody>
+          <thead><tr><th>Phòng</th><th>Trạng thái</th><th>Họ tên</th><th>CCCD</th><th>Ngày sinh</th><th>SĐT</th><th>Quê quán</th><th>Tài khoản</th><th>Tạm trú</th><th>Thao tác</th></tr></thead>
+          <tbody id="khach_thue-body"><tr><td class="manager-table-state" colspan="10"><p role="status">Đang tải người thuê…</p></td></tr></tbody>
         </table>
-        <div class="tblfoot"><span id="tenant-count">Tổng: 0 bản ghi</span><span></span></div>
+        <div class="tblfoot" id="tenant-count">Đang tải…</div>
         </div>
         <div class="rowbn">
           <button class="btn btn-outline btn-sm" onclick="UIChrome.showToast('Chọn khách trong bảng để xem; chi tiết do Chủ trọ quản lý.')"><i class="fas fa-edit"></i> Sửa</button>
@@ -171,8 +185,7 @@
         </div>
       </div>
 
-      <!-- CONTRACTS -->
-            </div>
+            </main>
           </div>
 </div>
   </section>
@@ -185,7 +198,7 @@
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=3"></script>
-  <script src="../shared/js/chrome.js?v=3"></script>
+  <script src="../shared/js/chrome.js?v=5"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script src="main.js?v=7"></script>
   <script src="../shared/js/rental-workflow.js?v=2"></script>
