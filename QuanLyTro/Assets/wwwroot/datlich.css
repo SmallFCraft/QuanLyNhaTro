@@ -201,12 +201,14 @@ html:has(.booking-document) {
   @keyframes booking-scroll-reveal { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
   @keyframes booking-underline-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   .booking-hero-copy { animation: booking-arrive .6s var(--booking-ease) both; }
-  .booking-handwriting text:nth-of-type(1) { animation: booking-handwrite 1.6s linear .15s both; }
-  .booking-handwriting text:nth-of-type(2) { animation: booking-handwrite 1.6s linear .55s both; }
-  .booking-handwriting.is-motion-paused text { animation-play-state: paused; }
+  .booking-handwriting.is-motion-enabled text:nth-of-type(1) { animation: booking-handwrite 6.5s linear .15s infinite both; }
+  .booking-handwriting.is-motion-enabled text:nth-of-type(2) { animation: booking-handwrite 6.5s linear 1.05s infinite both; }
+  .booking-handwriting.is-motion-enabled.is-motion-paused text { animation-play-state: paused; }
   @keyframes booking-handwrite {
     0% { stroke-dashoffset: 700; clip-path: inset(0 100% 0 0); fill: transparent; }
-    100% { stroke-dashoffset: 0; clip-path: inset(0 -3% 0 0); fill: currentColor; }
+    22% { stroke-dashoffset: 0; clip-path: inset(0 -3% 0 0); fill: currentColor; }
+    80% { opacity: 1; }
+    92%, 100% { opacity: 0; stroke-dashoffset: 0; clip-path: inset(0 -3% 0 0); }
   }
   .booking-hero-copy > p { animation: booking-lift .7s .12s var(--booking-ease) both; }
   .booking-browse { animation: booking-lift .7s .2s var(--booking-ease) both; }

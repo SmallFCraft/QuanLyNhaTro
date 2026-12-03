@@ -19,6 +19,8 @@
 
   const handwriting = document.querySelector('.booking-handwriting');
   if (!handwriting) return;
+  handwriting.classList.add('is-motion-enabled');
+
   let inView = true;
   const syncMotion = () => handwriting.classList.toggle('is-motion-paused', document.hidden || !inView);
   document.addEventListener('visibilitychange', syncMotion);

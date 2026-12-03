@@ -95,11 +95,8 @@ test('Tiêu đề viết tay giữ nguyên nội dung và có bản tĩnh cho gi
   assert.match(staticCss, /\.booking-handwriting\s*\{[^}]*display:\s*block/);
   assert.match(staticCss, /\.booking-handwriting text\s*\{[^}]*font-family:\s*"Dancing Script"[^}]*fill:\s*currentColor/);
   assert.match(css, /@keyframes booking-handwrite\s*\{[^}]*clip-path:\s*inset\(0 100% 0 0\)/);
-  const handwritingAnimations = [...css.matchAll(/animation:\s*booking-handwrite\s+([\d.]+)s\s+linear\s+([\d.]+)s\s+both/g)];
-  assert.equal(handwritingAnimations.length, 2);
-  for (const [, duration, delay] of handwritingAnimations) assert.ok(Number(duration) + Number(delay) < 5);
-  assert.doesNotMatch(css, /animation:\s*booking-handwrite[^;]*infinite/);
-  assert.doesNotMatch(css.match(/@keyframes booking-handwrite\s*\{[\s\S]*?\n  \}/)?.[0] || '', /opacity:\s*0/);
+  const handwritingLoops = [...css.matchAll(/\.booking-handwriting\.is-motion-enabled text:nth-of-type\(\d\)\s*\{\s*animation:\s*booking-handwrite[^;]*\binfinite\b/g)];
+  assert.equal(handwritingLoops.length, lines.length, 'Cả hai dòng phải viết lại theo vòng lặp');
   assert.match(css, /@keyframes booking-handwrite/);
   assert.match(css, /stroke-dashoffset:\s*0/);
   assert.match(css, /\.booking-handwriting text\s*\{[^}]*fill:\s*currentColor/);
@@ -107,15 +104,22 @@ test('Tiêu đề viết tay giữ nguyên nội dung và có bản tĩnh cho gi
   assert.match(css, /prefers-reduced-motion:\s*no-preference[\s\S]*booking-handwrite/);
 });
 
-test('Hiệu ứng chữ không có nút dừng và nghỉ khi ra ngoài màn hình hoặc ẩn trang', () => {
-  const classes = new Set(), pageEvents = new Map();
-  const handwriting = { classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } };
+test('Vòng lặp tự chạy không cần nút bật tắt và tự nghỉ khi không nhìn thấy', () => {
+  const classes = new Set(), events = new Map();
+  const handwriting = { classList: {
+    add: name => classes.add(name),
+    toggle(name, on = !classes.has(name)) {
+      if (on) classes.add(name); else classes.delete(name);
+      return on;
+    },
+  } };
   const noop = { classList: { toggle() {}, add() {} } };
   let intersection;
   const document = {
     hidden: false,
-    querySelector: selector => selector === '.booking-handwriting' ? handwriting : selector === '#bookingMotionToggle' ? null : noop,
-    addEventListener: (name, fn) => pageEvents.set(name, fn),
+    querySelector: selector => selector === '.booking-handwriting' ? handwriting
+      : selector === '#bookingMotionToggle' ? null : noop,
+    addEventListener: (name, fn) => events.set(name, fn),
   };
   const window = {
     scrollY: 0, innerHeight: 800, addEventListener() {},
@@ -125,20 +129,22 @@ test('Hiệu ứng chữ không có nút dừng và nghỉ khi ra ngoài màn h�
     },
   };
   runInNewContext(readFileSync(join(root, 'datlich-nav.js'), 'utf8'), { window, document });
-  assert.equal(typeof intersection, 'function', 'Hiệu ứng vẫn phải được theo dõi khi không còn nút dừng');
+  assert.ok(classes.has('is-motion-enabled'), 'Loop phải tự chạy khi không có nút bật tắt');
+  assert.equal(classes.has('is-motion-paused'), false);
   intersection([{ isIntersecting: false }]);
-  assert.equal(classes.has('is-motion-paused'), true);
+  assert.ok(classes.has('is-motion-paused'));
   intersection([{ isIntersecting: true }]);
   assert.equal(classes.has('is-motion-paused'), false);
+  assert.ok(classes.has('is-motion-enabled'));
   document.hidden = true;
-  pageEvents.get('visibilitychange')();
-  assert.equal(classes.has('is-motion-paused'), true);
+  events.get('visibilitychange')();
+  assert.ok(classes.has('is-motion-paused'));
   document.hidden = false;
-  pageEvents.get('visibilitychange')();
+  events.get('visibilitychange')();
   assert.equal(classes.has('is-motion-paused'), false);
-  assert.doesNotMatch(html, /bookingMotionToggle|booking-motion-toggle|Dừng hiệu ứng chữ/);
-  assert.doesNotMatch(readFileSync(join(root, 'datlich-nav.js'), 'utf8'), /motionToggle|is-motion-stopped/);
-  assert.doesNotMatch(readFileSync(join(root, 'datlich.css'), 'utf8'), /booking-motion-toggle|is-motion-stopped/);
+  assert.doesNotMatch(html, /bookingMotionToggle|booking-motion-toggle|Dừng hiệu ứng chữ|Bật lại hiệu ứng chữ/);
+  assert.doesNotMatch(readFileSync(join(root, 'datlich-nav.js'), 'utf8'), /motionToggle/);
+  assert.doesNotMatch(readFileSync(join(root, 'datlich.css'), 'utf8'), /booking-motion-toggle/);
 });
 
 test('Lời giới thiệu landing ngắn gọn, hướng tới người tìm phòng', () => {
