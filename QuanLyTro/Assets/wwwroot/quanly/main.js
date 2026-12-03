@@ -586,23 +586,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('btnManagerReportIssue')?.addEventListener('click', openReportIncidentModal);
   document.getElementById('btnManagerNewProposal')?.addEventListener('click', openNewProposalModal);
 
-  // ── Nav: Tổng quan (s03) / Phòng (s04) / Người thuê (s05) ────────────────
-  document.querySelectorAll('.nav-btn[data-goto]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.goto;
-      document.querySelectorAll('.screen-view').forEach(s => s.classList.toggle('active', s.id === id));
-      document.querySelectorAll('.nav-btn[data-goto]').forEach(b => b.classList.toggle('active', b.dataset.goto === id));
-      if (id === 's03') loadOverview();
-      if (id === 's04') {
-        const tp = document.getElementById('tab-phong');
-        if (tp) { tp.hidden = false; renderManagerRooms(); }
-      }
-      if (id === 's05') {
-        const tk = document.getElementById('tab-khach_thue');
-        if (tk) { tk.hidden = false; renderManagerTenants(); }
-      }
+  const panes = document.querySelectorAll('.manager-pane');
+  const nav = document.querySelectorAll('.nav-btn[data-manager-pane]');
+  nav.forEach(btn => btn.addEventListener('click', () => {
+    const pane = document.getElementById(btn.getAttribute('data-manager-pane'));
+    if (!pane) return;
+    panes.forEach(section => { section.hidden = section !== pane; });
+    nav.forEach(link => {
+      link.classList.toggle('active', link === btn);
+      if (link === btn) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
     });
-  });
+    document.querySelectorAll('.sidebar.open, #drawerBackdrop.open').forEach(el => el.classList.remove('open'));
+    pane.parentElement.scrollTop = 0;
+    pane.querySelector('h1')?.focus({ preventScroll: true });
+    if (pane.id === 'manager-overview') loadOverview();
+    if (pane.id === 'tab-phong') renderManagerRooms();
+    if (pane.id === 'tab-khach_thue') renderManagerTenants();
+  }));
 
   loadOverview();
   startAutoRefresh(loadOverview, 30000);

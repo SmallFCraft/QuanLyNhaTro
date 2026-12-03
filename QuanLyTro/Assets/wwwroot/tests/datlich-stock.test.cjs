@@ -16,12 +16,23 @@ async function openPage(initial) {
   const elements = {}, listeners = {}, timers = [], bookings = [];
   const doc = {
     addEventListener: (type, handler) => { listeners[type] = handler; }, querySelector: () => null,
-    getElementById: id => elements[id] ??= {
-      value: '', textContent: '', dataset: {}, disabled: false, tagName: id === 'bookPhong' ? 'SELECT' : 'DIV',
-      contains(el) { return el === this; },
-      addEventListener(type, handler) { this[type] = handler; },
-      replaceChildren(...opts) { this.options = opts; this.value = ''; },
-      add(opt) { this.options.push(opt); },
+    getElementById(id) {
+      if (elements[id]) return elements[id];
+      const tag = html.match(new RegExp(`<\\w+\\b[^>]*\\bid="${id}"[^>]*>`))?.[0] || '';
+      const attributes = Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
+      return elements[id] = {
+        id, value: '', textContent: '', dataset: {}, disabled: false, hidden: /\bhidden(?:\s|>)/.test(tag),
+        tagName: id === 'bookPhong' ? 'SELECT' : 'DIV',
+        contains(el) { return el === this; },
+        addEventListener(type, handler) { this[type] = handler; },
+        setAttribute(name, value) { attributes[name] = String(value); },
+        getAttribute(name) { return attributes[name] ?? null; },
+        focus() { doc.activeElement = this; },
+        scrollIntoView() { this.scrolled = true; },
+        requestSubmit() { return this.submit({ preventDefault() {} }); },
+        replaceChildren(...opts) { this.options = opts; this.value = ''; },
+        add(opt) { this.options.push(opt); },
+      };
     },
   };
   doc.getElementById('bookSdt');
@@ -64,6 +75,127 @@ test('Khách giữ mã riêng và tra cứu đúng trạng thái kể cả từ 
     assert.match(e.bookingLookupResult.textContent, expected);
     assert.deepEqual(p.lookups.at(-1), { maTraCuu: code });
   }
+});
+
+test('Hai tab chỉ hiện một form, giữ bản nhập và chuyển được bằng bàn phím', async () => {
+  const p = await openPage([room]), e = p.elements;
+  const tabs = ['bookingTab', 'bookingLookupTab'].map(id => p.doc.getElementById(id));
+  const panels = ['bookingPanel', 'bookingLookupPanel'].map(id => p.doc.getElementById(id));
+  assert.equal(panels[0].hidden, false);
+  assert.equal(panels[1].hidden, true, 'Tra cứu phải nằm trong tab riêng, không hiện cùng form đặt lịch');
+  e.bookHoTen.value = 'Tên đang nhập'; e.bookSdt.value = '0900000000'; e.bookPhong.value = '11';
+  const time = e.bookThoiGian.value;
+  p.doc.getElementById('bookingLookupCode').value = 'Mã đang nhập';
+  tabs[1].click();
+  assert.deepEqual(panels.map(panel => panel.hidden), [true, false]);
+  assert.deepEqual(tabs.map(tab => tab.getAttribute('aria-selected')), ['false', 'true']);
+  assert.deepEqual(tabs.map(tab => tab.tabIndex), [-1, 0]);
+  tabs[0].click();
+  assert.deepEqual(panels.map(panel => panel.hidden), [false, true]);
+  assert.equal(e.bookHoTen.value, 'Tên đang nhập');
+  assert.equal(e.bookSdt.value, '0900000000');
+  assert.equal(e.bookPhong.value, '11');
+  assert.equal(e.bookThoiGian.value, time);
+  assert.equal(e.bookingLookupCode.value, 'Mã đang nhập');
+  for (const [from, key, next] of [[0, 'ArrowRight', 1], [1, 'ArrowRight', 0], [0, 'ArrowLeft', 1], [1, 'Home', 0], [0, 'End', 1]]) {
+    let prevented = false;
+    tabs[from].keydown({ key, preventDefault() { prevented = true; } });
+    assert.ok(prevented);
+    assert.equal(p.doc.activeElement, tabs[next]);
+    assert.equal(panels[next].hidden, false);
+    assert.equal(panels[1 - next].hidden, true);
+    assert.equal(tabs[next].tabIndex, 0);
+  }
+  tabs[1].keydown({ key: 'Tab', preventDefault() { assert.fail('Không chặn Tab của trình duyệt'); } });
+});
+
+test('Chọn phòng từ danh sách mở tab đặt lịch trước khi focus họ tên', async () => {
+  const p = await openPage([room]), e = p.elements;
+  p.doc.getElementById('bookingLookupTab').click?.();
+  const panel = p.doc.getElementById('bookingPanel');
+  const focus = e.bookHoTen.focus;
+  e.bookHoTen.focus = function () {
+    assert.equal(panel.hidden, false, 'Phải mở form trước khi focus ô nhập');
+    focus.call(this);
+  };
+  e.publicVacantGrid.click({ target: { closest: () => ({ dataset: { pickRoom: '11' } }) } });
+  assert.equal(e.bookPhong.value, '11');
+  assert.equal(p.doc.activeElement, e.bookHoTen);
+  assert.equal(p.doc.getElementById('bookingLookupPanel').hidden, true);
+  assert.ok(e['dat-lich'].scrolled);
+});
+
+test('Đặt thành công giữ mã hiển thị và chỉ mở tra cứu khi chọn xem lịch vừa đặt', async () => {
+  const p = await openPage([room]), e = p.elements;
+  const code = 'B'.repeat(48);
+  const latest = p.doc.getElementById('bookingViewLatest');
+  assert.equal(latest.hidden, true, 'Chưa có lịch vừa đặt thì không hiện nút xem');
+  p.book = () => success({ maTraCuu: code });
+  p.lookup = () => success({ soPhong: '103', tenKhu: 'Khu A', thoiGian: '2026-12-05T09:30', trangThai: 'ChoDuyet' });
+  e.bookHoTen.value = 'Khách kiểm thử'; e.bookSdt.value = '0900000000'; e.bookPhong.value = '11';
+  await e.publicBookingForm.submit({ preventDefault() {} });
+  assert.equal(p.doc.getElementById('bookingPanel').hidden, false);
+  assert.ok(e.bookingReceipt.textContent.includes(code));
+  assert.equal(latest.hidden, false);
+  assert.deepEqual(p.lookups, [], 'Không tự chuyển tab hoặc gửi tra cứu ngay sau khi đặt lịch');
+  await latest.click(); await settle();
+  assert.equal(p.doc.getElementById('bookingLookupPanel').hidden, false);
+  assert.equal(e.bookingLookupCode.value, code);
+  assert.deepEqual(p.lookups, [{ maTraCuu: code }]);
+  assert.match(e.bookingLookupResult.textContent, /Chờ duyệt lịch/);
+  e.bookingTab.click();
+  assert.ok(e.bookingReceipt.textContent.includes(code), 'Quay lại vẫn xem được mã để lưu');
+});
+
+test('Tra cứu cũ về trễ không ghi đè lịch vừa đặt đang được tra cứu', async () => {
+  const p = await openPage([room]), e = p.elements;
+  const code = 'D'.repeat(48);
+  const input = p.doc.getElementById('bookingLookupCode');
+  const latest = p.doc.getElementById('bookingViewLatest');
+  let resolveOld, resolveNew;
+  const oldLookup = new Promise(resolve => { resolveOld = resolve; });
+  const newLookup = new Promise(resolve => { resolveNew = resolve; });
+  p.lookup = ({ maTraCuu }) => maTraCuu === 'OLD-CODE' ? oldLookup : newLookup;
+  input.value = 'OLD-CODE';
+  const oldRequest = e.bookingLookupForm.submit({ preventDefault() {} });
+  assert.equal(p.lookups.length, 1);
+  p.book = () => success({ maTraCuu: code });
+  e.bookHoTen.value = 'Khách kiểm thử'; e.bookSdt.value = '0900000000'; e.bookPhong.value = '11';
+  await e.publicBookingForm.submit({ preventDefault() {} });
+  await latest.click();
+  assert.deepEqual(p.lookups, [{ maTraCuu: 'OLD-CODE' }, { maTraCuu: code }]);
+  resolveNew(success({ soPhong: '103', tenKhu: 'Khu A', thoiGian: '2026-12-05T09:30', trangThai: 'ChoDuyet' }));
+  await settle();
+  resolveOld(success({ soPhong: '101', tenKhu: 'Khu B', thoiGian: '2026-12-04T09:30', trangThai: 'DaDuyet' }));
+  await Promise.all([oldRequest, settle()]);
+  assert.equal(input.value, code);
+  assert.match(e.bookingLookupResult.textContent, /103 · Khu A.*Chờ duyệt lịch/);
+  assert.doesNotMatch(e.bookingLookupResult.textContent, /101 · Khu B|Lịch đã duyệt/);
+});
+
+test('Tra cứu dùng được khi hết phòng, chặn mã trắng và gửi lặp, cho thử lại sau lỗi', async () => {
+  const p = await openPage([]), e = p.elements;
+  const input = p.doc.getElementById('bookingLookupCode');
+  const submit = p.doc.getElementById('bookingLookupSubmit');
+  p.doc.getElementById('bookingLookupTab').click?.();
+  input.value = '   ';
+  await e.bookingLookupForm.submit({ preventDefault() {} });
+  assert.deepEqual(p.lookups, [], 'Mã chỉ có khoảng trắng không được gửi');
+  assert.equal(p.doc.activeElement, input);
+  let finish;
+  p.lookup = () => new Promise(resolve => { finish = resolve; });
+  input.value = '  TEST-CODE  ';
+  const pending = e.bookingLookupForm.submit({ preventDefault() {} });
+  assert.equal(submit.disabled, true);
+  await e.bookingLookupForm.submit({ preventDefault() {} });
+  assert.deepEqual(p.lookups, [{ maTraCuu: 'TEST-CODE' }]);
+  finish({ success: false, message: 'Không tìm thấy lịch.' }); await pending;
+  assert.equal(submit.disabled, false);
+  assert.match(e.bookingLookupResult.textContent, /Không tìm thấy lịch/);
+  p.lookup = () => success({ soPhong: '103', tenKhu: 'Khu A', thoiGian: '2026-12-05T09:30', trangThai: 'DaDuyet' });
+  await e.bookingLookupForm.submit({ preventDefault() {} });
+  assert.match(e.bookingLookupResult.textContent, /Lịch đã duyệt/);
+  assert.equal(e.bookingFields.disabled, true, 'Tra cứu không phụ thuộc phòng đang trống');
 });
 
 const ids = e => e.bookPhong.options.map(o => o.value).filter(Boolean);

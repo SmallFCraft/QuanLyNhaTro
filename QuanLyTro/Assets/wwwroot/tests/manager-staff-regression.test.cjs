@@ -81,39 +81,29 @@ test('Nhân viên chưa được giao phòng nào thì báo lỗi rõ, không m�
   assert.match(toasts[0].msg, /chưa được giao phòng/);
 });
 
-test('Mục Đề xuất đã gửi và Sự cố mở Tổng quan trước khi cuộn đến thẻ', () => {
-  const screens = ['s03', 's04', 's05'].map(id => ({ id, classList: {
-    active: false,
-    contains(name) { return name === 'active' && this.active; },
-    toggle(name, active) { if (name === 'active') this.active = active; },
-  } }));
-  const drawerBackdrop = { open: false, classList: { remove() { drawerBackdrop.open = false; } } };
-  const targets = new Map(['managerProposalsCard', 'managerIncidentsCard'].map(id => [id, {
-    closest: selector => selector === '.screen-view' ? screens[0] : null,
-    scrollIntoView() {
-      assert.equal(screens[0].classList.active, true, 'Tổng quan phải hiện trước khi cuộn');
-      assert.equal(drawerBackdrop.open, false, 'menu thu gọn phải đóng trước khi cuộn');
-      this.scrolled = true;
-    },
-    focus() { this.focused = true; },
-  }]));
-  let clickHandler;
-  const document = {
-    getElementById: id => id === 'drawerBackdrop' ? drawerBackdrop : targets.get(id),
-    querySelectorAll: selector => selector === '.screen-view' ? screens : [],
-    addEventListener(type, handler) { if (type === 'click') clickHandler = handler; },
-  };
-  runInNewContext(readFileSync(join(root, 'shared/js/chrome.js'), 'utf8'), { document, window: {} });
-  for (const screen of [screens[1], screens[2], screens[0]]) {
-    for (const [id, card] of targets) {
-      for (const s of screens) s.classList.active = s === screen;
-      drawerBackdrop.open = true;
-      card.scrolled = card.focused = false;
-      const button = { dataset: { scroll: id }, closest(selector) { return selector === '[data-scroll]' ? this : null; } };
-      clickHandler({ target: button });
-      assert.deepEqual(screens.filter(s => s.classList.active).map(s => s.id), ['s03']);
-      assert.ok(card.scrolled && card.focused, id);
-    }
+test('Điều hướng Quản lý chỉ hiện màn được chọn, kể cả khi đổi qua Đề xuất và Sự cố', async () => {
+  const main = { scrollTop: 80 };
+  const panes = ['manager-overview', 'tab-phong', 'tab-khach_thue', 'manager-proposals', 'manager-incidents']
+    .map((id, index) => ({ id, hidden: index !== 0, parentElement: main, querySelector: () => null }));
+  const buttons = panes.map(pane => ({
+    getAttribute: () => pane.id,
+    classList: { toggle() {} },
+    setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
+    addEventListener(event, listener) { this[event] = listener; },
+  }));
+  await managerContext(undefined, document => {
+    const query = document.querySelectorAll;
+    document.querySelectorAll = selector => selector === '.manager-pane' ? panes
+      : selector === '.nav-btn[data-manager-pane]' ? buttons : query(selector);
+    for (const pane of panes) document.els[pane.id] = pane;
+  });
+  for (const index of [1, 3, 4, 2, 4, 0]) {
+    main.scrollTop = 80;
+    await buttons[index].click?.();
+    assert.deepEqual(panes.filter(pane => !pane.hidden).map(pane => pane.id), [panes[index].id]);
+    assert.deepEqual(buttons.filter(b => b['aria-current'] === 'page'), [buttons[index]]);
+    assert.equal(main.scrollTop, 0);
   }
 });
 
@@ -127,7 +117,7 @@ const tenantsByRoom = {
   6: [{ id: 71, tenDangNhap: 'khach6', hoTen: 'Trần Thị Sáu', cccd: '012345678902', ngaySinh: '1995-02-02', soDienThoai: '0900000006', queQuan: 'HP', phongId: 6, daDangKyTamTru: false }],
 };
 
-async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }]) {
+async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure = () => {}) {
   const document = makeDocument(['phong-body', 'phong-count', 'room-search', 'room-trang_thai',
     'btn-edit-room', 'khach_thue-body', 'tenant-count', 'tenant-search', 'mgKpiKhu',
     'mgKpiPhong', 'mgKpiDangThue', 'mgKpiTrong', 'managerRoomGrid', 'btnManagerReportIssue']);
@@ -136,6 +126,7 @@ async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }]) {
   const toasts = [];
   const scopeEls = Array.from({ length: 9 }, () => ({ textContent: '' }));
   document.querySelectorAll = selector => selector === '[data-manager-scope]' ? scopeEls : [];
+  configure(document);
   const ctx = {
     document,
     window: { bridge: { call: async (action, data) => {

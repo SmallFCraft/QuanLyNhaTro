@@ -123,11 +123,16 @@ public class UiContractTests
     }
 
     [TestMethod]
-    public void ChuTro_Sidebar_DoesNotExposePlaceholderKhuTro()
+    public void ChuTro_KhuTro_UsesRealAssignmentPaneInsteadOfPlaceholder()
     {
-        var html = File.ReadAllText(Path.Combine(FindWwwroot(), "chutro", "index.html"));
+        var root = FindWwwroot();
+        var html = File.ReadAllText(Path.Combine(root, "chutro", "index.html"));
         Assert.IsFalse(html.Contains("data-toast=\"Danh sách 3 khu trọ (Khu A, B, C)\""));
-        Assert.IsFalse(html.Contains(">Khu trọ</span>"));
+        StringAssert.Contains(html, "data-tab=\"khu_tro\"");
+        StringAssert.Contains(html, "id=\"tab-khu_tro\"");
+        StringAssert.Contains(html, "id=\"site-assignment-body\"");
+        var main = File.ReadAllText(Path.Combine(root, "chutro", "js", "main.js"));
+        StringAssert.Contains(main, "khu_tro: () => loadSiteAssignments()");
     }
 
     [TestMethod]
@@ -251,17 +256,17 @@ public class UiContractTests
     }
 
     [TestMethod]
-    public void ManagerScreens_KeepSidebarNavigation()
+    public void ManagerNavigation_UsesSeparatePanesInOneShell()
     {
         var html = File.ReadAllText(Path.Combine(FindWwwroot(), "quanly", "index.html"));
-        foreach (var screen in new[] { "s03", "s04", "s05" })
+        foreach (var pane in new[] { "manager-overview", "tab-phong", "tab-khach_thue", "manager-proposals", "manager-incidents" })
         {
-            var start = html.IndexOf($"<section id=\"{screen}\"", StringComparison.Ordinal);
-            var end = html.IndexOf("</section>", start, StringComparison.Ordinal);
-            Assert.IsTrue(start >= 0 && end > start, $"thiếu màn {screen}");
-            StringAssert.Contains(html[start..end], "class=\"sidebar\"");
-            StringAssert.Contains(html[start..end], "data-goto=\"s03\"");
+            StringAssert.Contains(html, $"data-manager-pane=\"{pane}\"");
+            StringAssert.Contains(html, $"id=\"{pane}\"");
         }
+        Assert.AreEqual(1, System.Text.RegularExpressions.Regex.Matches(html, "class=\"sidebar\"").Count);
+        Assert.IsFalse(html.Contains("data-scroll=\"managerProposalsCard\""));
+        Assert.IsFalse(html.Contains("data-scroll=\"managerIncidentsCard\""));
     }
 
     [TestMethod]

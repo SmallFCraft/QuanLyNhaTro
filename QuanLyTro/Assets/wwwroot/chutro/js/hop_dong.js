@@ -64,7 +64,7 @@ async function loadContracts() {
 }
 
 function buildContractFilter() {
-  const sel = document.querySelector('#tab-hop_dong .toolbar select');
+  const sel = document.getElementById('contract-filter');
   if (!sel) return;
   const count = {
     All: contractCache.length,
@@ -85,7 +85,7 @@ function buildContractFilter() {
 }
 
 function filteredContracts() {
-  const q = (document.querySelector('#tab-hop_dong .toolbar input.inp')?.value || '').trim().toLowerCase();
+  const q = (document.getElementById('contract-search')?.value || '').trim().toLowerCase();
   let rows = contractCache;
   if (contractFilter === 'ChoNhanPhong') rows = rows.filter(c => (c.trangThai ?? c.trang_thai) === 'ChoNhanPhong');
   else if (contractFilter === 'HieuLuc') rows = rows.filter(c => (c.trangThai ?? c.trang_thai) === 'HieuLuc');
@@ -112,6 +112,7 @@ function renderContracts() {
   const body = document.getElementById('hop_dong-body');
   if (!body) return;
   const rows = filteredContracts();
+  const selectedId = selectedContractId();
   body.innerHTML = rows.map(c => {
     const stVal = c.trangThai ?? c.trang_thai;
     const left = stVal === 'HieuLuc' ? daysLeft(c) : null;
@@ -122,8 +123,8 @@ function renderContracts() {
     const label = stVal === 'ChoNhanPhong' ? ({ ChoKhachDongY: 'Chờ khách đồng ý', ChoXacNhanCoc: 'Chờ xác nhận tiền cọc', SanSangCapMa: 'Đủ điều kiện cấp mã' }[c.tinhTrangDongThuan] || st.label) : urgent ? 'Sắp hết hạn' : st.label;
     const extra = stVal === 'ChoNhanPhong' ? `<div class="muted" style="font-size:12px;margin-top:4px">Điều khoản v${esc(c.phienBanDieuKhoan ?? '—')}${c.phanHoi ? ` · ${esc(c.phanHoi)}` : ''}</div>` : '';
     return `
-      <tr data-id="${c.id}" onclick="this.parentNode.querySelectorAll('tr').forEach(r=>r.classList.remove('sel'));this.classList.add('sel');updateContractFoot()">
-        <td><b>${esc(c.soPhong ?? c.phongId)}</b></td>
+      <tr data-id="${c.id}"${c.id === selectedId ? ' class="sel"' : ''} onclick="this.parentNode.querySelectorAll('tr').forEach(r=>r.classList.remove('sel'));this.classList.add('sel');updateContractFoot()">
+        <td><button type="button" class="contract-select" aria-label="Chọn hợp đồng phòng ${esc(c.soPhong ?? c.phongId)}">${esc(c.soPhong ?? c.phongId)}</button></td>
         <td>${esc(c.representativeName ?? '—')}${extra}</td>
         <td class="mono">${fmtDateOnly(c.ngayBatDau)}</td>
         <td class="mono">${fmtDateOnly(c.ngayKetThuc)}</td>
@@ -132,16 +133,25 @@ function renderContracts() {
         <td class="num">${esc(fmtMoney(c.tienCoc))}</td>
         <td><span class="tag ${tag}">${esc(label)}</span></td>
       </tr>`;
-  }).join('') || `<tr><td colspan="8">Không có hợp đồng nào</td></tr>`;
+  }).join('') || `<tr><td colspan="8" class="contract-empty">${contractCache.length
+    ? '<b>Không có hợp đồng phù hợp.</b><p>Thử đổi trạng thái hoặc xóa từ khóa tìm kiếm.</p>'
+    : '<b>Chưa có hợp đồng.</b><p>Chọn “Lập hợp đồng” để bắt đầu từ yêu cầu thuê đã xác nhận.</p>'}</td></tr>`;
   updateContractFoot();
 }
 
 function updateContractFoot() {
-  const foot = document.querySelector('#tab-hop_dong .tblfoot span');
-  if (!foot) return;
   const id = selectedContractId();
   const c = contractCache.find(x => x.id === id);
-  foot.innerHTML = `Tổng: ${filteredContracts().length} bản ghi <span class="sep">|</span> <span class="sel-txt">Chọn: ${c ? esc(c.soPhong ?? c.phongId) : '—'}</span>`;
+  const actions = document.getElementById('contract-actions');
+  if (actions) actions.hidden = !c;
+  if (phuLucHopDongId !== (c?.id ?? null)) {
+    const panel = document.getElementById('phu_luc');
+    if (panel) panel.hidden = true;
+    phuLucHopDongId = null;
+    phuLucCache = null;
+  }
+  const foot = document.getElementById('contract-foot');
+  if (foot) foot.textContent = `${c ? `${c.soPhong ?? c.phongId} — ${c.representativeName}` : 'Chưa chọn hợp đồng — chọn một dòng để thao tác.'} · ${filteredContracts().length} hợp đồng`;
 }
 
 function findContract(id) {
@@ -149,6 +159,8 @@ function findContract(id) {
 }
 
 async function createContract() {
+  const intake = document.getElementById('contract-intake');
+  if (intake) intake.open = true;
   document.getElementById('rental-workflow')?.scrollIntoView({ block: 'start' });
   await window.RentalWorkflow.load();
   toast('Chọn yêu cầu thuê đã được quản lý xác nhận để lập hợp đồng.', 'info');
@@ -339,9 +351,9 @@ function terminateContract(id) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  document.querySelector('#tab-hop_dong .toolbar select')
+  document.getElementById('contract-filter')
     ?.addEventListener('change', e => { contractFilter = e.target.value; renderContracts(); });
-  document.querySelector('#tab-hop_dong .toolbar input.inp')
+  document.getElementById('contract-search')
     ?.addEventListener('input', renderContracts);
 });
 
@@ -408,11 +420,13 @@ async function luuPhuLuc() {
 
 function themNguoiOChung() {
   if (!phuLucHopDongId) { toast('Vui lòng chọn hợp đồng trước.', 'err'); return; }
+  const contractId = phuLucHopDongId;
   openModal({
     title: 'Thêm người ở chung',
     fields: phuLucFields(null),
     onSubmit: async v => {
-      phuLucCache.nguoiOCung.push({ ...v, hopDongId: phuLucHopDongId });
+      if (phuLucHopDongId !== contractId || !phuLucCache) throw new Error('Hợp đồng đã thay đổi. Hãy đóng biểu mẫu và mở lại phụ lục.');
+      phuLucCache.nguoiOCung.push({ ...v, hopDongId: contractId });
       await luuPhuLuc();
     }
   });

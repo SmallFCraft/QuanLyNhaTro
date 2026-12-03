@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="../shared/css/base.css?v=2" />
-  <link rel="stylesheet" href="chutro.css?v=4" />
+  <link rel="stylesheet" href="chutro.css?v=5" />
 </head>
 <body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -29,6 +29,7 @@
             </div>
             <ul class="sidebar-nav">
               <li><button type="button" class="nav-btn active" data-goto="s02"><span>Tổng quan</span></button></li>
+              <li><button type="button" class="nav-btn" data-tab="khu_tro"><span>Khu trọ</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="phong"><span>Phòng</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="khach_thue"><span>Người thuê</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="hop_dong"><span>Hợp đồng</span></button></li>
@@ -206,48 +207,43 @@
 
       <!-- CONTRACTS -->
 <div id="tab-hop_dong" hidden>
-<section id="rental-workflow" class="card" data-role="ChuTro" aria-label="Tiếp nhận thuê phòng"><p>Đang tải yêu cầu thuê…</p></section>
-        <div class="toolbar">
-          <input class="inp" placeholder="Tìm CCCD, SĐT, tên khách hoặc số phòng…" style="width:280px">
-          <select class="inp" style="width:190px">
-            <option>Tất cả hợp đồng (18)</option><option>Đang hiệu lực (14)</option><option>Sắp hết hạn ≤ 30 ngày (3)</option><option>Đã thanh lý (1)</option>
-          </select>
-          <span class="spacer"></span>
-          <button class="btn btn-primary btn-sm" onclick="createContract()"><i class="fas fa-file"></i> Lập hợp đồng</button>
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Hợp đồng</h1>
+            <p class="page-subtitle">Theo dõi thời hạn, tiền cọc và người ở chung theo từng phòng.</p>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="createContract()"><i class="fas fa-file" aria-hidden="true"></i> Lập hợp đồng</button>
         </div>
-        <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
-          <div class="kpi green"><div class="lbl"><i class="fas fa-verified"></i> Hiệu lực</div><div class="val">14 <span style="font-size:11px;font-weight:400;color:var(--muted)">/ 18 HĐ</span></div></div>
-          <div class="kpi warn"><div class="lbl"><i class="fas fa-hourglass-half"></i> Sắp hết</div><div class="val">03 <span style="font-size:11px;font-weight:400;color:var(--muted)">≤ 30 ngày</span></div></div>
-          <div class="kpi"><div class="lbl"><i class="fas fa-piggy-bank"></i> Tổng cọc</div><div class="val">48.500.000 <span style="font-size:11px;font-weight:400;color:var(--muted)">đ</span></div></div>
+        <details id="contract-intake" class="card">
+          <summary>Tiếp nhận thuê phòng <span>Yêu cầu thuê mới, xác nhận khách và thủ tục nhận phòng</span></summary>
+          <section id="rental-workflow" data-role="ChuTro" aria-label="Tiếp nhận thuê phòng"><p>Đang tải yêu cầu thuê…</p></section>
+        </details>
+        <section aria-labelledby="contract-list-title">
+        <h2 id="contract-list-title" class="card-title">Danh sách hợp đồng</h2>
+        <div class="kpis">
+          <div class="kpi green"><div class="lbl">Đang hiệu lực</div><div class="val">—</div></div>
+          <div class="kpi warn"><div class="lbl">Sắp hết hạn trong 30 ngày</div><div class="val">—</div></div>
+          <div class="kpi"><div class="lbl">Tổng cọc hợp đồng hiệu lực</div><div class="val">—</div></div>
+        </div>
+        <div class="toolbar contract-filters" aria-label="Lọc hợp đồng">
+          <label for="contract-search">Tìm hợp đồng<input id="contract-search" class="inp" type="search" placeholder="Tên đại diện, số phòng hoặc ghi chú…"></label>
+          <label for="contract-filter">Trạng thái<select id="contract-filter" class="inp"><option value="All">Tất cả hợp đồng</option></select></label>
         </div>
         <div class="tblwrap">
-        <table class="tbl">
-          <thead><tr><th>Phòng</th><th>Đại diện</th><th>Bắt đầu</th><th>Kết thúc</th><th class="num">Còn</th><th class="num">Giá thuê</th><th class="num">Cọc</th><th>Trạng thái</th></tr></thead>
-          <tbody id="hop_dong-body">
-            <tr>
-              <td><b>P101</b></td><td>Trần Văn B</td><td class="mono">01/09/2025</td><td class="mono">22/09/2026</td><td class="num due-red">12 ngày</td><td class="num">2.500.000</td><td class="num">5.000.000</td>
-              <td><span class="tag warn">Sắp hết hạn</span></td>
-            </tr>
-            <tr>
-              <td><b>P102</b></td><td>Trần Văn B</td><td class="mono">01/10/2025</td><td class="mono">01/10/2027</td><td class="num">1 năm 20 ngày</td><td class="num">2.000.000</td><td class="num">4.000.000</td>
-              <td><span class="tag rent">Đang hiệu lực</span></td>
-            </tr>
-            <tr>
-              <td><b>P103</b></td><td>—</td><td class="mono">01/06/2024</td><td class="mono">31/05/2025</td><td class="num">—</td><td class="num">1.800.000</td><td class="num">0</td>
-              <td><span class="tag bad">Đã thanh lý</span></td>
-            </tr>
-          </tbody>
+        <table class="tbl" aria-label="Danh sách hợp đồng">
+          <thead><tr><th>Phòng</th><th>Đại diện</th><th>Bắt đầu</th><th>Kết thúc</th><th class="num">Còn lại</th><th class="num">Giá thuê (đ)</th><th class="num">Tiền cọc (đ)</th><th>Trạng thái</th></tr></thead>
+          <tbody id="hop_dong-body"><tr><td colspan="8">Đang tải hợp đồng…</td></tr></tbody>
         </table>
-        <div class="tblfoot"><span>Tổng: 3 bản ghi <span class="sep">|</span> <span class="sel-txt">Chọn: P101</span></span><span></span></div>
         </div>
-        <div class="rowbn">
-          <button class="btn btn-outline btn-sm" onclick="renewContract(selectedContractId())"><i class="fas fa-calendar-plus"></i> Gia hạn…</button>
-          <button class="btn btn-outline btn-sm" onclick="terminateContract(selectedContractId())"><i class="fas fa-ban"></i> Chấm dứt…</button>
-          <button class="btn btn-outline btn-sm" onclick="showContractQr(selectedContractId())"><i class="fas fa-qrcode"></i> Xem QR / PIN…</button>
-          <button class="btn btn-outline btn-sm" onclick="resendTerms(selectedContractId())"><i class="fas fa-file-signature"></i> Gửi điều khoản…</button>
-          <button class="btn btn-outline btn-sm" onclick="recordDeposit(selectedContractId())"><i class="fas fa-hand-holding-dollar"></i> Ghi nhận cọc…</button>
-          <button class="btn btn-outline btn-sm" onclick="moPhuLuc()"><i class="fas fa-users"></i> Người ở chung…</button>
-          <button class="btn btn-outline btn-sm" onclick="inPhuLuc()"><i class="fas fa-print"></i> In phụ lục</button>
+        <div class="tblfoot"><span id="contract-foot" role="status">Chưa chọn hợp đồng — chọn một dòng để thao tác.</span></div>
+        <div id="contract-actions" class="rowbn" hidden aria-label="Thao tác hợp đồng đã chọn">
+          <button type="button" class="btn btn-outline btn-sm" onclick="showContractQr(selectedContractId())"><i class="fas fa-qrcode" aria-hidden="true"></i> QR / PIN nhận phòng</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="resendTerms(selectedContractId())">Gửi điều khoản</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="recordDeposit(selectedContractId())">Ghi nhận tiền cọc</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="renewContract(selectedContractId())"><i class="fas fa-calendar-plus" aria-hidden="true"></i> Gia hạn</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="moPhuLuc()"><i class="fas fa-users" aria-hidden="true"></i> Người ở chung</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="inPhuLuc()"><i class="fas fa-print" aria-hidden="true"></i> In phụ lục</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="terminateContract(selectedContractId())"><i class="fas fa-ban" aria-hidden="true"></i> Chấm dứt hợp đồng</button>
         </div>
         <div id="phu_luc" hidden style="margin-top:12px">
           <div class="toolbar">
@@ -264,6 +260,7 @@
           <div class="tblfoot"><span id="phu_luc-foot">Chưa chọn hợp đồng</span><span>Số người ở chung: <b id="phu_luc-count">0</b></span></div>
           </div>
         </div>
+        </section>
       </div>
 
       <!-- UTILITIES -->
@@ -387,6 +384,20 @@
     <thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Người báo</th><th>Thời gian</th><th>Trạng thái / kết quả</th><th>Thao tác</th></tr></thead>
     <tbody id="incident-body"><tr><td colspan="7">Đang tải sự cố…</td></tr></tbody>
   </table></div>
+</div>
+
+<div id="tab-khu_tro" hidden>
+  <div class="content">
+    <div class="page-header"><div>
+      <h1 class="page-title">Khu trọ &amp; phân công quản lý</h1>
+      <p class="page-subtitle">Chủ trọ phân công khu, quản lý tài khoản và duyệt đề xuất. Quản lý vận hành trong khu được giao.</p>
+    </div><button type="button" class="btn btn-outline" onclick="loadSiteAssignments()">Tải lại</button></div>
+    <p class="helper-text">Mỗi khu có một quản lý; mỗi quản lý phụ trách một khu. Gán mới sẽ thay phân công cũ. Sau khi đổi khu, quản lý cần đăng nhập lại.</p>
+    <div class="tblwrap" tabindex="0" role="region" aria-label="Phân công quản lý khu trọ"><table class="tbl">
+      <thead><tr><th>Khu trọ</th><th>Địa chỉ</th><th>Quản lý phụ trách</th><th>Trạng thái khu</th><th>Thao tác</th></tr></thead>
+      <tbody id="site-assignment-body"><tr><td colspan="5">Đang tải khu trọ…</td></tr></tbody>
+    </table></div>
+  </div>
 </div>
 
       <!-- ACCOUNT ADMIN -->
@@ -750,16 +761,16 @@
       });
     })();
   </script>
-  <script src="js/main.js?v=4"></script>
+  <script src="js/main.js?v=5"></script>
   <script src="js/dash.js?v=2"></script>
   <script src="js/phong.js?v=3"></script>
   <script src="js/khach_thue.js?v=2"></script>
-  <script src="js/hop_dong.js?v=3"></script>
+  <script src="js/hop_dong.js?v=4"></script>
   <script src="js/utils.js?v=2"></script>
   <script src="js/hoa_don.js?v=2"></script>
   <script src="js/reports.js?v=2"></script>
   <script src="js/su_co.js?v=1"></script>
-  <script src="js/tai_khoan.js?v=3"></script>
+  <script src="js/tai_khoan.js?v=4"></script>
   <script src="js/perms.js?v=5"></script>
   <script src="js/cai_dat.js?v=2"></script>
   <script src="../shared/js/rental-workflow.js?v=2"></script>

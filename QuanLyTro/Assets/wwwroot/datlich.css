@@ -108,21 +108,30 @@ html:has(.booking-document) {
 .booking-state h3 { margin: 0; font-size: 18px; }
 .booking-state p { margin: 6px 0 0; color: var(--booking-muted); line-height: 1.65; }
 
-.booking-form-card { max-width: 820px; margin-bottom: clamp(36px, 5vw, 64px); padding: clamp(20px, 2.4vw, 32px); background: var(--booking-paper); border: 1px solid var(--booking-line); border-radius: 20px; }
-.booking-form-card h2 { font-size: 20px; }
-.booking-form-card .booking-lead { font-size: 14px; margin-bottom: 18px; }
+.booking-form-card { max-width: 820px; margin-bottom: clamp(36px, 5vw, 64px); padding: clamp(20px, 2.4vw, 32px); background: var(--booking-paper); border: 1px solid var(--booking-line); border-radius: var(--booking-radius); }
+.booking-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 28px; padding: 6px; border: 1px solid var(--booking-line); border-radius: 18px; background: #fff; }
+.booking-tab { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; min-height: 52px; padding: 12px 16px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--booking-muted); font: 700 14px/1.5 var(--font-sans); text-align: center; cursor: pointer; transition: background-color .16s var(--booking-ease), color .16s var(--booking-ease), border-color .16s var(--booking-ease); }
+.booking-tab:hover { color: var(--booking-ink); background: var(--booking-paper); }
+.booking-tab[aria-selected="true"] { color: var(--booking-ink); background: var(--booking-lime); border-color: var(--booking-ink); }
+.booking-panel { min-width: 0; }
+.booking-form-card h2 { font-size: clamp(22px, 2.4vw, 28px); }
+.booking-form-card .booking-lead { font-size: 15px; margin-bottom: 24px; }
 .booking-form-card fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.booking-contact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
-.booking-form-card .field { margin-bottom: 12px; }
-.booking-form-card :is(.input, .select) { min-width: 0; min-height: 44px; font-size: 16px; background: #fff; border-color: #79848a; }
+.booking-contact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.booking-form-card .field { margin-bottom: 18px; }
+.booking-form-card :is(.input, .select) { width: 100%; min-width: 0; min-height: 48px; font-size: 16px; background: #fff; border-color: #79848a; border-radius: 10px; }
 .booking-form-card :is(.input, .select):focus { outline: 2px solid var(--booking-ink); outline-offset: 2px; box-shadow: none; }
-.booking-submit { width: 100%; color: var(--booking-ink); background: var(--booking-lime); }
+.booking-submit { width: 100%; min-height: 48px; color: var(--booking-ink); background: var(--booking-lime); }
 .booking-submit:enabled:hover { background: var(--booking-lime-hover); }
 .booking-submit:disabled { cursor: not-allowed; color: var(--booking-muted); background: #dfe4e1; }
 .booking-limit { margin: 12px 0 0; color: var(--booking-muted); font-size: 12px; line-height: 1.6; }
-.booking-feedback { margin: 0 0 10px; color: #a12b20; font-size: 13px; line-height: 1.55; }
+.booking-feedback { margin: 0 0 10px; color: #a12b20; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
 .booking-feedback:empty { margin: 0; }
 .booking-feedback[data-tone="success"] { color: #2b5c1c; }
+.booking-feedback[data-tone="loading"] { color: var(--booking-muted); }
+.booking-receipt, .booking-lookup-result:not(:empty) { margin: 20px 0 0; padding: 18px 20px; border: 1px solid var(--booking-line); border-radius: 12px; background: #fff; line-height: 1.7; overflow-wrap: anywhere; }
+.booking-receipt { background: color-mix(in srgb, var(--booking-lime) 16%, #fff); font-size: 14px; font-weight: 700; }
+.booking-view-latest { margin-top: 12px; background: #fff; }
 
 .booking-bento-area { background: var(--booking-paper); padding-block: clamp(36px, 5vw, 72px); }
 .booking-bento { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 4fr); gap: 20px; }
@@ -186,6 +195,11 @@ html:has(.booking-document) {
   .booking-hero-copy > p { font-size: 16px; }
   .booking-trust { margin-top: 26px; }
   .booking-hero-photo { aspect-ratio: 16 / 9; }
+  .booking-tabs { gap: 6px; margin-bottom: 24px; padding: 5px; border-radius: 14px; }
+  .booking-tab { min-height: 56px; padding: 10px 8px; font-size: 13px; border-radius: 9px; }
+  .booking-tab .booking-icon { display: none; }
+  .booking-form-card .booking-lead { font-size: 14px; }
+  .booking-receipt, .booking-lookup-result:not(:empty) { padding: 14px 16px; }
   .booking-bento { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .booking-visit { min-height: 230px; }
 }

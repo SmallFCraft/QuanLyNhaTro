@@ -142,6 +142,83 @@ test('Modal Sửa tài khoản xếp mỗi nhãn trên ô nhập của nó và g
 });
 
 
+test('Chủ trọ phân công từ khu đã chọn, chỉ chấp nhận tài khoản quản lý đang hoạt động', async () => {
+  const body = {};
+  const sites = [{ id: 12, tenKhuTro: 'Khu <A>', quanLyTaiKhoanId: 7 }, { id: 13, tenKhuTro: 'Khu B' }];
+  const accounts = [
+    { id: 7, tenDangNhap: 'ql-cu', hoTen: 'Quản lý cũ', vaiTro: 'QuanLy', khuTroId: 12 },
+    { id: 8, tenDangNhap: 'ql-moi', hoTen: 'Quản lý mới', vaiTro: 'QuanLy' },
+    { id: 9, tenDangNhap: 'ql-khoa', vaiTro: 'QuanLy', biKhoa: true },
+    { id: 10, tenDangNhap: 'letan', vaiTro: 'LeTan' },
+  ];
+  const writes = [];
+  let form;
+  const ctx = {
+    document: { addEventListener() {}, getElementById: id => id === 'site-assignment-body' ? body : null },
+    window: { bridge: { call: async (action, data) => {
+      if (action === 'KHU_TRO_LAY_TAT_CA') return structuredClone(sites);
+      if (action === 'TAI_KHOAN_LAY_TAT_CA') return structuredClone(accounts);
+      assert.equal(action, 'KHU_TRO_PHAN_CONG_QUAN_LY');
+      writes.push(structuredClone(data));
+      sites[0].quanLyTaiKhoanId = 8;
+      accounts[0].khuTroId = null;
+      accounts[1].khuTroId = 12;
+    } } },
+  };
+  runInNewContext(uiJs, ctx);
+  Object.assign(ctx, { escapeHtml: ctx.esc, toast() {}, openModal: options => { form = options; } });
+  runInNewContext(taiKhoanJs, ctx);
+  assert.equal(typeof ctx.loadSiteAssignments, 'function', 'Thiếu luồng phân công từ khu trọ');
+  await ctx.loadSiteAssignments();
+  assert.match(body.innerHTML, /Khu &lt;A&gt;.*Quản lý cũ/s);
+  assert.match(body.innerHTML, /Khu B.*Chưa phân công/s);
+  ctx.assignSiteManager(12);
+  assert.equal(writes.length, 0, 'mở form không đổi phân công');
+  assert.deepEqual(Array.from(form.fields[0].options, o => o.value), ['', 'ql-cu', 'ql-moi']);
+  await assert.rejects(form.onSubmit({ tenDangNhapQuanLy: 'letan' }), /chọn .*quản lý/i);
+  assert.equal(writes.length, 0);
+  await form.onSubmit({ tenDangNhapQuanLy: 'ql-moi' });
+  assert.deepEqual(writes, [{ khuTroId: 12, tenDangNhapQuanLy: 'ql-moi' }]);
+  assert.match(body.innerHTML, /Khu &lt;A&gt;.*Quản lý mới/s);
+});
+
+test('Lỗi tải phân công không xóa dữ liệu tài khoản đang dùng để sửa', async () => {
+  let opened = false;
+  const ctx = {
+    document: { addEventListener() {}, getElementById: () => ({ addEventListener() {} }) },
+    window: { bridge: { call: async () => { throw new Error('Mất kết nối'); } } },
+    UIChrome: { openModal() { opened = true; } },
+    escapeHtml: String,
+  };
+  runInNewContext(taiKhoanJs, ctx);
+  runInNewContext(`_accounts = [{ id: 7, hoTen: 'Quản lý', vaiTro: 'QuanLy' }]; _sites = [];`, ctx);
+  await ctx.loadSiteAssignments();
+  await ctx.editAccount(7);
+  assert.equal(opened, true, 'lỗi ở Khu trọ không được làm Sửa tài khoản mất tác dụng');
+});
+
+test('Phản hồi tải phân công cũ không ghi đè lần tải mới', async () => {
+  const body = {};
+  let finishOld;
+  let count = 0;
+  const ctx = {
+    document: { addEventListener() {}, getElementById: () => body },
+    window: { bridge: { call: async action => {
+      if (action === 'TAI_KHOAN_LAY_TAT_CA') return [];
+      if (++count === 1) return new Promise(resolve => { finishOld = resolve; });
+      return [{ id: 2, tenKhuTro: 'Khu mới' }];
+    } } },
+    escapeHtml: String,
+  };
+  runInNewContext(taiKhoanJs, ctx);
+  const oldLoad = ctx.loadSiteAssignments();
+  await ctx.loadSiteAssignments();
+  finishOld([{ id: 1, tenKhuTro: 'Khu cũ' }]);
+  await oldLoad;
+  assert.match(body.innerHTML, /Khu mới/);
+  assert.doesNotMatch(body.innerHTML, /Khu cũ/);
+});
+
 test('Hộp chỉ xem chỉ có Đóng; form chỉnh sửa vẫn có Hủy và Lưu', () => {
   const fields = [{name:'total',label:'Tổng tiền',value:'100.000 đ',disabled:true}];
   const html = openModalMarkup(fields, {readOnly:true});

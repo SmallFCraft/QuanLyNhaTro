@@ -97,5 +97,62 @@ async function resetAccountPassword(id) {
   catch (e) { UIChrome.showToast('Lỗi: ' + e.message); }
 }
 
+let _assignmentSites = [];
+let _assignmentAccounts = [];
+let _assignmentRequest = 0;
+
+async function loadSiteAssignments() {
+  const body = document.getElementById('site-assignment-body');
+  if (!body) return;
+  const request = ++_assignmentRequest;
+  _assignmentSites = [];
+  _assignmentAccounts = [];
+  body.innerHTML = '<tr><td colspan="5" role="status">Đang tải khu trọ…</td></tr>';
+  try {
+    const [sites, accounts] = await Promise.all([
+      window.bridge.call('KHU_TRO_LAY_TAT_CA', {}),
+      window.bridge.call('TAI_KHOAN_LAY_TAT_CA', {})
+    ]);
+    if (request !== _assignmentRequest) return;
+    _assignmentSites = sites || [];
+    _assignmentAccounts = accounts || [];
+    body.innerHTML = _assignmentSites.map(site => {
+      const manager = _assignmentAccounts.find(a => a.id === site.quanLyTaiKhoanId);
+      return `<tr><td>${escapeHtml(site.tenKhuTro)}</td><td>${escapeHtml(site.diaChi || '—')}</td>
+        <td>${manager ? escapeHtml(manager.hoTen || manager.tenDangNhap) + (manager.biKhoa ? ' (Đã khóa)' : '') : 'Chưa phân công'}</td>
+        <td>${site.biNgungHoatDong ? 'Ngừng hoạt động' : 'Hoạt động'}</td>
+        <td><button type="button" class="btn btn-outline" onclick="assignSiteManager(${Number(site.id)})"${site.biNgungHoatDong ? ' disabled' : ''}>Phân công quản lý</button></td></tr>`;
+    }).join('') || '<tr><td colspan="5">Chưa có khu trọ để phân công.</td></tr>';
+  } catch (error) {
+    if (request !== _assignmentRequest) return;
+    body.innerHTML = '<tr><td colspan="5" role="status">Không tải được khu trọ và phân công. Hãy thử Tải lại hoặc kiểm tra quyền truy cập.</td></tr>';
+  }
+}
+
+function assignSiteManager(id) {
+  const site = _assignmentSites.find(s => s.id === id && !s.biNgungHoatDong);
+  if (!site) return;
+  const managers = _assignmentAccounts.filter(a => a.vaiTro === 'QuanLy' && !a.biKhoa);
+  if (!managers.length) {
+    toast('Chưa có tài khoản Quản lý đang hoạt động. Hãy thiết lập vai trò tại Tài khoản trước.', 'err');
+    return;
+  }
+  openModal({
+    title: 'Phân công quản lý — ' + site.tenKhuTro,
+    description: 'Gán mới sẽ thay quản lý hiện tại và bỏ khu cũ của người được chọn. Quản lý cần đăng nhập lại sau khi đổi khu.',
+    submitLabel: 'Xác nhận phân công',
+    fields: [{ name: 'tenDangNhapQuanLy', label: 'Quản lý phụ trách', type: 'select', options: [
+      { value: '', label: 'Chọn quản lý' },
+      ...managers.map(a => ({ value: a.tenDangNhap, label: `${a.hoTen || a.tenDangNhap} (${a.tenDangNhap}) — ${_assignmentSites.find(s => s.id === a.khuTroId)?.tenKhuTro || 'Chưa được gán khu'}` }))
+    ] }],
+    onSubmit: async values => {
+      if (!managers.some(a => a.tenDangNhap === values.tenDangNhapQuanLy)) throw new Error('Vui lòng chọn tài khoản quản lý đang hoạt động.');
+      await window.bridge.call('KHU_TRO_PHAN_CONG_QUAN_LY', { khuTroId: id, tenDangNhapQuanLy: values.tenDangNhapQuanLy });
+      toast('Đã phân công. Quản lý cần đăng nhập lại.', 'ok');
+      await loadSiteAssignments();
+    }
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => document.getElementById('account-search')?.addEventListener('input', renderAccounts));
 window.loadAccounts = loadAccounts;

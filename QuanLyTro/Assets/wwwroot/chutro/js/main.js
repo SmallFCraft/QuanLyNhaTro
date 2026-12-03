@@ -1,6 +1,7 @@
-// Màn hình Chủ trọ: khung 7 tab + điều hướng. Tiện ích dùng chung ở ../shared/js/ui.js.
+// Khung và điều hướng màn hình Chủ trọ. Tiện ích dùng chung ở ../shared/js/ui.js.
 const LANDLORD_TITLES = {
   dash: 'Tổng quan vận hành cơ sở',
+  khu_tro: 'Khu trọ',
   de_xuat: 'Đề xuất chờ duyệt',
   phong: 'Danh sách phòng trọ',
   khach_thue: 'Quản lý người dùng & khách thuê',
@@ -16,6 +17,7 @@ const LANDLORD_TITLES = {
 
 const LANDLORD_LOADERS = {
   dash: () => window.loadBaoCaoTongQuan(),
+  khu_tro: () => loadSiteAssignments(),
   de_xuat: () => window.loadLandlordProposals(),
   phong: () => loadRooms(),
   khach_thue: () => loadTenants(),

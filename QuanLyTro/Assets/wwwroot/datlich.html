@@ -6,7 +6,7 @@
   <title>Đặt lịch xem phòng — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="shared/css/base.css?v=2" />
-  <link rel="stylesheet" href="datlich.css?v=9" />
+  <link rel="stylesheet" href="datlich.css?v=10" />
   <script src="datlich-nav.js?v=6" defer></script>
 </head>
 <body class="booking-document">
@@ -70,32 +70,49 @@
         </div>
       </section>
 
-      <section class="booking-wrap booking-form-card" id="dat-lich" aria-labelledby="bookingFormTitle">
-        <h2 id="bookingFormTitle">Đặt lịch xem phòng</h2>
-        <p class="booking-lead" id="bookingFormNote" role="status">Hiện chưa có phòng để đặt lịch.</p>
-        <form id="publicBookingForm" novalidate>
-          <fieldset id="bookingFields" disabled>
-            <div class="booking-contact">
-              <div class="field"><label for="bookHoTen">Họ tên</label><input id="bookHoTen" class="input" autocomplete="name" required /></div>
-              <div class="field"><label for="bookSdt">SĐT</label><input id="bookSdt" class="input" type="tel" autocomplete="tel" required /></div>
-            </div>
-            <div class="field">
-              <label for="bookPhong">Chọn phòng</label>
-              <select id="bookPhong" class="select" required><option value="">Chưa có phòng để chọn</option></select>
-            </div>
-            <div class="field"><label for="bookThoiGian">Thời gian</label><input id="bookThoiGian" class="input" type="datetime-local" required /></div>
-            <p id="bookingFeedback" class="booking-feedback" role="status"></p>
-            <button type="submit" class="booking-pill booking-submit" id="bookingSubmit">Gửi yêu cầu</button>
-          </fieldset>
-          <p class="booking-limit">Tối đa 3 yêu cầu chờ duyệt mỗi ngày cho mỗi số điện thoại.</p>
-        </form>
-        <div id="bookingReceipt" class="booking-feedback" role="status" hidden></div>
-        <p>Đã hẹn xem phòng? Nhập mã tra cứu để xem thông tin lịch hẹn của bạn.</p>
-        <form id="bookingLookupForm">
-          <div class="field"><label for="bookingLookupCode">Mã tra cứu lịch hẹn</label><input id="bookingLookupCode" name="maTraCuu" class="input" autocomplete="off" required /></div>
-          <button type="submit" class="booking-pill booking-pill-outline">Tra cứu lịch</button>
-          <p id="bookingLookupResult" class="booking-feedback" role="status"></p>
-        </form>
+      <section class="booking-wrap booking-form-card" id="dat-lich" aria-label="Đặt lịch và tra cứu lịch hẹn">
+        <div class="booking-tabs" role="tablist" aria-label="Chọn tác vụ lịch hẹn">
+          <button type="button" class="booking-tab" id="bookingTab" role="tab" aria-selected="true" aria-controls="bookingPanel">
+            <svg class="booking-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="2" /><path d="M8 4v4m8-4v4M4 11h16m-7 5h6m-3-3v6" /></svg>
+            <span>Đặt lịch xem phòng</span>
+          </button>
+          <button type="button" class="booking-tab" id="bookingLookupTab" role="tab" aria-selected="false" aria-controls="bookingLookupPanel" tabindex="-1">
+            <svg class="booking-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
+            <span>Tra cứu lịch đã đặt</span>
+          </button>
+        </div>
+        <div class="booking-panel" id="bookingPanel" role="tabpanel" aria-labelledby="bookingTab" tabindex="0">
+          <h2 id="bookingFormTitle">Hẹn một buổi xem phòng</h2>
+          <p class="booking-lead" id="bookingFormNote" role="status">Hiện chưa có phòng để đặt lịch.</p>
+          <form id="publicBookingForm" novalidate>
+            <fieldset id="bookingFields" disabled>
+              <div class="booking-contact">
+                <div class="field"><label for="bookHoTen">Họ tên</label><input id="bookHoTen" class="input" autocomplete="name" required /></div>
+                <div class="field"><label for="bookSdt">SĐT</label><input id="bookSdt" class="input" type="tel" autocomplete="tel" required /></div>
+              </div>
+              <div class="field">
+                <label for="bookPhong">Chọn phòng</label>
+                <select id="bookPhong" class="select" required><option value="">Chưa có phòng để chọn</option></select>
+              </div>
+              <div class="field"><label for="bookThoiGian">Thời gian</label><input id="bookThoiGian" class="input" type="datetime-local" required /></div>
+              <p id="bookingFeedback" class="booking-feedback" role="status"></p>
+              <button type="submit" class="booking-pill booking-submit" id="bookingSubmit">Gửi yêu cầu</button>
+            </fieldset>
+            <p class="booking-limit">Tối đa 3 yêu cầu chờ duyệt mỗi ngày cho mỗi số điện thoại.</p>
+          </form>
+          <div id="bookingReceipt" class="booking-receipt" role="status" hidden></div>
+          <button type="button" class="booking-pill booking-pill-outline booking-view-latest" id="bookingViewLatest" hidden>Xem lịch vừa đặt <span aria-hidden="true">→</span></button>
+        </div>
+        <div class="booking-panel" id="bookingLookupPanel" role="tabpanel" aria-labelledby="bookingLookupTab" tabindex="0" hidden>
+          <h2>Theo dõi lịch hẹn của bạn</h2>
+          <p class="booking-lead" id="bookingLookupHint">Đã hẹn xem phòng? Nhập mã tra cứu để xem thông tin lịch hẹn của bạn.</p>
+          <form id="bookingLookupForm">
+            <div class="field"><label for="bookingLookupCode">Mã tra cứu lịch hẹn</label><input id="bookingLookupCode" name="maTraCuu" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="bookingLookupHint" required /></div>
+            <button type="submit" class="booking-pill booking-submit" id="bookingLookupSubmit">Tra cứu lịch</button>
+            <p id="bookingLookupResult" class="booking-feedback booking-lookup-result" role="status" aria-atomic="true"></p>
+          </form>
+          <p class="booking-limit">Dùng mã đã nhận khi gửi yêu cầu, không phải mã nhận phòng.</p>
+        </div>
       </section>
 
       <div class="booking-bento-area">
@@ -162,12 +179,52 @@
       const timeInput = document.getElementById("bookThoiGian");
       const updated = document.getElementById("roomsUpdated");
       const refreshWarning = document.getElementById("roomRefreshWarning");
+      const tabs = [document.getElementById("bookingTab"), document.getElementById("bookingLookupTab")];
+      const panels = [document.getElementById("bookingPanel"), document.getElementById("bookingLookupPanel")];
+      const lookupForm = document.getElementById("bookingLookupForm");
+      const lookupCode = document.getElementById("bookingLookupCode");
+      const lookupSubmit = document.getElementById("bookingLookupSubmit");
+      const viewLatest = document.getElementById("bookingViewLatest");
       const readyNote = "Lịch hẹn cần được duyệt sau khi bạn gửi yêu cầu.";
+      let latestBookingCode = "";
+      let lookupRequestId = 0;
       let loadingRooms = false;
       let vacantRooms = [];
       let renderedRooms = null;
       let pendingRooms = null;
       let pendingUpdatedAt = "";
+
+      function showBookingTab(index) {
+        tabs.forEach((tab, i) => {
+          tab.setAttribute("aria-selected", String(i === index));
+          tab.tabIndex = i === index ? 0 : -1;
+          panels[i].hidden = i !== index;
+        });
+      }
+
+      tabs.forEach((tab, index) => {
+        tab.addEventListener("click", () => showBookingTab(index));
+        tab.addEventListener("keydown", event => {
+          let next;
+          if (event.key === "ArrowRight" || event.key === "ArrowLeft") next = 1 - index;
+          else if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = 1;
+          else return;
+          event.preventDefault();
+          showBookingTab(next);
+          tabs[next].focus();
+        });
+      });
+      showBookingTab(0);
+
+      viewLatest.addEventListener("click", () => {
+        showBookingTab(1);
+        lookupCode.value = latestBookingCode;
+        lookupCode.focus({ preventScroll: true });
+        document.getElementById("dat-lich").scrollIntoView({ block: "start" });
+        lookupSubmit.disabled = false;
+        lookupForm.requestSubmit();
+      });
 
       function esc(s) {
         return String(s).replace(/[&<>"']/g, function (c) {
@@ -274,6 +331,7 @@
         const button = e.target.closest("[data-pick-room]");
         if (!button) return;
         if (vacantRooms.some(room => String(room.phongId) === button.dataset.pickRoom)) {
+          showBookingTab(0);
           select.value = button.dataset.pickRoom;
           note.textContent = readyNote;
           nameInput.focus({ preventScroll: true });
@@ -309,8 +367,10 @@
           feedback.textContent = "Đã gửi yêu cầu xem phòng " + picked.soPhong + ". Lịch đang chờ duyệt.";
           const receipt = document.getElementById("bookingReceipt");
           if (res.data?.maTraCuu) {
+            latestBookingCode = res.data.maTraCuu;
             receipt.hidden = false;
-            receipt.textContent = "Mã tra cứu riêng của bạn: " + res.data.maTraCuu + ". Vui lòng lưu lại: mã chỉ hiển thị một lần, dùng để tra cứu lịch hẹn, không phải mã nhận phòng.";
+            receipt.textContent = "Mã tra cứu riêng của bạn: " + latestBookingCode + ". Vui lòng lưu lại: mã chỉ hiển thị một lần, dùng để tra cứu lịch hẹn, không phải mã nhận phòng.";
+            viewLatest.hidden = false;
           }
         } catch (err) {
           const msg = err?.message;
@@ -321,12 +381,25 @@
         }
       });
 
-      document.getElementById("bookingLookupForm").addEventListener("submit", async function (e) {
+      lookupForm.addEventListener("submit", async function (e) {
         e.preventDefault();
+        if (lookupSubmit.disabled) return;
         const result = document.getElementById("bookingLookupResult");
+        const maTraCuu = lookupCode.value.trim();
         result.dataset.tone = "error";
+        if (!maTraCuu) {
+          result.textContent = "Vui lòng nhập mã tra cứu lịch hẹn.";
+          lookupCode.focus();
+          return;
+        }
+        const requestId = ++lookupRequestId;
+        lookupSubmit.disabled = true;
+        lookupSubmit.textContent = "Đang tra cứu…";
+        result.dataset.tone = "loading";
+        result.textContent = "Đang tìm lịch hẹn của bạn…";
         try {
-          const res = await window.QuanLyTroBridge.invoke("DAT_LICH_TRA_CUU", { maTraCuu: document.getElementById("bookingLookupCode").value.trim() });
+          const res = await window.QuanLyTroBridge.invoke("DAT_LICH_TRA_CUU", { maTraCuu });
+          if (requestId !== lookupRequestId) return;
           if (!res?.success) throw new Error(res?.message || "Không tìm thấy lịch.");
           const d = res.data;
           const stage = d.hopDongTrangThai === "HieuLuc" ? "Đã nhận phòng"
@@ -339,7 +412,14 @@
           result.dataset.tone = "success";
           result.textContent = d.soPhong + " · " + d.tenKhu + " · " + String(d.thoiGian).replace("T", " ") + " — " + stage;
         } catch (err) {
+          if (requestId !== lookupRequestId) return;
+          result.dataset.tone = "error";
           result.textContent = err?.message && !err.message.startsWith("Timeout:") ? err.message : "Không nhận được phản hồi. Hãy kiểm tra kết nối.";
+        } finally {
+          if (requestId === lookupRequestId) {
+            lookupSubmit.disabled = false;
+            lookupSubmit.textContent = "Tra cứu lịch";
+          }
         }
       });
 
