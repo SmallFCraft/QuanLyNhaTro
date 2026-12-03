@@ -1,5 +1,6 @@
 using System.Text.Json;
 using QuanLyTro.Server.Data;
+using QuanLyTro.Server.Repositories;
 using QuanLyTro.Server.Security;
 using QuanLyTro.Shared.Models;
 using QuanLyTro.Shared.Protocol;
@@ -114,42 +115,70 @@ public sealed class AccountService
     public async Task<object> UpdateAsync(SessionInfo session, JsonElement data)
     {
         var id = GetInt(data, "taiKhoanId");
-        var existing = (await _db.QueryAsync("SELECT vai_tro, khu_tro_id, chuyen_mon, bi_khoa FROM tai_khoan WHERE id=@id", new { id })).SingleOrDefault()
-            ?? throw new NotFoundOrDeniedException();
-        var vaiTro = GetString(data, "vaiTro") ?? (string)existing["vai_tro"]!;
-        if (!Enum.TryParse<VaiTroNguoiDung>(vaiTro, out _)) throw new ValidationException("Vai trò không hợp lệ.");
-        var khuTroId = data.TryGetProperty("khuTroId", out var khuEl)
-            ? khuEl.ValueKind == JsonValueKind.Null ? null : GetOptionalInt(data, "khuTroId")
-            : existing["khu_tro_id"] is null or DBNull ? null : Convert.ToInt32(existing["khu_tro_id"]);
-        var chuyenMon = GetString(data, "chuyenMon") ?? (string?)existing["chuyen_mon"];
-        if (vaiTro == VaiTroNguoiDung.ChuTro.ToString() &&
-            (string)existing["vai_tro"]! != VaiTroNguoiDung.ChuTro.ToString())
-            throw new ValidationException("Không thể cấp vai trò ChuTro cho tài khoản khác.");
-        if (vaiTro != (string)existing["vai_tro"]!)
+        var (conn, tx) = await _db.BeginAsync();
+        await using (conn)
+        await using (tx)
+        await using (var cmd = conn.CreateCommand())
         {
-            if (!data.TryGetProperty("khuTroId", out _) && vaiTro != VaiTroNguoiDung.QuanLy.ToString()) khuTroId = null;
-            if (!data.TryGetProperty("chuyenMon", out _) && vaiTro != VaiTroNguoiDung.NhanVien.ToString()) chuyenMon = null;
+            cmd.Transaction = tx;
+            cmd.Parameters.AddWithValue("@id", id);
+            cmd.CommandText = "SELECT vai_tro, khu_tro_id, chuyen_mon, bi_khoa FROM tai_khoan WHERE id=@id FOR UPDATE";
+            string existingRole;
+            int? existingSite;
+            string? existingSpecialty;
+            bool wasLocked;
+            await using (var row = await cmd.ExecuteReaderAsync())
+            {
+                if (!await row.ReadAsync()) throw new NotFoundOrDeniedException();
+                existingRole = row.GetString(0);
+                existingSite = row.IsDBNull(1) ? null : row.GetInt32(1);
+                existingSpecialty = row.IsDBNull(2) ? null : row.GetString(2);
+                wasLocked = Convert.ToInt32(row.GetValue(3)) == 1;
+            }
+
+            var vaiTro = GetString(data, "vaiTro") ?? existingRole;
+            if (!Enum.TryParse<VaiTroNguoiDung>(vaiTro, out _)) throw new ValidationException("Vai trò không hợp lệ.");
+            var wasManager = existingRole == nameof(VaiTroNguoiDung.QuanLy);
+            var isManager = vaiTro == nameof(VaiTroNguoiDung.QuanLy);
+            var hasSite = data.TryGetProperty("khuTroId", out var khuEl);
+            int? khuTroId = hasSite
+                ? khuEl.ValueKind == JsonValueKind.Null ? null
+                    : GetOptionalInt(data, "khuTroId") ?? throw new ValidationException("Khu trọ không hợp lệ.")
+                : isManager ? existingSite : null;
+            var chuyenMon = GetString(data, "chuyenMon") ?? existingSpecialty;
+            if (vaiTro == nameof(VaiTroNguoiDung.ChuTro) && existingRole != vaiTro)
+                throw new ValidationException("Không thể cấp vai trò ChuTro cho tài khoản khác.");
+            if (vaiTro != existingRole && vaiTro != nameof(VaiTroNguoiDung.NhanVien) && !data.TryGetProperty("chuyenMon", out _))
+                chuyenMon = null;
+            if (!isManager && khuTroId is not null)
+                throw new ValidationException("Chỉ vai trò QuanLy mới được gán khu trọ.");
+            if (vaiTro != nameof(VaiTroNguoiDung.NhanVien) && chuyenMon is not null)
+                throw new ValidationException("Chỉ vai trò NhanVien mới có chuyên môn.");
+            var hoTen = GetString(data, "hoTen");
+            var biKhoa = data.TryGetProperty("biKhoa", out var lockEl) && lockEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? lockEl.GetBoolean() : wasLocked;
+            var lyDoKhoa = GetString(data, "lyDoKhoa");
+            if (biKhoa && string.IsNullOrWhiteSpace(lyDoKhoa) && !wasLocked)
+                throw new ValidationException("Thiếu lý do khóa tài khoản.");
+            if (!biKhoa) lyDoKhoa = null;
+            if (id == session.TaiKhoanId && biKhoa)
+                throw new BusinessRuleException("Không thể tự khóa tài khoản của chính mình.");
+
+            if ((wasManager || isManager) && (hasSite || wasManager != isManager) &&
+                !await SiteRepository.SyncManagerSiteAsync(conn, tx, id, khuTroId))
+                throw new ValidationException("Khu trọ không tồn tại.");
+
+            cmd.CommandText = @"UPDATE tai_khoan SET ho_ten=COALESCE(@n,ho_ten), vai_tro=@v, khu_tro_id=@k,
+                                chuyen_mon=@c, bi_khoa=@b, ly_do_khoa=@l, ngay_cap_nhat=NOW() WHERE id=@id";
+            cmd.Parameters.AddWithValue("@n", (object?)hoTen ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@v", vaiTro);
+            cmd.Parameters.AddWithValue("@k", (object?)khuTroId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@c", (object?)chuyenMon ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@b", biKhoa ? 1 : 0);
+            cmd.Parameters.AddWithValue("@l", (object?)lyDoKhoa ?? DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
         }
-        if (vaiTro != VaiTroNguoiDung.QuanLy.ToString() && khuTroId is not null)
-            throw new ValidationException("Chỉ vai trò QuanLy mới được gán khu trọ.");
-        if (vaiTro != VaiTroNguoiDung.NhanVien.ToString() && chuyenMon is not null)
-            throw new ValidationException("Chỉ vai trò NhanVien mới có chuyên môn.");
-        if (khuTroId is not null && await _db.ScalarT<int>("SELECT COUNT(*) FROM khu_tro WHERE id=@id", new { id = khuTroId }) == 0)
-            throw new ValidationException("Khu trọ không tồn tại.");
-        var hoTen = GetString(data, "hoTen");
-        var biKhoa = data.TryGetProperty("biKhoa", out var lockEl) && lockEl.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? lockEl.GetBoolean() : Convert.ToInt32(existing["bi_khoa"]) == 1;
-        var lyDoKhoa = GetString(data, "lyDoKhoa");
-        if (biKhoa && string.IsNullOrWhiteSpace(lyDoKhoa) && Convert.ToInt32(existing["bi_khoa"]) == 0)
-            throw new ValidationException("Thiếu lý do khóa tài khoản.");
-        if (!biKhoa) lyDoKhoa = null;
-        if (id == session.TaiKhoanId && biKhoa)
-            throw new BusinessRuleException("Không thể tự khóa tài khoản của chính mình.");
-        var affected = await _db.ExecuteAsync(
-            @"UPDATE tai_khoan SET ho_ten=COALESCE(@n,ho_ten), vai_tro=@v, khu_tro_id=@k,
-              chuyen_mon=@c, bi_khoa=@b, ly_do_khoa=@l, ngay_cap_nhat=NOW() WHERE id=@id",
-            new { n = hoTen, v = vaiTro, k = khuTroId, c = chuyenMon, b = biKhoa ? 1 : 0, l = lyDoKhoa, id });
-        if (affected == 0) throw new NotFoundOrDeniedException();
         return new { ok = true };
     }
 

@@ -45,17 +45,41 @@ public sealed class SiteRepository
 
             cmd.CommandText = "SELECT id FROM tai_khoan WHERE id = @q AND vai_tro = 'QuanLy' FOR UPDATE";
             if (await cmd.ExecuteScalarAsync() is null) throw new NotFoundOrDeniedException();
-            cmd.CommandText = "SELECT id FROM khu_tro WHERE id = @k FOR UPDATE";
-            if (await cmd.ExecuteScalarAsync() is null) throw new NotFoundOrDeniedException();
+            if (!await SyncManagerSiteAsync(conn, tx, quanLyTaiKhoanId, khuTroId))
+                throw new NotFoundOrDeniedException();
 
-            cmd.CommandText = "UPDATE khu_tro SET quan_ly_tai_khoan_id = NULL WHERE quan_ly_tai_khoan_id = @q AND id <> @k";
-            await cmd.ExecuteNonQueryAsync();
-            cmd.CommandText = "UPDATE khu_tro SET quan_ly_tai_khoan_id = @q, ngay_cap_nhat = NOW() WHERE id = @k";
-            await cmd.ExecuteNonQueryAsync();
             cmd.CommandText = "UPDATE tai_khoan SET khu_tro_id = @k, ngay_cap_nhat = NOW() WHERE id = @q";
             await cmd.ExecuteNonQueryAsync();
             await tx.CommitAsync();
         }
+    }
+
+    // Both callers lock the account before changing either side of its assignment.
+    internal static async Task<bool> SyncManagerSiteAsync(MySqlConnection conn, MySqlTransaction tx, int managerId, int? siteId)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.Parameters.AddWithValue("@q", managerId);
+        cmd.Parameters.AddWithValue("@k", (object?)siteId ?? DBNull.Value);
+        if (siteId is not null)
+        {
+            cmd.CommandText = "SELECT id FROM khu_tro WHERE id = @k FOR UPDATE";
+            if (await cmd.ExecuteScalarAsync() is null) return false;
+            cmd.CommandText = @"UPDATE tai_khoan SET khu_tro_id = NULL, ngay_cap_nhat = NOW()
+                                WHERE khu_tro_id = @k AND id <> @q";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        cmd.CommandText = @"UPDATE khu_tro SET quan_ly_tai_khoan_id = NULL, ngay_cap_nhat = NOW()
+                            WHERE quan_ly_tai_khoan_id = @q AND (@k IS NULL OR id <> @k)";
+        await cmd.ExecuteNonQueryAsync();
+
+        if (siteId is not null)
+        {
+            cmd.CommandText = "UPDATE khu_tro SET quan_ly_tai_khoan_id = @q, ngay_cap_nhat = NOW() WHERE id = @k";
+            await cmd.ExecuteNonQueryAsync();
+        }
+        return true;
     }
 
     public Task<int?> TryQuanLyAccountIdByTenDangNhapAsync(string tenDangNhap) =>
