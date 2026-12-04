@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -9,6 +10,13 @@ using QuanLyTro.Shared.Protocol;
 namespace QuanLyTro.Server.Network;
 
 public sealed record ClientContext(string ConnectionId);
+
+// Log chỉ dùng giá trị server sinh ra (mã kết nối, tên action trong danh mục) hoặc hằng số.
+internal static class ServerLog
+{
+    public static void Write(string level, string message) =>
+        Console.WriteLine($"{DateTime.Now:HH:mm:ss} {level,-5} {message}");
+}
 
 /// <summary>
 /// TCP server đa client bất đồng bộ. Framing: mỗi JSON object là một dòng kết thúc \n.
@@ -36,7 +44,7 @@ public sealed class TcpServer
     {
         _listener = new TcpListener(IPAddress.Any, _opts.TcpPort);
         _listener.Start();
-        Console.WriteLine($"LISTEN {_listener.LocalEndpoint}");
+        ServerLog.Write("INFO", $"TCP sẵn sàng | {_listener.LocalEndpoint}");
         _ = AcceptLoopAsync(ct);
         await Task.CompletedTask;
     }
@@ -101,7 +109,7 @@ public sealed class ClientConnection : IDisposable
         _stream = tcp.GetStream();
         _remoteAddress = SafeAddress(tcp.Client.RemoteEndPoint);
         if (sessions is not null) sessions.SessionReplaced += OnSessionReplaced;
-        Console.WriteLine($"Client kết nối: {_remoteAddress}");
+        ServerLog.Write("INFO", $"{_ctx.ConnectionId} | Client kết nối | {_remoteAddress}");
     }
 
     private void OnSessionReplaced(string token)
@@ -116,8 +124,8 @@ public sealed class ClientConnection : IDisposable
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            await WriteResponseAsync(stream, ResponsePacket.InvalidSession("") with { Data = token },
-                timeout.Token, "(phiên bị thay)");
+            await WriteResponseAsync(stream, ResponsePacket.InvalidSession("") with { Data = token }, timeout.Token);
+            ServerLog.Write("WARN", $"{_ctx.ConnectionId} | Phiên bị thay");
         }
         catch (IOException) { }
         catch (ObjectDisposedException) { }
@@ -147,7 +155,7 @@ public sealed class ClientConnection : IDisposable
         catch (OperationCanceledException) { }
         finally
         {
-            Console.WriteLine($"Client ngắt kết nối: {_remoteAddress}");
+            ServerLog.Write("INFO", $"{_ctx.ConnectionId} | Client ngắt kết nối | {_remoteAddress}");
         }
     }
 
@@ -164,21 +172,24 @@ public sealed class ClientConnection : IDisposable
             if (lineLen > 0)
                 await HandleFrame(bytes, start, lineLen, stream);
             else
-                await WriteResponseAsync(stream, ResponsePacket.Fail(Guid.NewGuid().ToString("N"), "Empty line."), ct,
-                    "(không xác định)");
+                await RejectProtocolError(stream, "Empty line.");
             start = i + 1;
         }
         buffer.Write(bytes, start, bytes.Length - start); // phần nửa gói còn lại
         buffer.Position = buffer.Length;
     }
 
+    private async Task RejectProtocolError(NetworkStream stream, string message)
+    {
+        await WriteResponseAsync(stream, ResponsePacket.Fail(Guid.NewGuid().ToString("N"), message), CancellationToken.None);
+        ServerLog.Write("WARN", $"{_ctx.ConnectionId} | {SafeAction(null)} | Thất bại");
+    }
+
     private async Task HandleFrame(byte[] bytes, int offset, int length, NetworkStream stream)
     {
-        var action = "(không xác định)";
         if (length > _opts.MaxPacketBytes)
         {
-            await WriteResponseAsync(stream, ResponsePacket.Fail(Guid.NewGuid().ToString("N"),
-                $"Packet vượt giới hạn {_opts.MaxPacketBytes} bytes."), CancellationToken.None, action);
+            await RejectProtocolError(stream, $"Packet vượt giới hạn {_opts.MaxPacketBytes} bytes.");
             _stream = null;
             try { _tcp.Close(); } catch { }
             return;
@@ -190,19 +201,18 @@ public sealed class ClientConnection : IDisposable
         {
             packet = JsonDefaults.Deserialize<RequestPacket>(line)
                      ?? throw new InvalidOperationException();
-            action = SafeAction(packet.Action);
-            Console.WriteLine($"Đang xử lý: {_remoteAddress} | {action}");
         }
         catch
         {
-            await WriteResponseAsync(stream, ResponsePacket.Fail(Guid.NewGuid().ToString("N"),
-                "Packet không phải JSON hợp lệ."), CancellationToken.None, action);
+            await RejectProtocolError(stream, "Packet không phải JSON hợp lệ.");
             _stream = null;
             try { _tcp.Close(); } catch { }
             return;
         }
+        var action = SafeAction(packet.Action);
 
         // Xử lý song song; response vẫn ghi qua _writeLock đúng requestId
+        var started = Stopwatch.GetTimestamp();
         _ = Task.Run(async () =>
         {
             ResponsePacket resp;
@@ -222,7 +232,12 @@ public sealed class ClientConnection : IDisposable
             }
             catch (Exception ex) { resp = ResponsePacket.Fail(packet.RequestId, ex.Message); }
             var s = _stream;
-            if (s is not null) await WriteResponseAsync(s, resp, CancellationToken.None, action);
+            if (s is not null)
+            {
+                await WriteResponseAsync(s, resp, CancellationToken.None);
+                ServerLog.Write(resp.Success ? "INFO" : "WARN",
+                    $"{_ctx.ConnectionId} | {action} | {Outcome(resp)} | {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms");
+            }
             // A concurrent login can replace this session before its response is sent.
             if (_sessions is not null && packet.Action == ActionNames.DANG_NHAP && resp.Success &&
                 Volatile.Read(ref _sessionToken) is { } token && await _sessions.GetAsync(token) is null)
@@ -230,8 +245,7 @@ public sealed class ClientConnection : IDisposable
         });
     }
 
-    private async Task WriteResponseAsync(NetworkStream stream, ResponsePacket resp, CancellationToken ct,
-        string action)
+    private async Task WriteResponseAsync(NetworkStream stream, ResponsePacket resp, CancellationToken ct)
     {
         var bytes = Encoding.UTF8.GetBytes(JsonDefaults.Serialize(resp) + "\n");
         await _writeLock.WaitAsync(ct);
@@ -239,10 +253,12 @@ public sealed class ClientConnection : IDisposable
         {
             await stream.WriteAsync(bytes, ct);
             await stream.FlushAsync(ct);
-            Console.WriteLine($"Kết quả: {_remoteAddress} | {action} | {(resp.Success ? "Thành công" : "Thất bại")}");
         }
         finally { _writeLock.Release(); }
     }
+
+    private static string Outcome(ResponsePacket resp) =>
+        resp.Success ? "OK" : resp.SessionInvalid ? "Phiên không hợp lệ" : "Thất bại";
 
     private static string SafeRequestId(string? value) =>
         Guid.TryParse(value, out var id) ? id.ToString("N") : "(invalid)";

@@ -1,8 +1,12 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using QuanLyTro.Server.Config;
 using QuanLyTro.Server.Network;
+using QuanLyTro.Server.Security;
+using QuanLyTro.Shared.Models;
 using QuanLyTro.Shared.Protocol;
 
 namespace QuanLyTro.Tests;
@@ -43,6 +47,65 @@ public class TcpProtocolTests
         return sb.ToString();
     }
 
+    private static async Task<(int ExitCode, string Error, string Output)> RunServer(string connectionString)
+    {
+        using var reserved = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        reserved.Bind(new IPEndPoint(IPAddress.Loopback, 0)); // Bound but not listening: no real database can accept this connection.
+        var port = ((IPEndPoint)reserved.LocalEndPoint!).Port;
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false,
+            StandardErrorEncoding = Encoding.UTF8, StandardOutputEncoding = Encoding.UTF8,
+        };
+        start.ArgumentList.Add(typeof(QuanLyTro.Server.Program).Assembly.Location);
+        start.Environment["QUANLYTRO_CONN"] = connectionString.Replace("{port}", port.ToString());
+        using var server = Process.Start(start)!;
+        var error = server.StandardError.ReadToEndAsync();
+        var output = server.StandardOutput.ReadToEndAsync();
+        try { await server.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); }
+        finally { if (!server.HasExited) server.Kill(); }
+        return (server.ExitCode, await error, await output);
+    }
+
+    [TestMethod]
+    public async Task UnreachableMySql_ExitsWithRecoveryInstructions()
+    {
+        var (code, error, _) = await RunServer("Server=127.0.0.1;Port={port};Connection Timeout=2");
+        Assert.AreEqual(1, code);
+        StringAssert.Contains(error, "Không thể kết nối MySQL");
+        StringAssert.Contains(error, "QUANLYTRO_CONN");
+        Assert.IsFalse(error.Contains("Unhandled exception") || error.Contains("Server=127.0.0.1"));
+    }
+
+    [TestMethod]
+    public async Task InvalidConnectionString_ExitsWithGuidanceInsteadOfStackTrace()
+    {
+        var (code, error, output) = await RunServer("InvalidEncodingProbeOption=probe-secret-value");
+        Assert.AreEqual(1, code);
+        StringAssert.Contains(error, "QUANLYTRO_CONN");
+        StringAssert.Contains(error, "không hợp lệ");
+        Assert.IsFalse(error.Contains("Unhandled exception") || error.Contains("probe-secret-value"),
+            "Không được in stack trace hay giá trị trong chuỗi kết nối.");
+        Assert.IsFalse(output.Contains("Unhandled exception") || output.Contains("probe-secret-value"));
+    }
+
+    [TestMethod]
+    public void ServerSource_NeverPrintsDemoCredentialsInStartupLog()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "QuanLyTro.Server", "Program.cs")))
+            dir = dir.Parent;
+        Assert.IsNotNull(dir, "Không tìm thấy mã nguồn server.");
+        var source = File.ReadAllText(Path.Combine(dir.FullName, "QuanLyTro.Server", "Program.cs"));
+        // Chỉ kiểm các lệnh ghi log, không kiểm dữ liệu seed (tài khoản demo vẫn phải được tạo).
+        foreach (var line in source.Split('\n').Where(l => l.Contains("Console.Write")))
+        {
+            Assert.IsFalse(line.Contains('|') && line.Contains("Seed demo"), $"Log không được kèm tài khoản|mk: {line.Trim()}");
+            foreach (var credential in new[] { "\"chutro\"", "\"quanly\"", "\"letan\"", "\"nhanvien\"", "\"congan\"", "100000000001" })
+                Assert.IsFalse(line.Contains(credential), $"Log khởi động không được chứa {credential}: {line.Trim()}");
+        }
+    }
+
     [TestMethod]
     [DoNotParallelize]
     public async Task ServerStartup_PreservesVietnameseWhenConsoleStartsWithLegacyEncoding()
@@ -50,11 +113,14 @@ public class TcpProtocolTests
         var originalEncoding = Console.OutputEncoding;
         var originalOutput = Console.Out;
         var originalConnection = Environment.GetEnvironmentVariable("QUANLYTRO_CONN");
+        using var reserved = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        reserved.Bind(new IPEndPoint(IPAddress.Loopback, 0)); // Bound but not listening: exits before touching any real database.
         try
         {
             Console.OutputEncoding = Encoding.ASCII;
-            Environment.SetEnvironmentVariable("QUANLYTRO_CONN", "InvalidEncodingProbeOption=true");
-            await Assert.ThrowsExceptionAsync<ArgumentException>(() => QuanLyTro.Server.Program.Main(Array.Empty<string>()));
+            Environment.SetEnvironmentVariable("QUANLYTRO_CONN",
+                $"Server=127.0.0.1;Port={((IPEndPoint)reserved.LocalEndPoint!).Port};Connection Timeout=1");
+            Assert.AreEqual(1, await QuanLyTro.Server.Program.Main(Array.Empty<string>()));
 
             const string text = "Client kết nối | Đang xử lý | Kết quả | Thành công";
             CollectionAssert.AreEqual(Encoding.UTF8.GetBytes(text), Console.OutputEncoding.GetBytes(text),
@@ -78,10 +144,19 @@ public class TcpProtocolTests
         var writer = TextWriter.Synchronized(output);
         string ReadLog() { lock (writer) return output.ToString(); }
         var port = Random.Shared.Next(20000, 45000);
-        var server = new TcpServer(new ServerOptions { TcpPort = port }, (packet, _) =>
-            Task.FromResult(packet.Action == ActionNames.DANG_NHAP
-                ? ResponsePacket.Ok(packet.RequestId, new { token = "response-secret" })
-                : ResponsePacket.Fail(packet.RequestId, "private-error-detail")));
+        var sessions = new SessionStore();
+        await sessions.AddAsync(new SessionInfo(1, "private-user", VaiTroNguoiDung.QuanLy, null, null, "response-secret"));
+        var server = new TcpServer(new ServerOptions { TcpPort = port }, async (packet, _) =>
+        {
+            if (packet.Action == ActionNames.DANG_NHAP)
+            {
+                await Task.Delay(40);
+                return ResponsePacket.Ok(packet.RequestId, new { token = "response-secret" });
+            }
+            if (packet.Action == ActionNames.DatLichLay) return ResponsePacket.InvalidSession(packet.RequestId);
+            if (packet.Action == ActionNames.HopDongLayTatCa) throw new InvalidOperationException("private-exception-detail");
+            return ResponsePacket.Fail(packet.RequestId, "private-error-detail");
+        }, sessions);
         Console.SetOut(writer);
         try
         {
@@ -97,20 +172,42 @@ public class TcpProtocolTests
                     new RequestPacket("forged\r\nLOG-INJECTION", "fake\r\nLOG-INJECTION", "session-secret", request.Data)))
                     .WaitAsync(TimeSpan.FromSeconds(3));
                 Assert.IsFalse(JsonDefaults.Deserialize<ResponsePacket>(response)!.Success);
+                response = await SendAndReceiveLine(stream, JsonDefaults.Serialize(
+                    RequestPacket.Create(ActionNames.DatLichLay, "session-secret"))).WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.IsTrue(JsonDefaults.Deserialize<ResponsePacket>(response)!.SessionInvalid);
+                response = await SendAndReceiveLine(stream, JsonDefaults.Serialize(
+                    RequestPacket.Create(ActionNames.HopDongLayTatCa, "session-secret"))).WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.IsFalse(JsonDefaults.Deserialize<ResponsePacket>(response)!.Success);
+                response = await SendAndReceiveLine(stream, "").WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.IsFalse(JsonDefaults.Deserialize<ResponsePacket>(response)!.Success);
+                await sessions.AddAsync(new SessionInfo(1, "private-user", VaiTroNguoiDung.QuanLy, null, null, "new-secret"));
+                response = await ReadLineAsync(stream).WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.IsTrue(JsonDefaults.Deserialize<ResponsePacket>(response)!.SessionInvalid);
+                response = await SendAndReceiveLine(stream, "{private-malformed-payload").WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.IsFalse(JsonDefaults.Deserialize<ResponsePacket>(response)!.Success);
             }
             Assert.IsTrue(SpinWait.SpinUntil(() => ReadLog().Contains("Client ngắt kết nối"), TimeSpan.FromSeconds(3)),
                 "Server phải ghi nhận client ngắt kết nối.");
             var log = ReadLog();
-            StringAssert.Contains(log, $"LISTEN 0.0.0.0:{port}");
-            StringAssert.Contains(log, "Client kết nối: 127.0.0.1");
-            StringAssert.Contains(log, "Đang xử lý: 127.0.0.1 | DANG_NHAP");
-            StringAssert.Contains(log, "Kết quả: 127.0.0.1 | DANG_NHAP | Thành công");
-            StringAssert.Contains(log, "Đang xử lý: 127.0.0.1 | (không xác định)");
-            StringAssert.Contains(log, "Kết quả: 127.0.0.1 | (không xác định) | Thất bại");
-            StringAssert.Contains(log, "Client ngắt kết nối: 127.0.0.1");
-            foreach (var secret in new[] { "session-secret", "password-secret", "response-secret", "private-error-detail", "LOG-INJECTION" })
+            var lines = log.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            Assert.AreEqual(10, lines.Length, "Một dòng mỗi phản hồi, một sự kiện thay phiên và ba sự kiện TCP.");
+            foreach (var line in lines) StringAssert.Matches(line, new Regex(@"^\d{2}:\d{2}:\d{2} (INFO|WARN) +"));
+            Assert.AreEqual(1, lines.Count(line => line.Contains($"TCP sẵn sàng | 0.0.0.0:{port}")));
+            StringAssert.Contains(log, "conn-1 | Client kết nối | 127.0.0.1");
+            StringAssert.Contains(log, "INFO  conn-1 | DANG_NHAP | OK |");
+            StringAssert.Contains(log, "WARN  conn-1 | (không xác định) | Thất bại |");
+            StringAssert.Contains(log, "WARN  conn-1 | DAT_LICH_LAY | Phiên không hợp lệ |");
+            StringAssert.Contains(log, "WARN  conn-1 | HOP_DONG_LAY_TAT_CA | Thất bại |");
+            StringAssert.Contains(log, "WARN  conn-1 | Phiên bị thay");
+            StringAssert.Contains(log, "conn-1 | Client ngắt kết nối | 127.0.0.1");
+            var requests = lines.Where(line => Regex.IsMatch(line, @"\| \d+ ms$")).ToArray();
+            Assert.AreEqual(4, requests.Length, "Một dòng có thời gian cho mỗi request đã điều phối; lỗi giao thức và push không tính.");
+            var login = requests.Single(line => line.Contains("| DANG_NHAP |"));
+            var elapsed = long.Parse(Regex.Match(login, @"\| (\d+) ms$").Groups[1].Value);
+            Assert.IsTrue(elapsed >= 30, "Thời gian phải bao gồm handler, không chỉ thời gian ghi socket.");
+            foreach (var secret in new[] { "session-secret", "password-secret", "response-secret", "new-secret", "private-user", "private-error-detail", "private-exception-detail", "private-malformed-payload", "LOG-INJECTION" })
                 Assert.IsFalse(log.Contains(secret), $"Log không được chứa {secret}.");
-            foreach (var detail in new[] { "conn-", "request=", "bytes=", "client=", "server=", "status=" })
+            foreach (var detail in new[] { "Đang xử lý", "Kết quả:", "LISTEN", "request=", "bytes=", "client=", "server=", "status=" })
                 Assert.IsFalse(log.Contains(detail), $"Log không nên chứa metadata chi tiết {detail}.");
         }
         finally

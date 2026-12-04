@@ -13,34 +13,56 @@ namespace QuanLyTro.Server;
 
 public static class Program
 {
-    public static async Task Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         var opts = ServerOptions.FromEnvironment();
-        Console.WriteLine($"QuanLyTro Server — TCP {opts.DisplayEndpoint} | packet {opts.MaxPacketBytes} bytes");
         Console.WriteLine($"Server IP LAN: {GetLocalIpv4()}");
 
+        // Phân tích trước khi mở kết nối: sai tuỳ chọn thì báo gọn, không in stack trace hay giá trị trong chuỗi.
+        try { _ = new MySqlConnector.MySqlConnectionStringBuilder(opts.ConnectionString); }
+        catch (ArgumentException)
+        {
+            Console.Error.WriteLine("QUANLYTRO_CONN không hợp lệ. Server chưa khởi động.");
+            Console.Error.WriteLine("Kiểm tra tên và giá trị các tuỳ chọn trong QUANLYTRO_CONN (ví dụ Server, Port, Database, Uid, Pwd), rồi chạy lại server.");
+            return 1;
+        }
+
         var db = new Database(opts.ConnectionString);
-        await EnsureDatabaseExistsAsync(opts.ConnectionString);
-        Console.WriteLine("Khoi tao schema...");
-        await new SchemaInitializer(db).InitializeAsync();
-        Console.WriteLine("Schema OK.");
+        try
+        {
+            await EnsureDatabaseExistsAsync(opts.ConnectionString);
+            Console.WriteLine("Khoi tao schema...");
+            await new SchemaInitializer(db).InitializeAsync();
+            Console.WriteLine("Schema OK.");
+            await SeedDemoAsync(db);
+        }
+        catch (Exception ex) when (ex is SocketException or MySqlConnector.MySqlException { ErrorCode: MySqlConnector.MySqlErrorCode.UnableToConnectToHost })
+        {
+            Console.Error.WriteLine("Không thể kết nối MySQL. Server chưa khởi động.");
+            Console.Error.WriteLine("Hãy bật MySQL, kiểm tra địa chỉ và cổng trong QUANLYTRO_CONN (mặc định localhost:3306), rồi chạy lại server.");
+            return 1;
+        }
+        catch (MySqlConnector.MySqlException ex)
+        {
+            Console.Error.WriteLine($"MySQL báo lỗi {ex.Number} khi khởi tạo cơ sở dữ liệu. Server chưa khởi động.");
+            return 1;
+        }
 
         var sessions = new SessionStore();
         var siteRepo = new SiteRepository(db);
         var roomRepo = new RoomRepository(db);
         var tenantRepo = new TenantRepository(db);
         var router = new RequestRouter(db, sessions, siteRepo, roomRepo, tenantRepo);
-        await SeedDemoAsync(db);
 
         var server = new TcpServer(opts, router.HandleAsync, sessions);
         await server.StartAsync(CancellationToken.None);
-        Console.WriteLine($"Server dang lang nghe tai {opts.DisplayEndpoint}. Nhan Ctrl+C de tat.");
 
         var exit = new TaskCompletionSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; exit.TrySetResult(); };
         await exit.Task;
         await server.StopAsync();
+        return 0;
     }
 
     private static string GetLocalIpv4()
@@ -94,6 +116,6 @@ public static class Program
         await db.ExecuteAsync(
             "INSERT INTO ho_so_khach_thue (tai_khoan_id, cccd, ngay_sinh, so_dien_thoai, que_quan) SELECT id, @u, '2000-01-01', '0900000001', 'Da Nang' FROM tai_khoan WHERE ten_dang_nhap = @u",
             new { u = kt });
-        Console.WriteLine("Seed demo OK: chutro|chutro, quanly|quanly, letan|letan, nhanvien|nhanvien, congan|congan, 100000000001|100000000001");
+        Console.WriteLine("Seed demo OK: 6 tài khoản demo.");
     }
 }
