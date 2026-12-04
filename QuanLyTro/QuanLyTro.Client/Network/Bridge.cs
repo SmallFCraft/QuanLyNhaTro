@@ -22,6 +22,11 @@ public sealed class TcpClientTransport : IDisposable
 
     public bool IsConnected => _client?.Connected ?? false;
 
+    // ponytail: giữ mọi token từng bị thay đến khi tắt app; dọn theo tuổi nếu client sống rất lâu.
+    private readonly ConcurrentDictionary<string, byte> _replacedTokens = new(StringComparer.Ordinal);
+    public event Action<string>? SessionReplaced;
+    public bool IsSessionReplaced(string token) => _replacedTokens.ContainsKey(token);
+
     public TcpClientTransport(string? host = null, int? port = null)
     {
         _host = string.IsNullOrWhiteSpace(host)
@@ -133,6 +138,13 @@ public sealed class TcpClientTransport : IDisposable
         try
         {
             var resp = JsonSerializer.Deserialize<ResponsePacket>(bytes, JsonDefaults.Options);
+            if (resp is { SessionInvalid: true, RequestId: "" } &&
+                resp.Data is JsonElement { ValueKind: JsonValueKind.String } data && data.GetString() is { Length: > 0 } token)
+            {
+                _replacedTokens.TryAdd(token, 0);
+                SessionReplaced?.Invoke(token);
+                return;
+            }
             if (resp is not null && _pending.TryRemove(resp.RequestId, out var tcs))
                 tcs.TrySetResult(resp);
         }

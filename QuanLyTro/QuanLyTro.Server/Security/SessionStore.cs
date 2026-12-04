@@ -15,9 +15,22 @@ public sealed class SessionStore
 {
     private readonly ConcurrentDictionary<string, SessionInfo> _sessions = new(StringComparer.Ordinal);
 
+    private readonly object _loginLock = new();
+
+    public event Action<string>? SessionReplaced;
+
     public Task AddAsync(SessionInfo session)
     {
-        _sessions[session.Token] = session;
+        var replaced = new List<string>();
+        // ponytail: scan only on login; add an account index if session volume warrants it.
+        lock (_loginLock)
+        {
+            foreach (var (token, previous) in _sessions)
+                if (previous.TaiKhoanId == session.TaiKhoanId && _sessions.TryRemove(token, out _))
+                    replaced.Add(token);
+            _sessions[session.Token] = session;
+        }
+        foreach (var token in replaced) SessionReplaced?.Invoke(token);
         return Task.CompletedTask;
     }
 

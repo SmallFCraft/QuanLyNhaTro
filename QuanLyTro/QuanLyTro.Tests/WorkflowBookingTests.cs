@@ -46,7 +46,6 @@ public class WorkflowBookingTests
         await _sessions.AddAsync(new(_staff, "staff", VaiTroNguoiDung.NhanVien, null, null, "staff"));
         await _sessions.AddAsync(new(_tenant, "tenant", VaiTroNguoiDung.KhachThue, null, null, "tenant"));
         await _sessions.AddAsync(new(_other, "other", VaiTroNguoiDung.KhachThue, null, null, "other"));
-        await _sessions.AddAsync(new(_owner, "manager", VaiTroNguoiDung.QuanLy, _site + 1, null, "wrong-site"));
     }
 
     [TestCleanup]
@@ -370,6 +369,10 @@ public class WorkflowBookingTests
         Data(await Call(ActionNames.LichKiemTraDuyet, "reception", new { lichId }));
         await ViewedAsync(lichId);
         Data(await Call("DAT_LICH_CHUYEN_THUE", "reception", new { datLichId = id }));
+        var otherSite = await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('Other','Test')");
+        var manager = await User("manager", "QuanLy");
+        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@site WHERE id=@manager", new { site = otherSite, manager });
+        await _sessions.AddAsync(new(manager, "manager", VaiTroNguoiDung.QuanLy, otherSite, null, "wrong-site"));
         Assert.IsFalse((await Call("DAT_LICH_XAC_NHAN", "wrong-site", new { datLichId = id, cccd = "100000000011" })).Success);
         Assert.IsFalse((await Call("DAT_LICH_XAC_NHAN", "owner", new { datLichId = id, cccd = "100000000012" })).Success);
         var confirmed = Data(await Call("DAT_LICH_XAC_NHAN", "owner", new { datLichId = id, cccd = "100000000011" }));

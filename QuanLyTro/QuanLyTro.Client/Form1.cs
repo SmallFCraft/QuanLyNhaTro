@@ -23,6 +23,13 @@ public sealed partial class Form1 : Form
 
         _web = new Microsoft.Web.WebView2.WinForms.WebView2 { Dock = DockStyle.Fill };
         Controls.Add(_web);
+        _transport.SessionReplaced += token =>
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try { BeginInvoke(new Action(() => InvalidateSession(token))); }
+            catch (InvalidOperationException) { }
+        };
+        FormClosed += (_, _) => _transport.Dispose();
         Load += async (_, _) => await InitAsync();
     }
 
@@ -65,6 +72,14 @@ public sealed partial class Form1 : Form
         throw new DirectoryNotFoundException("Không tìm thấy Assets/wwwroot");
     }
 
+    private void InvalidateSession(string token)
+    {
+        if (IsDisposed || token != _token) return;
+        _token = null;
+        _vaiTro = null;
+        _web.CoreWebView2.Navigate("https://app.quanlytro.local/auth/index.html");
+    }
+
     private async void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         var requestId = "";
@@ -77,7 +92,31 @@ public sealed partial class Form1 : Form
                 ? d.Clone() : JsonSerializer.Deserialize<JsonElement>("{}");
 
             // Gói tin tới server và trả response về đúng requestId
-            var resp = await _transport.SendAsync(action, _token, JsonSerializer.Deserialize<object>(data.GetRawText()));
+            var requestToken = _token;
+            var resp = await _transport.SendAsync(action, requestToken, JsonSerializer.Deserialize<object>(data.GetRawText()));
+
+            if (resp.SessionInvalid && requestToken is not null)
+            {
+                InvalidateSession(requestToken);
+                return;
+            }
+            if (action == "DANG_NHAP" && resp.Success)
+            {
+                var session = JsonSerializer.SerializeToElement(resp.Data, JsonDefaults.Options);
+                _token = session.GetProperty("token").GetString();
+                _vaiTro = session.GetProperty("vaiTro").GetString();
+                // The push can arrive before this login continuation resumes on the UI thread.
+                if (_token is not null && _transport.IsSessionReplaced(_token))
+                {
+                    InvalidateSession(_token);
+                    return;
+                }
+            }
+            else if (action == "DANG_XUAT" && resp.Success && requestToken == _token)
+            {
+                _token = null;
+                _vaiTro = null;
+            }
 
             var payload = JsonSerializer.Serialize(new
             {
@@ -90,20 +129,6 @@ public sealed partial class Form1 : Form
                 vaiTro = _vaiTro,
             }, JsonDefaults.Options);
             _web.CoreWebView2.PostWebMessageAsJson(payload);
-
-            // Đăng nhập thành công → chuyển shell; đăng xuất → về login
-            if (action == "DANG_NHAP" && resp.Success)
-            {
-                using var ok = JsonDocument.Parse(JsonSerializer.Serialize(resp.Data!, JsonDefaults.Options));
-                _token = ok.RootElement.GetProperty("token").GetString();
-                _vaiTro = ok.RootElement.GetProperty("vaiTro").GetString();
-                // JS (auth.js/ui.js) tu dieu huong kem ?u=; Navigate o day se tao loat nap doi ERR_FILE_NOT_FOUND.
-            }
-            else if (action == "DANG_XUAT" && resp.Success)
-            {
-                _token = null;
-                _vaiTro = null;
-            }
         }
         catch (Exception ex)
         {

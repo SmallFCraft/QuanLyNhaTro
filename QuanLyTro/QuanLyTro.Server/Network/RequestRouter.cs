@@ -88,7 +88,7 @@ public sealed class RequestRouter
                     return Deny(packet.RequestId);
                 session = await _sessions.GetAsync(packet.Token);
                 if (session is null)
-                    return Deny(packet.RequestId);
+                    return ResponsePacket.InvalidSession(packet.RequestId);
                 var accounts = await _db.QueryAsync(
                     "SELECT vai_tro, khu_tro_id, bi_khoa FROM tai_khoan WHERE id=@id",
                     new { id = session.TaiKhoanId });
@@ -99,7 +99,7 @@ public sealed class RequestRouter
                     (string)account["vai_tro"]! != session.VaiTro.ToString() || currentSite != session.KhuTroId)
                 {
                     await _sessions.RemoveAsync(packet.Token);
-                    return Deny(packet.RequestId);
+                    return ResponsePacket.InvalidSession(packet.RequestId);
                 }
             }
 

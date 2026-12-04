@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using QuanLyTro.Server.Config;
+using QuanLyTro.Server.Security;
 using QuanLyTro.Shared.Protocol;
 
 namespace QuanLyTro.Server.Network;
@@ -16,15 +18,18 @@ public sealed class TcpServer
 {
     private readonly ServerOptions _opts;
     private readonly Func<RequestPacket, ClientContext, Task<ResponsePacket>> _handler;
+    private readonly SessionStore? _sessions;
     private TcpListener? _listener;
     private readonly List<ClientConnection> _clients = new();
     private readonly SemaphoreSlim _clientsLock = new(1, 1);
     private int _connectionSeq;
 
-    public TcpServer(ServerOptions opts, Func<RequestPacket, ClientContext, Task<ResponsePacket>> handler)
+    public TcpServer(ServerOptions opts, Func<RequestPacket, ClientContext, Task<ResponsePacket>> handler,
+        SessionStore? sessions = null)
     {
         _opts = opts;
         _handler = handler;
+        _sessions = sessions;
     }
 
     public async Task StartAsync(CancellationToken ct)
@@ -57,7 +62,7 @@ public sealed class TcpServer
             catch (ObjectDisposedException) { break; }
             catch (SocketException) { break; }
 
-            var conn = new ClientConnection(tcp, _opts, _handler, Interlocked.Increment(ref _connectionSeq));
+            var conn = new ClientConnection(tcp, _opts, _handler, Interlocked.Increment(ref _connectionSeq), _sessions);
             await _clientsLock.WaitAsync(ct);
             try { _clients.Add(conn); }
             finally { _clientsLock.Release(); }
@@ -79,20 +84,45 @@ public sealed class ClientConnection : IDisposable
     private readonly ServerOptions _opts;
     private readonly Func<RequestPacket, ClientContext, Task<ResponsePacket>> _handler;
     private readonly ClientContext _ctx;
+    private readonly SessionStore? _sessions;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly string _remoteAddress;
     private NetworkStream? _stream;
+    private string? _sessionToken;
 
     internal ClientConnection(TcpClient tcp, ServerOptions opts,
-        Func<RequestPacket, ClientContext, Task<ResponsePacket>> handler, int connId)
+        Func<RequestPacket, ClientContext, Task<ResponsePacket>> handler, int connId, SessionStore? sessions)
     {
         _tcp = tcp;
         _opts = opts;
         _handler = handler;
         _ctx = new ClientContext($"conn-{connId}");
+        _sessions = sessions;
         _stream = tcp.GetStream();
         _remoteAddress = SafeAddress(tcp.Client.RemoteEndPoint);
+        if (sessions is not null) sessions.SessionReplaced += OnSessionReplaced;
         Console.WriteLine($"Client kết nối: {_remoteAddress}");
+    }
+
+    private void OnSessionReplaced(string token)
+    {
+        if (token == Volatile.Read(ref _sessionToken)) _ = NotifySessionReplacedAsync(token);
+    }
+
+    private async Task NotifySessionReplacedAsync(string token)
+    {
+        var stream = _stream;
+        if (stream is null) return;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await WriteResponseAsync(stream, ResponsePacket.InvalidSession("") with { Data = token },
+                timeout.Token, "(phiên bị thay)");
+        }
+        catch (IOException) { }
+        catch (ObjectDisposedException) { }
+        catch (OperationCanceledException) { }
+        catch (SocketException) { }
     }
 
     internal async Task RunAsync(CancellationToken ct)
@@ -176,10 +206,27 @@ public sealed class ClientConnection : IDisposable
         _ = Task.Run(async () =>
         {
             ResponsePacket resp;
-            try { resp = await _handler(packet, _ctx); }
+            try
+            {
+                if (_sessions is not null && packet.Token is not null &&
+                    await _sessions.GetAsync(packet.Token) is not null)
+                    Interlocked.CompareExchange(ref _sessionToken, packet.Token, null);
+                resp = await _handler(packet, _ctx);
+                if (_sessions is not null && packet.Action == ActionNames.DANG_NHAP && resp.Success)
+                {
+                    var data = System.Text.Json.JsonSerializer.SerializeToElement(resp.Data, JsonDefaults.Options);
+                    Volatile.Write(ref _sessionToken, data.GetProperty("token").GetString());
+                }
+                else if (packet.Action == ActionNames.DANG_XUAT && resp.Success)
+                    Interlocked.CompareExchange(ref _sessionToken, null, packet.Token);
+            }
             catch (Exception ex) { resp = ResponsePacket.Fail(packet.RequestId, ex.Message); }
             var s = _stream;
             if (s is not null) await WriteResponseAsync(s, resp, CancellationToken.None, action);
+            // A concurrent login can replace this session before its response is sent.
+            if (_sessions is not null && packet.Action == ActionNames.DANG_NHAP && resp.Success &&
+                Volatile.Read(ref _sessionToken) is { } token && await _sessions.GetAsync(token) is null)
+                await NotifySessionReplacedAsync(token);
         });
     }
 
@@ -207,6 +254,8 @@ public sealed class ClientConnection : IDisposable
 
     public void Dispose()
     {
+        if (_sessions is not null) _sessions.SessionReplaced -= OnSessionReplaced;
+        _stream = null;
         try { _tcp.Close(); } catch { }
     }
 }

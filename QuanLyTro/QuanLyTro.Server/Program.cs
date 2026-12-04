@@ -33,7 +33,7 @@ public static class Program
         var router = new RequestRouter(db, sessions, siteRepo, roomRepo, tenantRepo);
         await SeedDemoAsync(db);
 
-        var server = new TcpServer(opts, router.HandleAsync);
+        var server = new TcpServer(opts, router.HandleAsync, sessions);
         await server.StartAsync(CancellationToken.None);
         Console.WriteLine($"Server dang lang nghe tai {opts.DisplayEndpoint}. Nhan Ctrl+C de tat.");
 
