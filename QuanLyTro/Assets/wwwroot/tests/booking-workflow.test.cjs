@@ -242,6 +242,30 @@ for (const role of ['QuanLy', 'LeTan']) {
   });
 }
 
+test('Ghi nhận khách đồng ý thuê dùng đúng nhãn và hộp xác nhận theo vai trò', async () => {
+  for (const role of ['QuanLy', 'ChuTro', 'LeTan']) {
+    let handler, dialog;
+    const receptionist = role === 'LeTan';
+    const label = receptionist ? 'Khách đồng ý thuê — chuyển quản lý' : 'Ghi nhận khách đồng ý thuê';
+    const host = { dataset: { role }, innerHTML: '' };
+    const ctx = {
+      document: { getElementById: id => id === 'rental-workflow' ? host : null, addEventListener(type, fn) { if (type === 'click') handler = fn; } },
+      window: { bridge: { call: async action => action === 'DAT_LICH_LAY'
+        ? [{ datLichId: 9, soPhong: '101', tenKhu: 'B', trangThai: 'HoanThanh', daChuyenThue: false }] : [] } },
+      esc: String, fmtDate: String, toast() {},
+      confirmDialog: async (message, title) => { dialog = { message, title }; return false; }
+    };
+    runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+    await ctx.window.RentalWorkflow.load();
+    assert.match(host.innerHTML, new RegExp(`data-rental="forward"[^>]*>${label}<`), role);
+    await handler({ target: { closest: () => ({ dataset: { rental: 'forward', id: '9' }, disabled: false }) } });
+    assert.equal(dialog.title, receptionist ? 'Chuyển yêu cầu thuê' : label, role);
+    assert.match(dialog.message, /Khách đã đồng ý thuê phòng này/, role);
+    if (receptionist) assert.match(dialog.message, /chuyển yêu cầu cho quản lý/);
+    else assert.doesNotMatch(dialog.message, /chuyển/i, role);
+  }
+});
+
 test('Chủ trọ có nút gửi điều khoản và ghi nhận cọc gắn đúng id hợp đồng', () => {
   const html = read('chutro/index.html');
   assert.match(html, /resendTerms\(selectedContractId\(\)\)/);

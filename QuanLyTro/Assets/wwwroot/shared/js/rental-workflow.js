@@ -31,7 +31,7 @@
         rows.map(row => {
           const id = Number(row.datLichId);
           let actions = '';
-          if (!row.daChuyenThue && ['DangLam', 'HoanThanh'].includes(row.trangThai)) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">Khách đồng ý thuê — chuyển quản lý</button>`;
+          if (!row.daChuyenThue && ['DangLam', 'HoanThanh'].includes(row.trangThai)) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${manager ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
           if (manager && row.daChuyenThue && !row.daXacNhan && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="confirm" data-id="${id}">Đối chiếu CCCD / tài khoản</button>`;
           if (manager && row.daXacNhan && !row.hopDongId && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="create" data-id="${id}">Lập hợp đồng</button>`;
           const contract = contracts.find(c => Number(c.id) === Number(row.hopDongId));
@@ -153,7 +153,11 @@
     try {
       const id = Number(button.dataset.id);
       if (button.dataset.rental === 'forward') {
-        if (!await confirmDialog('Khách đã đồng ý thuê phòng này và muốn chuyển yêu cầu cho quản lý?', 'Chuyển yêu cầu thuê')) return;
+        const manager = document.getElementById('rental-workflow')?.dataset.role !== 'LeTan';
+        const [message, title] = manager
+          ? ['Khách đã đồng ý thuê phòng này?', 'Ghi nhận khách đồng ý thuê']
+          : ['Khách đã đồng ý thuê phòng này và muốn chuyển yêu cầu cho quản lý?', 'Chuyển yêu cầu thuê'];
+        if (!await confirmDialog(message, title)) return;
         await call('DAT_LICH_CHUYEN_THUE', { datLichId: id }); await load();
       } else if (button.dataset.rental === 'confirm') await confirm(id);
       else if (button.dataset.rental === 'create') await create(id);
