@@ -68,15 +68,32 @@ public sealed class SuCoService
 
     public async Task<object> LayTheoKhuAsync(SessionInfo session, JsonElement data)
     {
-        if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId is null)
-            return Array.Empty<object>();
+        int? khuId;
+        int? nguoiBaoCaoId = null;
+        int? nhanVienId = null;
 
-        int? khuId = session.VaiTro == VaiTroNguoiDung.QuanLy
-            ? session.KhuTroId
-            : AccountService.GetOptionalInt(data, "khuTroId");
-        int? nguoiBaoCaoId = session.VaiTro == VaiTroNguoiDung.NhanVien ? session.TaiKhoanId : null;
+        if (session.VaiTro == VaiTroNguoiDung.KhachThue)
+        {
+            // Khách chỉ đọc báo cáo của chính mình; bỏ qua mọi bộ lọc trong payload.
+            khuId = null;
+            nguoiBaoCaoId = session.TaiKhoanId;
+        }
+        else if (session.VaiTro == VaiTroNguoiDung.NhanVien)
+        {
+            // Nhân viên: báo cáo mình gửi + sự cố tại phòng mình được giao.
+            khuId = null;
+            nhanVienId = session.TaiKhoanId;
+        }
+        else
+        {
+            if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId is null)
+                return Array.Empty<object>();
+            khuId = session.VaiTro == VaiTroNguoiDung.QuanLy
+                ? session.KhuTroId
+                : AccountService.GetOptionalInt(data, "khuTroId");
+        }
 
-        var rows = await _repo.LayTheoKhuAsync(khuId, nguoiBaoCaoId);
+        var rows = await _repo.LayTheoKhuAsync(khuId, nguoiBaoCaoId, nhanVienId);
         return rows.Select(r => new
         {
             id = Convert.ToInt32(r["id"]),
@@ -89,6 +106,8 @@ public sealed class SuCoService
             moTa = (string)r["mo_ta"]!,
             ketQua = r["ket_qua"] as string,
             tenNguoiBao = r["ten_nguoi_bao"] as string,
+            coTheXuLy = session.VaiTro is VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy ||
+                (session.VaiTro == VaiTroNguoiDung.NhanVien && Convert.ToInt32(r["duoc_phan_cong"]) == 1),
             taoLuc = Convert.ToDateTime(r["tao_luc"]).ToString("yyyy-MM-dd HH:mm"),
             xuLyXongLuc = r["xu_ly_xong_luc"] is null or DBNull
                 ? null
@@ -98,7 +117,7 @@ public sealed class SuCoService
 
     public async Task<object> CapNhatTrangThaiAsync(SessionInfo session, JsonElement data)
     {
-        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy))
+        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy or VaiTroNguoiDung.NhanVien))
             throw new NotFoundOrDeniedException();
 
         var suCoId = AccountService.GetInt(data, "suCoId");
@@ -122,8 +141,11 @@ public sealed class SuCoService
         var ketQua = string.IsNullOrWhiteSpace(ketQuaRaw) ? null : ketQuaRaw.Trim();
         if (ketQua is not null && ketQua.Length > 1000)
             throw new ValidationException("Kết quả xử lý tối đa 1000 ký tự.");
-        var affected = await _repo.CapNhatTrangThaiAsync(suCoId, trangThai, ketQua);
-        if (affected == 0) throw new BusinessRuleException("Không thể cập nhật trạng thái sự cố.");
+        if (session.VaiTro == VaiTroNguoiDung.NhanVien && trangThai == "DaXuLy" && ketQua is null)
+            throw new ValidationException("Vui lòng ghi kết quả xử lý trước khi hoàn tất.");
+        var affected = await _repo.CapNhatTrangThaiAsync(suCoId, trangThai, ketQua,
+            nhanVienId: session.VaiTro == VaiTroNguoiDung.NhanVien ? session.TaiKhoanId : null);
+        if (affected == 0) throw new BusinessRuleException("Không thể cập nhật sự cố. Vui lòng tải lại và kiểm tra phòng được giao.");
         return new { ok = true };
     }
 }

@@ -85,8 +85,9 @@ public static class DefaultPermissions
         {
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
             ActionNames.LichKiemTraCuaToi, ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
-            // M4b: nhan vien gui de xuat + bao su co + xem su co khu
+            // Nhân viên tiếp nhận và xử lý sự cố trong phạm vi phòng được giao.
             ActionNames.DeXuatTao, ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
+            ActionNames.SuCoCapNhatTrangThai,
         };
 
         // KhachThue: ho so + nghiep vu cua chinh minh.
@@ -101,8 +102,8 @@ public static class DefaultPermissions
             ActionNames.HopDongCuaToi, ActionNames.HopDongDongY, ActionNames.HopDongTuChoi, ActionNames.KhachThueNhanPhongQr,
             // M4a: khach thue chi xem hoa don phong cua minh
             ActionNames.HOA_DON_CUA_TOI,
-            // M4b: khach thue gui de xuat + bao su co phong cua minh
-            ActionNames.DeXuatTao, ActionNames.SuCoTao,
+            // M4b: khach thue gui de xuat + bao su co phong cua minh, va xem lai trang thai
+            ActionNames.DeXuatTao, ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
         };
 
         // CongAn: chi doc phong/phu luc tra cuu (M5 se cong luu tru chi doc).

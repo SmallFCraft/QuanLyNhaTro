@@ -122,6 +122,7 @@ async function openTenantBooking() {
 }
 
 function showCheckinScreen(show) {
+  show = show && tenantRoomId === null;
   const checkin = document.getElementById('tab-nhan-phong');
   const navTabs = document.getElementById('tenantTabs');
   const content = checkin ? checkin.parentElement : null;
@@ -146,7 +147,7 @@ function showCheckinScreen(show) {
     });
   }
   if (navTabs) navTabs.style.display = show ? 'none' : '';
-  document.getElementById('btnShowCheckin').hidden = show;
+  document.getElementById('btnShowCheckin').hidden = show || tenantRoomId !== null;
   document.getElementById('btnBackToOverview').hidden = tenantLoaded && tenantRoomId === null;
   syncTenantRoomHeader();
   if (!show) {
@@ -292,7 +293,7 @@ function takeCameraResumeFlag() {
 
 /** Sau khi tải lại vì quyền đã cấp: quay lại màn nhận phòng, mở tab Camera và tự bật. */
 function resumeCameraAfterReload() {
-  if (!takeCameraResumeFlag()) return;
+  if (!takeCameraResumeFlag() || tenantRoomId !== null) return;
   showCheckinScreen(true);
   switchCheckinTab('camera');
   toggleCamera(true);
@@ -773,6 +774,27 @@ function switchTenantTab(name) {
   document.querySelectorAll('.tenant-content > .tab-pane').forEach(p => {
     p.classList.toggle('active', p.id === `tab-${name}`);
   });
+  if (name === 'incidents') return loadTenantIncidents();
+}
+
+async function loadTenantIncidents() {
+  const body = document.getElementById('tenant-incidents-body');
+  if (!body) return;
+  try {
+    const rows = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
+    const statuses = { Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' };
+    const priorities = { Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' };
+    body.innerHTML = rows.map(row => `<tr>
+      <td data-label="Phòng">${esc(row.soPhong)}</td>
+      <td data-label="Mô tả" class="tenant-incident-copy">${esc(row.moTa)}</td>
+      <td data-label="Mức độ">${esc(priorities[row.mucDo] || row.mucDo)}</td>
+      <td data-label="Trạng thái"><span class="tag ${row.trangThai === 'DaXuLy' ? 'done' : 'warn'}">${esc(statuses[row.trangThai] || row.trangThai)}</span></td>
+      <td data-label="Thời gian gửi">${esc(row.taoLuc)}</td>
+      <td data-label="Kết quả xử lý" class="tenant-incident-copy">${esc(row.ketQua || 'Chưa có kết quả')}${row.xuLyXongLuc ? `<p class="tenant-muted">Hoàn tất: ${esc(row.xuLyXongLuc)}</p>` : ''}</td>
+    </tr>`).join('') || '<tr><td colspan="6">Bạn chưa gửi báo cáo sự cố nào.</td></tr>';
+  } catch (error) {
+    body.innerHTML = `<tr><td colspan="6" role="status">Không tải được báo cáo: ${esc(error.message)}. Vui lòng thử lại. <button type="button" class="btn btn-secondary" onclick="loadTenantIncidents()">Thử lại</button></td></tr>`;
+  }
 }
 
 /**
@@ -1071,7 +1093,10 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('pagehide', stopCamera);
   loadTenantInvoices().then(resumeCameraAfterReload);
   // ponytail: tự động làm mới toàn trang mỗi 30s + khi quay lại cửa sổ — thay nút sync tay.
-  startAutoRefresh(loadTenantInvoices, 30000);
+  startAutoRefresh(async () => {
+    await loadTenantInvoices();
+    if (tenantActiveTab === 'incidents' && tenantRoomId !== null) await loadTenantIncidents();
+  }, 30000);
 });
 
 // M4b: nút "Báo sự cố" của khách thuê gọi SU_CO_TAO (server tự xác định phòng từ session).
@@ -1120,6 +1145,7 @@ function openTenantReportIssueModal() {
       await window.bridge.call('SU_CO_TAO', { mucDo, moTa });
       UIChrome.closeModal();
       UIChrome.showToast('Đã gửi báo cáo sự cố thành công.');
+      await switchTenantTab('incidents');
     } catch (err) {
       UIChrome.showToast('Lỗi: ' + err.message);
       submitBtn.disabled = false;

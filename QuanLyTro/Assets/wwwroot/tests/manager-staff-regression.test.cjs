@@ -54,8 +54,11 @@ async function staffContext(taskRows) {
     setInterval: () => 0,
     console,
   };
+  const utilities = { window: {} };
+  runInNewContext(readFileSync(join(root, 'shared/js/ui.js'), 'utf8'), utilities);
+  ctx.esc = utilities.esc;
   runInNewContext(staffJs, ctx);
-  return { ctx, modals, calls, toasts };
+  return { ctx, document, modals, calls, toasts };
 }
 
 test('Nhân viên chọn phòng từ việc được giao và gửi SU_CO_TAO kèm phongId số', async () => {
@@ -79,6 +82,74 @@ test('Nhân viên chưa được giao phòng nào thì báo lỗi rõ, không m�
   await ctx.openStaffIssueModal();
   assert.equal(modals.length, 0);
   assert.match(toasts[0].msg, /chưa được giao phòng/);
+});
+
+test('Kỹ thuật thấy Tiếp nhận hoặc Hoàn tất đúng trạng thái và chỉ ở phòng được giao', async () => {
+  const { ctx, document } = await staffContext(tasks);
+  ctx.window.bridge.call = async () => [
+    { id: 21, soPhong: '101', tenKhuTro: 'Khu A', mucDo: 'Cao', moTa: '<b>Hỏng điện</b>', trangThai: 'Moi', coTheXuLy: true },
+    { id: 22, soPhong: '102', tenKhuTro: 'Khu B', mucDo: 'Thap', moTa: 'Rò nước', trangThai: 'DangXuLy', coTheXuLy: true },
+    { id: 23, soPhong: '103', mucDo: 'Thap', moTa: 'Đã xong', trangThai: 'DaXuLy', ketQua: '<img src=x onerror=alert(1)>', coTheXuLy: true },
+    { id: 24, soPhong: '104', mucDo: 'Thap', moTa: 'Báo cáo cũ ngoài phân công', trangThai: 'Moi', coTheXuLy: false },
+  ];
+  await ctx.napSuCo();
+  const html = document.els['incident-body'].innerHTML;
+  const action = /onclick="([^"]+)"[^>]*>(Tiếp nhận|Hoàn tất)<\/button>/g;
+  const buttons = Array.from(html.matchAll(action));
+  assert.deepEqual(buttons.map(match => match[2]), ['Tiếp nhận', 'Hoàn tất']);
+  assert.match(buttons[0][1], /21/);
+  assert.match(buttons[1][1], /22/);
+  assert.match(html, /Khu A/);
+  assert.match(html, /&lt;b&gt;Hỏng điện&lt;\/b&gt;/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(html, /<img|<b>Hỏng điện/);
+});
+
+test('Kỹ thuật tiếp nhận rồi ghi kết quả hoàn tất qua đúng action, không gọi quản lý duyệt', async () => {
+  const { ctx, document, modals } = await staffContext(tasks);
+  let status = 'Moi', result = '';
+  const sent = [];
+  ctx.window.bridge.call = async (action, data) => {
+    sent.push({ action, data: structuredClone(data) });
+    if (action === 'SU_CO_CAP_NHAT_TRANG_THAI') { status = data.trangThai; result = data.ketQua || ''; return { ok: true }; }
+    if (action === 'SU_CO_LAY_THEO_KHU') return [{ id: 21, soPhong: '101', mucDo: 'Cao', moTa: 'Hỏng điện', trangThai: status, ketQua: result, coTheXuLy: true }];
+    throw Error(`Action không thuộc luồng xử lý sự cố: ${action}`);
+  };
+  await ctx.napSuCo();
+  const click = () => {
+    const handler = document.els['incident-body'].innerHTML.match(/onclick="([^"]+)"[^>]*>(?:Tiếp nhận|Hoàn tất)<\/button>/)?.[1];
+    assert.ok(handler, 'phải có thao tác xử lý tương ứng trạng thái');
+    return runInNewContext(handler, ctx);
+  };
+  await click();
+  assert.deepEqual(sent.find(call => call.action === 'SU_CO_CAP_NHAT_TRANG_THAI').data, { suCoId: 21, trangThai: 'DangXuLy' });
+  assert.match(document.els['incident-body'].innerHTML, /Đang xử lý/);
+  await click();
+  assert.equal(modals.length, 1);
+  assert.equal(modals[0].fields[0].name, 'ketQua');
+  assert.equal(modals[0].fields[0].required, true);
+  await modals[0].onSubmit({ ketQua: 'Đã thay cầu dao' });
+  assert.deepEqual(sent.filter(call => call.action === 'SU_CO_CAP_NHAT_TRANG_THAI').map(call => call.data), [
+    { suCoId: 21, trangThai: 'DangXuLy' }, { suCoId: 21, trangThai: 'DaXuLy', ketQua: 'Đã thay cầu dao' },
+  ]);
+  assert.match(document.els['incident-body'].innerHTML, /Đã xử lý/);
+  assert.match(document.els['incident-body'].innerHTML, /Đã thay cầu dao/);
+  assert.doesNotMatch(document.els['incident-body'].innerHTML, />Hoàn tất<\/button>/);
+});
+
+test('Lỗi xử lý không báo thành công; lỗi tải sự cố xóa thao tác cũ và cho thử lại', async () => {
+  const { ctx, document, modals, toasts } = await staffContext(tasks);
+  ctx.window.bridge.call = async () => [{ id: 21, soPhong: '101', mucDo: 'Cao', moTa: 'Hỏng điện', trangThai: 'DangXuLy', coTheXuLy: true }];
+  await ctx.napSuCo();
+  runInNewContext(document.els['incident-body'].innerHTML.match(/onclick="([^"]+)"[^>]*>Hoàn tất<\/button>/)?.[1] || '', ctx);
+  assert.equal(modals.length, 1);
+  ctx.window.bridge.call = async () => { throw Error('Mất kết nối'); };
+  await assert.rejects(modals[0].onSubmit({ ketQua: 'Đã thay cầu dao' }), /Mất kết nối/);
+  assert.ok(toasts.every(toast => toast.kind !== 'ok'));
+  await ctx.napSuCo();
+  assert.match(document.els['incident-body'].innerHTML, /Mất kết nối/);
+  assert.match(document.els['incident-body'].innerHTML, /Thử lại/);
+  assert.doesNotMatch(document.els['incident-body'].innerHTML, />Hoàn tất<\/button>/);
 });
 
 test('Điều hướng Quản lý chỉ hiện màn được chọn, kể cả khi đổi qua Đề xuất và Sự cố', async () => {
@@ -105,6 +176,24 @@ test('Điều hướng Quản lý chỉ hiện màn được chọn, kể cả k
     assert.deepEqual(buttons.filter(b => b['aria-current'] === 'page'), [buttons[index]]);
     assert.equal(main.scrollTop, 0);
   }
+});
+
+test('Mở Sự cố của Quản lý tải báo cáo mới thay vì giữ danh sách lúc đăng nhập', async () => {
+  let button;
+  const { ctx, document } = await managerContext(undefined, document => {
+    document.els.managerIncidentsList = makeElement('managerIncidentsList');
+    document.els['manager-incidents'] = { id: 'manager-incidents', parentElement: { scrollTop: 0 }, querySelector: () => null };
+    button = { getAttribute: () => 'manager-incidents', classList: { toggle() {} }, setAttribute() {},
+      addEventListener(event, listener) { this[event] = listener; } };
+    const query = document.querySelectorAll;
+    document.querySelectorAll = selector => selector === '.nav-btn[data-manager-pane]' ? [button] : query(selector);
+  });
+  assert.match(document.els.managerIncidentsList.innerHTML, /Không có sự cố/);
+  ctx.window.bridge.call = async action => action === 'SU_CO_LAY_THEO_KHU'
+    ? [{ id: 91, soPhong: 'A5', mucDo: 'Cao', trangThai: 'Moi', moTa: 'Báo cáo mới từ khách thuê' }]
+    : action === 'KHU_TRO_LAY_TAT_CA' ? [{ id: 1, tenKhuTro: 'Khu A' }] : [];
+  await button.click();
+  assert.match(document.els.managerIncidentsList.innerHTML, /Báo cáo mới từ khách thuê/);
 });
 
 const rooms = [

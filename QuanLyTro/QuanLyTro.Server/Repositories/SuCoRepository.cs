@@ -22,18 +22,23 @@ public sealed class SuCoRepository
               )",
             new { p = phongId, nb = nguoiBaoCaoId, md = mucDo, mt = moTa, requireAssignment });
 
-    public Task<List<Dictionary<string, object?>>> LayTheoKhuAsync(int? khuTroId, int? nguoiBaoCaoId) =>
+    public Task<List<Dictionary<string, object?>>> LayTheoKhuAsync(int? khuTroId, int? nguoiBaoCaoId, int? nhanVienId = null) =>
         _db.QueryAsync(
             $@"SELECT sc.*, p.so_phong, p.khu_tro_id, khu.ten_khu_tro,
-                      tk.ho_ten AS ten_nguoi_bao
+                      tk.ho_ten AS ten_nguoi_bao,
+                      EXISTS (SELECT 1 FROM lich_kiem_tra l
+                              WHERE l.phong_id = sc.phong_id AND l.nhan_vien_id = @nv) AS duoc_phan_cong
                FROM su_co sc
                JOIN phong p ON p.id = sc.phong_id
                JOIN khu_tro khu ON khu.id = p.khu_tro_id
                JOIN tai_khoan tk ON tk.id = sc.nguoi_bao_cao_id
                WHERE (@khu IS NULL OR p.khu_tro_id = @khu)
                  AND (@nb IS NULL OR sc.nguoi_bao_cao_id = @nb)
+                 AND (@nv IS NULL OR sc.nguoi_bao_cao_id = @nv OR EXISTS (
+                     SELECT 1 FROM lich_kiem_tra l
+                     WHERE l.phong_id = sc.phong_id AND l.nhan_vien_id = @nv))
                {OrderBy}",
-            new { khu = khuTroId, nb = nguoiBaoCaoId });
+            new { khu = khuTroId, nb = nguoiBaoCaoId, nv = nhanVienId });
 
     public Task<Dictionary<string, object?>?> GetByIdAsync(int id) =>
         _db.QueryAsync(
@@ -43,14 +48,18 @@ public sealed class SuCoRepository
                 new { id })
            .ContinueWith(t => (Dictionary<string, object?>?)t.Result.SingleOrDefault());
 
-    public Task<int> CapNhatTrangThaiAsync(int id, string trangThai, string? ketQua)
+    public Task<int> CapNhatTrangThaiAsync(int id, string trangThai, string? ketQua, int? nhanVienId = null)
     {
         var xuLyXong = trangThai == "DaXuLy" ? "NOW()" : "xu_ly_xong_luc";
         return _db.ExecuteAsync(
             $@"UPDATE su_co SET trang_thai = @tt, ket_qua = COALESCE(@kq, ket_qua),
                xu_ly_xong_luc = {xuLyXong}
-               WHERE id = @id",
-            new { tt = trangThai, kq = (object?)ketQua ?? DBNull.Value, id });
+               WHERE id = @id AND (@nv IS NULL OR (
+                   EXISTS (SELECT 1 FROM lich_kiem_tra l
+                           WHERE l.phong_id = su_co.phong_id AND l.nhan_vien_id = @nv)
+                   AND ((trang_thai = 'Moi' AND @tt = 'DangXuLy')
+                     OR (trang_thai = 'DangXuLy' AND @tt = 'DaXuLy'))))",
+            new { tt = trangThai, kq = (object?)ketQua ?? DBNull.Value, id, nv = nhanVienId });
     }
 
     public Task<int?> GetPhongIdAsync(int suCoId) =>

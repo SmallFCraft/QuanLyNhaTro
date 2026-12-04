@@ -212,15 +212,100 @@ public class RoleAuditRegressionTests
     }
 
     [TestMethod]
-    public async Task StaffIncident_ListsOnlyOwnReports()
+    public async Task StaffIncident_ListsOwnAndAssignedRoomReportsOnly()
     {
         var otherStaff = await AddAccount("audit-staff-2", VaiTroNguoiDung.NhanVien);
         await _db.ExecuteAsync("INSERT INTO su_co (phong_id,nguoi_bao_cao_id,muc_do,mo_ta) VALUES (@p,@nb,'Thap','Rò rỉ')", new { p = _room, nb = _staff });
         await _db.ExecuteAsync("INSERT INTO su_co (phong_id,nguoi_bao_cao_id,muc_do,mo_ta) VALUES (@p,@nb,'Cao','Của người khác')", new { p = _room, nb = otherStaff });
-        var mine = Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-staff", new { }));
-        Assert.AreEqual(1, mine.GetArrayLength());
-        Assert.AreEqual("Rò rỉ", mine[0].GetProperty("moTa").GetString());
-        Assert.AreEqual(2, Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-owner", new { })).GetArrayLength());
+        var tenantReport = Data(await Call(ActionNames.SuCoTao, "audit-tenant", new { mucDo = "KhanCap", moTa = "Khách báo hỏng điện" })).GetProperty("suCoId").GetInt32();
+        Data(await Call(ActionNames.SuCoTao, "audit-other", new { mucDo = "Cao", moTa = "Sự cố ngoài phòng được giao" }));
+        Assert.AreEqual(1, Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-staff", new { })).GetArrayLength());
+        await _db.ExecuteAsync("INSERT INTO lich_kiem_tra (phong_id,thoi_gian,trang_thai,nhan_vien_id) VALUES (@p,NOW(),'HoanThanh',@nv)", new { p = _room, nv = _staff });
+        var visible = Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-staff", new { nguoiBaoCaoId = _tenant, phongId = _otherRoom }));
+        Assert.AreEqual(3, visible.GetArrayLength());
+        Assert.IsTrue(visible.EnumerateArray().Any(x => x.GetProperty("id").GetInt32() == tenantReport));
+        Assert.IsTrue(visible.EnumerateArray().All(x => x.GetProperty("phongId").GetInt32() == _room));
+        Assert.AreEqual(4, Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-owner", new { })).GetArrayLength());
+        Data(await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = tenantReport, trangThai = "DangXuLy" }));
+    }
+
+    [TestMethod]
+    public async Task StaffIncident_ReceivesAndCompletesTenantReportWithoutManagerApproval()
+    {
+        var id = Data(await Call(ActionNames.SuCoTao, "audit-tenant", new { moTa = "Rò rỉ nước" })).GetProperty("suCoId").GetInt32();
+        await _db.ExecuteAsync("INSERT INTO lich_kiem_tra (phong_id,thoi_gian,trang_thai,nhan_vien_id) VALUES (@p,NOW(),'HoanThanh',@nv)", new { p = _room, nv = _staff });
+        var assigned = Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-staff", new { }));
+        Assert.IsTrue(assigned[0].GetProperty("coTheXuLy").GetBoolean());
+        Data(await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DangXuLy" }));
+        var history = Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-tenant", new { }));
+        Assert.AreEqual("DangXuLy", history[0].GetProperty("trangThai").GetString());
+        Data(await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DaXuLy", ketQua = "  Đã thay vòi nước  " }));
+        history = Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-tenant", new { }));
+        Assert.AreEqual("DaXuLy", history[0].GetProperty("trangThai").GetString());
+        Assert.AreEqual("Đã thay vòi nước", history[0].GetProperty("ketQua").GetString());
+        Assert.AreNotEqual(JsonValueKind.Null, history[0].GetProperty("xuLyXongLuc").ValueKind);
+        foreach (var token in new[] { "audit-owner", "audit-manager" })
+            Assert.AreEqual("DaXuLy", Data(await Call(ActionNames.SuCoLayTheoKhu, token, new { }))[0].GetProperty("trangThai").GetString());
+    }
+
+    [TestMethod]
+    public async Task StaffIncident_CannotHandleUnassignedRoomEvenOwnReportOrForgedScope()
+    {
+        var ownId = await _db.ExecuteAsync("INSERT INTO su_co (phong_id,nguoi_bao_cao_id,muc_do,mo_ta) VALUES (@p,@nb,'Thap','Báo cáo cũ')", new { p = _otherRoom, nb = _staff });
+        var own = Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-staff", new { }));
+        Assert.IsFalse(own[0].GetProperty("coTheXuLy").GetBoolean());
+        await _db.ExecuteAsync("INSERT INTO lich_kiem_tra (phong_id,thoi_gian,trang_thai,nhan_vien_id) VALUES (@p,NOW(),'HoanThanh',@nv)", new { p = _room, nv = _staff });
+        Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = ownId, trangThai = "DangXuLy", phongId = _room, nhanVienId = _staff, khuTroId = _site })).Success);
+        Assert.AreEqual("Moi", await _db.ScalarT<string>("SELECT trang_thai FROM su_co WHERE id=@id", new { id = ownId }));
+        var id = Data(await Call(ActionNames.SuCoTao, "audit-tenant", new { moTa = "Hỏng đèn" })).GetProperty("suCoId").GetInt32();
+        await AddAccount("audit-unassigned-staff", VaiTroNguoiDung.NhanVien);
+        Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-unassigned-staff", new { suCoId = id, trangThai = "DangXuLy", nhanVienId = _staff })).Success);
+        await _db.ExecuteAsync("DELETE FROM lich_kiem_tra WHERE nhan_vien_id=@nv", new { nv = _staff });
+        Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DangXuLy" })).Success);
+        Assert.AreEqual("Moi", await _db.ScalarT<string>("SELECT trang_thai FROM su_co WHERE id=@id", new { id }));
+    }
+
+    [TestMethod]
+    public async Task StaffIncident_ForwardOnlyAndPermissionRevocationRemainEnforced()
+    {
+        var id = Data(await Call(ActionNames.SuCoTao, "audit-tenant", new { moTa = "Hỏng điện" })).GetProperty("suCoId").GetInt32();
+        await _db.ExecuteAsync("INSERT INTO lich_kiem_tra (phong_id,thoi_gian,trang_thai,nhan_vien_id) VALUES (@p,NOW(),'HoanThanh',@nv)", new { p = _room, nv = _staff });
+        Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DaXuLy", ketQua = "Bỏ bước tiếp nhận" })).Success);
+        Data(await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DangXuLy" }));
+        Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "Moi" })).Success);
+        Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DaXuLy", ketQua = "   " })).Success);
+        Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DaXuLy", ketQua = new string('x', 1001) })).Success);
+        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "NhanVien", thuHoi = new[] { ActionNames.SuCoCapNhatTrangThai } }));
+        Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DaXuLy", ketQua = "Đã sửa" })).Success);
+        Assert.AreEqual("DangXuLy", await _db.ScalarT<string>("SELECT trang_thai FROM su_co WHERE id=@id", new { id }));
+    }
+
+    [TestMethod]
+    public async Task TenantIncident_HistoryIsPrivateAndShowsResolutionAcrossRoles()
+    {
+        var incidentId = Data(await Call(ActionNames.SuCoTao, "audit-tenant", new { mucDo = "Cao", moTa = "Rò rỉ vòi nước" })).GetProperty("suCoId").GetInt32();
+        var sameRoomTenant = await AddTenant("audit-roommate", "100000000105", _room);
+        Data(await Call(ActionNames.SuCoTao, "audit-roommate", new { moTa = "Báo cáo riêng của người ở cùng" }));
+        Data(await Call(ActionNames.SuCoTao, "audit-other", new { moTa = "Báo cáo ở khu khác" }));
+        foreach (var token in new[] { "audit-owner", "audit-manager", "audit-reception" })
+            Assert.IsTrue(Data(await Call(ActionNames.SuCoLayTheoKhu, token, new { })).EnumerateArray()
+                .Any(x => x.GetProperty("id").GetInt32() == incidentId), token);
+        await AddAccount("audit-other-manager", VaiTroNguoiDung.QuanLy, _otherSite);
+        Assert.IsFalse(Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-other-manager", new { khuTroId = _site })).EnumerateArray()
+            .Any(x => x.GetProperty("id").GetInt32() == incidentId));
+
+        foreach (var status in new[] { "DangXuLy", "DaXuLy" })
+        {
+            Data(await Call(ActionNames.SuCoCapNhatTrangThai, "audit-manager", new { suCoId = incidentId, trangThai = status, ketQua = "Đã thay vòi nước" }));
+            var history = Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-tenant", new { khuTroId = _otherSite, phongId = _otherRoom, nguoiBaoCaoId = sameRoomTenant }));
+            Assert.AreEqual(1, history.GetArrayLength());
+            Assert.AreEqual(incidentId, history[0].GetProperty("id").GetInt32());
+            Assert.AreEqual(status, history[0].GetProperty("trangThai").GetString());
+            Assert.AreEqual("Đã thay vòi nước", history[0].GetProperty("ketQua").GetString());
+            if (status == "DaXuLy") Assert.AreNotEqual(JsonValueKind.Null, history[0].GetProperty("xuLyXongLuc").ValueKind);
+        }
+        Assert.AreEqual(0, Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-pending", new { })).GetArrayLength());
+        Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-tenant", new { suCoId = incidentId, trangThai = "DaXuLy" })).Success);
     }
 
     [TestMethod]

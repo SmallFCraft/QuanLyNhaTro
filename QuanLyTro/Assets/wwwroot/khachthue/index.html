@@ -6,7 +6,7 @@
   <title>Sổ phòng của tôi — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="../shared/css/base.css?v=2" />
-  <link rel="stylesheet" href="khachthue.css?v=10" />
+  <link rel="stylesheet" href="khachthue.css?v=11" />
 </head>
 <body class="glass-role-compat tenant-page">
   <svg class="tenant-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -50,6 +50,7 @@
             <button type="button" id="tenant-tab-current" class="tab tenant-tab-btn" role="tab" aria-selected="false" aria-controls="tab-current" tabindex="-1" data-tab="current"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-bill"/></svg>Hóa đơn kỳ này</button>
             <button type="button" id="tenant-tab-history" class="tab tenant-tab-btn" role="tab" aria-selected="false" aria-controls="tab-history" tabindex="-1" data-tab="history"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-history"/></svg>Lịch sử</button>
             <button type="button" id="tenant-tab-utilities" class="tab tenant-tab-btn" role="tab" aria-selected="false" aria-controls="tab-utilities" tabindex="-1" data-tab="utilities"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-bolt"/></svg>Điện &amp; Nước</button>
+            <button type="button" id="tenant-tab-incidents" class="tab tenant-tab-btn" role="tab" aria-selected="false" aria-controls="tab-incidents" tabindex="-1" data-tab="incidents"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-alert"/></svg>Sự cố đã gửi</button>
           </div>
         </div>
       </div>
@@ -115,6 +116,12 @@
           <article class="card tenant-trend"><h3>Sản lượng ước tính theo kỳ</h3><p class="tenant-chart-note">Sản lượng ước tính theo đơn giá hiện tại, có thể chênh lệch khi đơn giá thay đổi. Điện và nước dùng thang riêng.</p><div id="util-charts"><p class="chart-empty">Biểu đồ sẽ hiển thị khi tải được dữ liệu.</p></div><div class="tenant-chart-legend"><span><i class="legend-electric"></i>Điện (kWh)</span><span><i class="legend-water"></i><span data-water-unit>Nước</span></span></div></article>
           <p class="tenant-muted tenant-footnote">Số liệu chi tiết của từng kỳ nằm trong <button type="button" class="tenant-text-link" onclick="switchTenantTab('history')">Lịch sử kỳ cước</button>.</p>
         </section>
+        <section id="tab-incidents" class="tab-pane" role="tabpanel" aria-labelledby="tenant-tab-incidents" tabindex="0">
+          <div class="tenant-section-heading"><div><h2>Sự cố đã gửi</h2><p class="tenant-muted">Theo dõi trạng thái và kết quả xử lý các báo cáo của bạn.</p></div></div>
+          <div class="card tenant-history">
+            <div class="tblwrap"><table class="tbl"><caption class="tenant-sr-only">Báo cáo sự cố của bạn</caption><thead><tr><th scope="col">Phòng</th><th scope="col">Mô tả</th><th scope="col">Mức độ</th><th scope="col">Trạng thái</th><th scope="col">Thời gian gửi</th><th scope="col">Kết quả xử lý</th></tr></thead><tbody id="tenant-incidents-body"><tr><td colspan="6">Đang tải báo cáo…</td></tr></tbody></table></div>
+          </div>
+        </section>
         <section id="tab-nhan-phong" class="tab-pane" aria-labelledby="checkinTitle" tabindex="0">
           <div class="tenant-checkin-layout">
             <div class="tenant-checkin-guide"><svg class="tenant-checkin-icon" aria-hidden="true"><use href="#ti-qr"/></svg><h2 id="checkinTitle">Nhận phòng của bạn</h2><p>Quét mã QR hoặc nhập PIN trên phiếu bàn giao để xác nhận nhận phòng.</p><ol><li>Chuẩn bị phiếu bàn giao từ chủ trọ.</li><li>Chọn ảnh QR, camera hoặc nhập PIN.</li><li>Chờ thông báo nhận phòng thành công.</li></ol><p class="tenant-muted">Mã chỉ dùng một lần. Không chia sẻ mã nhận phòng với người khác.</p>
@@ -163,6 +170,6 @@
   <script src="../shared/js/ui.js?v=3"></script>
   <script src="../shared/js/chrome.js?v=4"></script>
   <script src="../shared/js/vendor/jsqr.min.js?v=2"></script>
-  <script src="js/khach_thue.js?v=9"></script>
+  <script src="js/khach_thue.js?v=10"></script>
 </body>
 </html>

@@ -45,7 +45,7 @@ function renderViec() {
     const hanhDong = v.trangThai === 'DaDuyet'
       ? `<button class="btn btn-primary btn-sm" onclick="nhanViec(${v.id})"><i class="fas fa-hand-pointer"></i> Nhận việc</button>`
       : v.trangThai === 'DangLam'
-        ? `<button class="btn btn-primary btn-sm" onclick="hoanThanhViec(${v.id})"><i class="fas fa-check-double"></i> Hoàn thành</button>`
+        ? `<button class="btn btn-primary btn-sm" onclick="hoanThanhViec(${v.id})"><i class="fas fa-check" aria-hidden="true"></i> Hoàn thành</button>`
         : `<span class="pill ${tag}">${v.ketQua ? esc(v.ketQua) : '—'}</span>`;
     return `<tr>
       <td>${esc(v.tenKhu)} / <b>${esc(v.soPhong)}</b></td>
@@ -95,14 +95,52 @@ async function hoanThanhViec(id) {
 }
 
 async function napSuCo() {
+  const el = document.getElementById('incident-body');
+  if (!el) return;
   try {
     const rows = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
-    const el = document.getElementById('incident-body');
-    if (!el) return;
     el.innerHTML = rows.length
-      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.soPhong || '—')}</td><td>${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td><td>${esc(s.moTa || '')}</td><td>${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td></tr>`).join('')}</tbody></table></div>`
-      : '<p class="helper-text">Bạn chưa gửi sự cố nào.</p>';
+      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th><th>Kết quả xử lý</th><th>Thao tác</th></tr></thead><tbody>${rows.map(s => `<tr>
+          <td>${esc(s.tenKhuTro || '—')} / ${esc(s.soPhong || '—')}</td>
+          <td>${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td>
+          <td>${esc(s.moTa || '')}</td>
+          <td>${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td>
+          <td>${esc(s.ketQua || 'Chưa có kết quả')}</td>
+          <td>${s.coTheXuLy && s.trangThai === 'Moi'
+            ? `<button type="button" class="btn btn-primary btn-sm" onclick="tiepNhanSuCo(${Number(s.id)}, this)">Tiếp nhận</button>`
+            : s.coTheXuLy && s.trangThai === 'DangXuLy'
+              ? `<button type="button" class="btn btn-primary btn-sm" onclick="hoanTatSuCo(${Number(s.id)})">Hoàn tất</button>` : '—'}</td>
+        </tr>`).join('')}</tbody></table></div>`
+      : '<p class="helper-text">Không có sự cố nào tại các phòng bạn phụ trách.</p>';
+  } catch (err) {
+    el.innerHTML = `<p role="status">Không tải được sự cố: ${esc(err.message)}. <button type="button" class="btn btn-outline btn-sm" onclick="napSuCo()">Thử lại</button></p>`;
+    toast(err.message, 'err');
+  }
+}
+
+async function tiepNhanSuCo(suCoId, button) {
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+  try {
+    await window.bridge.call('SU_CO_CAP_NHAT_TRANG_THAI', { suCoId, trangThai: 'DangXuLy' });
+    toast('Đã tiếp nhận sự cố.', 'ok');
+    await napSuCo();
   } catch (err) { toast(err.message, 'err'); }
+  finally { if (button) button.disabled = false; }
+}
+
+function hoanTatSuCo(suCoId) {
+  openModal({
+    title: 'Hoàn tất sự cố',
+    submitLabel: 'Hoàn tất',
+    description: 'Ghi lại kết quả để khách thuê theo dõi. Chỉ hoàn tất khi đã xử lý xong.',
+    fields: [{ name: 'ketQua', label: 'Kết quả xử lý', type: 'textarea', required: true }],
+    onSubmit: async v => {
+      await window.bridge.call('SU_CO_CAP_NHAT_TRANG_THAI', { suCoId, trangThai: 'DaXuLy', ketQua: v.ketQua });
+      toast('Đã hoàn tất sự cố.', 'ok');
+      await napSuCo();
+    }
+  });
 }
 
 async function openStaffIssueModal() {

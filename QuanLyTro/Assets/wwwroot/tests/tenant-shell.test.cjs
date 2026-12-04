@@ -23,6 +23,27 @@ test('Mỗi cách nhận phòng có tab và điều khiển tương ứng, khôn
   assert.doesNotMatch(byId('qrPin'), /value="[^"]+"/);
 });
 
+test('Đã có phòng thì ẩn lối nhận phòng và không thể mở lại màn QR/PIN', () => {
+  const classes = new Set();
+  const checkin = { style: {}, classList: {
+    toggle: (name, on) => on ? classes.add(name) : classes.delete(name),
+    contains: name => classes.has(name),
+  }, querySelector: () => ({}) };
+  const elements = { 'tab-nhan-phong': checkin, tenantTabs: { style: {} }, btnShowCheckin: {}, btnBackToOverview: {} };
+  const ctx = { document: { addEventListener() {}, getElementById: id => elements[id] ?? null, querySelector: () => null } };
+  runInNewContext(js, ctx);
+  runInNewContext('tenantLoaded = true; tenantRoomId = 1;', ctx);
+  ctx.showCheckinScreen(false);
+  assert.equal(elements.btnShowCheckin.hidden, true, 'Khách đã cư trú không còn lối nhận phòng');
+  ctx.showCheckinScreen(true);
+  assert.equal(classes.has('active'), false, 'Không mở lại QR/PIN khi đã có phòng');
+  assert.equal(checkin.style.display, 'none');
+  assert.equal(elements.tenantTabs.style.display, '');
+  runInNewContext('tenantRoomId = null;', ctx);
+  ctx.showCheckinScreen(true);
+  assert.equal(classes.has('active'), true, 'Khách chưa có phòng vẫn nhận bằng QR/PIN');
+});
+
 test('Footer khách thuê hiển thị nhận diện tĩnh, không còn trạng thái phòng hay ghi chú đồng bộ', () => {
   const footer = html.match(/<footer class="tenant-footer">[\s\S]*?<\/footer>/)?.[0] ?? '';
   assert.match(footer, /Nhà trọ Ngũ Hành Sơn/);
@@ -207,6 +228,18 @@ test('Cấp quyền lần đầu tải lại đúng một lần và tiếp tục
   await new Promise(setImmediate);
   assert.equal(resumed.requests, 1, 'Chỉ dùng lại yêu cầu mở camera một lần');
   assert.equal(resumed.reloads, 0);
+});
+
+test('Đã có phòng thì cờ khôi phục camera không mở lại nhận phòng', async () => {
+  const storage = new Map([['tenant-camera-resume', '1']]);
+  const camera = cameraScreen('granted', storage, 'reload');
+  runInNewContext('tenantRoomId = 1; tenantLoaded = true;', camera.ctx);
+  camera.ctx.showCheckinScreen(false);
+  camera.ctx.resumeCameraAfterReload();
+  await new Promise(setImmediate);
+  assert.equal(camera.requests, 0, 'Không xin camera khi khách đã cư trú');
+  assert.equal(camera.elements.btnShowCheckin.hidden, true);
+  assert.equal(storage.has('tenant-camera-resume'), false, 'Dọn cờ khôi phục đã cũ');
 });
 
 test('Camera bật thì khung quét chạy, tắt thì dọn', async () => {

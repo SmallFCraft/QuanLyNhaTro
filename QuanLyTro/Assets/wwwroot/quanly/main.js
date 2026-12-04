@@ -601,6 +601,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     pane.parentElement.scrollTop = 0;
     pane.querySelector('h1')?.focus({ preventScroll: true });
     if (pane.id === 'manager-overview') loadOverview();
+    if (pane.id === 'manager-incidents') return loadOverview();
     if (pane.id === 'tab-phong') renderManagerRooms();
     if (pane.id === 'tab-khach_thue') renderManagerTenants();
   }));

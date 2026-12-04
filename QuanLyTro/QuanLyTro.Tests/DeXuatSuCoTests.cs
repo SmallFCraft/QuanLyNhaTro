@@ -461,10 +461,10 @@ public class DeXuatSuCoTests
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.DeXuatTao));
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.BaoCaoTongQuan));
 
-        // KhachThue: DE_XUAT_TAO, SU_CO_TAO
+        // KhachThue: gửi và xem lại báo cáo của chính mình.
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.KhachThue, ActionNames.DeXuatTao));
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.KhachThue, ActionNames.SuCoTao));
-        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.KhachThue, ActionNames.SuCoLayTheoKhu));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.KhachThue, ActionNames.SuCoLayTheoKhu));
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.KhachThue, ActionNames.BaoCaoTongQuan));
     }
 

@@ -147,6 +147,7 @@
 .tenant-page .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tenant-page .tbl th { padding: 17px 20px; color: var(--text-secondary); background: rgba(241,245,249,.8); font-size: 11px; font-weight: 400; text-align: left; }
 .tenant-page .tbl td { padding: 20px; border-top: 1px solid var(--tenant-line); }
+.tenant-incident-copy { max-width: 260px; overflow-wrap: anywhere; }
 .tenant-page .tbl .num { text-align: right; }
 .tenant-page .tbl tr.clickable-row:hover { background: #f1f6fd; }
 .tenant-invoice-link { padding: 5px 0; border: 0; background: transparent; color: #1D4ED8; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
@@ -328,7 +329,7 @@ body.tenant-page #modal-root > .toast { animation: tenant-toast-in .25s cubic-be
   .tenant-actions { width: 100%; }
   .tenant-actions .btn { flex: 1; min-height: 42px; padding: 7px 9px; font-size: 11px; gap: 6px; }
   .tenant-actions .tenant-icon { width: 17px; height: 17px; }
-  .tenant-page .tenant-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+  .tenant-page .tenant-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
   .tenant-page .tenant-tab-btn { min-height: 60px; padding: 6px 3px; flex-direction: column; justify-content: center; gap: 4px; font-size: 11px; line-height: 1.35; white-space: normal; text-align: center; }
   .tenant-tab-btn .tenant-icon { width: 16px; height: 16px; }
   .tenant-page .tenant-content { padding: 18px 16px 26px; }

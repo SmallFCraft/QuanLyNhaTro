@@ -53,5 +53,8 @@ public class PermissionMatrixTests
         // QuanLy reset password is exposed by its JS shell; KhachThue loads account payment config for QR.
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.TAI_KHOAN_DAT_LAI_MAT_KHAU));
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.KhachThue, ActionNames.CAU_HINH_LAY));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.SuCoCapNhatTrangThai));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.KhachThue, ActionNames.SuCoCapNhatTrangThai));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.SuCoCapNhatTrangThai));
     }
 }
