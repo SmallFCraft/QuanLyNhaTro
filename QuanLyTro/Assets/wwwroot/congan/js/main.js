@@ -187,10 +187,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.sidebar [data-police-tab]').forEach(btn => {
     btn.addEventListener('click', async () => {
       await loadPoliceTab(btn.dataset.policeTab);
-      if (btn.dataset.policeFilter) {
-        const filter = document.getElementById('p-res-status-filter');
-        if (filter) { filter.value = btn.dataset.policeFilter; filter.dispatchEvent(new Event('change')); }
-      }
       document.querySelectorAll('.sidebar .nav-btn').forEach(b => b.classList.toggle('active', b === btn));
       document.querySelector('.sidebar')?.classList.remove('open');
     });
@@ -201,9 +197,6 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelectorAll('.sidebar .nav-btn').forEach(b => b.classList.toggle('active', b === btn));
       document.querySelector('.sidebar')?.classList.remove('open');
     });
-  });
-  document.getElementById('policeSidebarExport')?.addEventListener('click', () => {
-    if (typeof exportCitizens === 'function') exportCitizens();
   });
 
   document.getElementById('policeSearchForm')?.addEventListener('submit', e => {

@@ -8,6 +8,7 @@ const wwwroot = join(__dirname, '..');
 const ownerHtml = readFileSync(join(wwwroot, 'chutro', 'index.html'), 'utf8');
 const ownerJs = readFileSync(join(wwwroot, 'chutro', 'js', 'main.js'), 'utf8');
 const residenceJs = readFileSync(join(wwwroot, 'congan', 'js', 'residence.js'), 'utf8');
+const policeHtml = readFileSync(join(wwwroot, 'congan', 'index.html'), 'utf8');
 const tagOf = (html, id) => [...html.matchAll(/<(\w+)\b[^>]*>/g)].map(([t]) => t).find(t => t.includes(`id="${id}"`)) || '';
 
 test('Sidebar chủ trọ có lối vào Người thuê dùng data-tab của bảng có thật', () => {
@@ -43,32 +44,76 @@ test('Kỳ cước dùng input tháng gốc và mặc định là tháng hiện 
   assert.equal(els['util-month'].value, '2025-01', 'Không được ghi đè kỳ người dùng đã chọn');
 });
 
-function loadResidence({ status = 'all', cache }) {
-  const captured = {};
+function loadResidence({ status = 'all', room = '', cache }) {
+  const captured = {}, body = {}, foot = {};
   const els = {
     'p-res-status-filter': { value: status },
-    'p-res-room-filter': { value: '' },
+    'p-res-room-filter': { value: room },
   };
   const ctx = {
     policeCache: cache,
     document: {
       getElementById: id => els[id] ?? null,
+      querySelector: selector => selector.endsWith('tbody') ? body : foot,
       createElement: () => ({ set href(v) { captured.href = v; }, get href() { return captured.href; }, set download(v) { captured.filename = v; }, click() {} }),
       body: { appendChild() {}, removeChild() {} },
     },
     URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} },
     Blob: class { constructor(parts) { captured.csv = parts.join(''); captured.type = arguments[1]?.type; } },
+    esc: value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])),
     fmtDateOnly: iso => String(iso).slice(8, 10) + '/' + String(iso).slice(5, 7) + '/' + String(iso).slice(0, 4),
     toast: (msg, kind) => { captured.toast = msg; captured.kind = kind; },
   };
   runInNewContext(residenceJs, ctx);
-  return { ctx, captured };
+  return { ctx, captured, els, body, foot };
 }
 
 const cache = [
   { hoTen: 'Trần Văn B', ngaySinh: '1995-05-05', cccd: '901', queQuan: 'Đà Nẵng, "QA"', soPhong: 'P101', daDangKyTamTru: true },
   { hoTen: 'Ngô Thị E', ngaySinh: '1996-06-06', cccd: '902', queQuan: 'Quảng Nam', soPhong: 'P102', daDangKyTamTru: false },
 ];
+
+test('Tạm trú có một lối vào và mặc định xem mọi trạng thái đăng ký', () => {
+  const links = [...policeHtml.matchAll(/<button\b[^>]*data-police-tab="residence"[^>]*>/g)];
+  assert.equal(links.length, 1, 'Không tách Chưa đăng ký thành mục menu riêng');
+  const filter = policeHtml.match(/<select\b[^>]*id="p-res-status-filter"[^>]*>([\s\S]*?)<\/select>/)?.[1] || '';
+  const values = [...filter.matchAll(/<option\b[^>]*value="([^"]*)"/g)].map(([, value]) => value);
+  assert.deepEqual(values, ['all', 'registered', 'unregistered']);
+  const { ctx, body } = loadResidence({ status: values[0], cache });
+  ctx.renderResidence(cache);
+  assert.match(body.innerHTML, /Trần Văn B/);
+  assert.match(body.innerHTML, /Ngô Thị E/);
+});
+
+test('Đổi trạng thái và phòng cập nhật cùng bảng tạm trú, không để lại dòng cũ', () => {
+  const { ctx, els, body, foot } = loadResidence({ cache });
+  for (const [status, room, names] of [
+    ['all', '', ['Trần Văn B', 'Ngô Thị E']],
+    ['registered', '', ['Trần Văn B']],
+    ['unregistered', '', ['Ngô Thị E']],
+    ['registered', 'P102', []],
+    ['all', 'P102', ['Ngô Thị E']],
+  ]) {
+    els['p-res-status-filter'].value = status;
+    els['p-res-room-filter'].value = room;
+    ctx.renderResidence(cache);
+    for (const person of cache) assert.equal(body.innerHTML.includes(person.hoTen), names.includes(person.hoTen));
+    assert.equal(foot.textContent, `Tổng: ${names.length} bản ghi`);
+    if (!names.length) assert.match(body.innerHTML, /Không có bản ghi/);
+  }
+});
+
+test('Xuất Đã đăng ký khớp bộ lọc phòng và trạng thái trên bảng', async () => {
+  const { ctx, captured, body } = loadResidence({ status: 'registered', room: 'P101', cache });
+  ctx.renderResidence(cache);
+  assert.match(body.innerHTML, /Trần Văn B/);
+  assert.doesNotMatch(body.innerHTML, /Ngô Thị E/);
+  await ctx.exportResidence();
+  assert.match(captured.csv, /"Trần Văn B"[\s\S]*"Đã đăng ký"/);
+  assert.doesNotMatch(captured.csv, /Ngô Thị E/);
+  assert.match(captured.filename, /^DaDangKyTamTru_\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.match(captured.toast, /Đã xuất 1 công dân đã đăng ký ra file CSV$/);
+});
 
 test('Xuất "Tất cả" ghi đúng trạng thái từng dòng, tên file trung tính và escape CSV', async () => {
   const { ctx, captured } = loadResidence({ status: 'all', cache });

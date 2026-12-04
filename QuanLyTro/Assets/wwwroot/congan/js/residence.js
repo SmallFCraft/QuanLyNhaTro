@@ -1,9 +1,9 @@
-// Tab Tạm trú (PM-04): mặc định chỉ người CHƯA đăng ký, đổi được qua dropdown trạng thái.
+// Tab Tạm trú (PM-04): dùng chung bộ lọc trạng thái và phòng cho bảng và CSV.
 function residenceRows(rows) {
   const room = document.getElementById('p-res-room-filter')?.value || '';
-  const all = document.getElementById('p-res-status-filter')?.value === 'all';
+  const status = document.getElementById('p-res-status-filter')?.value || 'all';
   return (rows || []).filter(t =>
-    (all || !t.daDangKyTamTru) &&
+    (status === 'all' || (status === 'registered' ? t.daDangKyTamTru : !t.daDangKyTamTru)) &&
     (!room || String(t.soPhong ?? '') === room));
 }
 
@@ -28,7 +28,7 @@ function renderResidence(rows) {
 
 async function exportResidence() {
   const pending = residenceRows(policeCache);
-  const all = document.getElementById('p-res-status-filter')?.value === 'all';
+  const status = document.getElementById('p-res-status-filter')?.value || 'all';
   if (pending.length === 0) {
     toast('Không có bản ghi phù hợp bộ lọc để xuất.', 'info');
     return;
@@ -48,10 +48,10 @@ async function exportResidence() {
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${all ? 'TamTru' : 'ChuaDangKyTamTru'}_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `${status === 'all' ? 'TamTru' : status === 'registered' ? 'DaDangKyTamTru' : 'ChuaDangKyTamTru'}_${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(a.href);
-  toast(`Đã xuất ${pending.length} công dân${all ? '' : ' chưa đăng ký'} ra file CSV`, 'ok');
+  toast(`Đã xuất ${pending.length} công dân${status === 'all' ? '' : status === 'registered' ? ' đã đăng ký' : ' chưa đăng ký'} ra file CSV`, 'ok');
 }

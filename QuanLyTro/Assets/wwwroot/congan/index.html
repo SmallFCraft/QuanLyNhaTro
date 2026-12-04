@@ -24,10 +24,8 @@
             <ul class="sidebar-nav">
               <li><button type="button" class="nav-btn active" data-police-tab="citizens" data-police-focus="polCccd"><span>Tra cứu công dân</span></button></li>
               <li><button type="button" class="nav-btn" data-police-tab="residence"><span>Tạm trú</span></button></li>
-              <li><button type="button" class="nav-btn" data-police-tab="residence" data-police-filter="unregistered"><span>Chưa đăng ký</span></button></li>
               <li><button type="button" class="nav-btn" data-police-tab="citizens"><span>Thống kê phường</span></button></li>
               <li><button type="button" class="nav-btn" data-police-tab="history"><span>Lịch sử biến động</span></button></li>
-              <li><button type="button" class="nav-btn" id="policeSidebarExport"><span>Xuất báo cáo</span></button></li>
             </ul>
           </aside>
           <div class="shell-main">
@@ -75,7 +73,7 @@
 <div id="ptab-residence" hidden>
         <div class="toolbar">
           <select class="inp" id="p-res-room-filter" style="width:170px" onchange="loadPoliceTab('residence')"><option value="">Tất cả phòng</option></select>
-          <select class="inp" id="p-res-status-filter" style="width:180px" onchange="loadPoliceTab('residence')"><option value="unregistered">Chỉ chưa đăng ký</option><option value="all">Tất cả</option></select>
+          <select class="inp" id="p-res-status-filter" aria-label="Trạng thái tạm trú" style="width:180px" onchange="loadPoliceTab('residence')"><option value="all">Tất cả</option><option value="registered">Đã đăng ký</option><option value="unregistered">Chưa đăng ký</option></select>
           <span class="spacer"></span>
           <button class="btn btn-outline btn-sm" onclick="exportResidence()"><i class="fas fa-file-export"></i> Xuất danh sách</button>
         </div>
@@ -129,9 +127,9 @@
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=3"></script>
   <script src="../shared/js/chrome.js?v=4"></script>
-  <script src="js/main.js?v=3"></script>
+  <script src="js/main.js?v=4"></script>
   <script src="js/citizens.js?v=2"></script>
-  <script src="js/residence.js?v=2"></script>
+  <script src="js/residence.js?v=3"></script>
   <script src="js/history.js?v=2"></script>
 </body>
 </html>
