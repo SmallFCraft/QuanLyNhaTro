@@ -1,83 +1,341 @@
-# Quản lý nhà trọ · Ngũ Hành Sơn, Đà Nẵng
+<div align="center">
 
-Ứng dụng Windows quản lý nhiều khu trọ cho đồ án **Lập trình mạng**. Khách có thể xem phòng trống và đặt lịch ngay khi mở ứng dụng, không cần tài khoản. Sau khi đăng nhập, mỗi vai trò có giao diện riêng để xử lý lịch hẹn, hợp đồng, hóa đơn hoặc hồ sơ cư trú.
+# Quản lý nhà trọ · Ngũ Hành Sơn
 
-[Chạy trên Windows](#chạy-trên-windows) · [Sáu vai trò](#sáu-vai-trò) · [Kiến trúc](#kiến-trúc) · [Kiểm thử](#kiểm-thử) · [Tài liệu](#tài-liệu)
+**Phần mềm quản lý nhiều khu trọ · 6 vai trò · Client–Server qua TCP**
 
-## Từ phòng trống đến lịch xem
+[![.NET 8](https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/8.0) [![Giao diện](https://img.shields.io/badge/Giao%20di%E1%BB%87n-HTML%20%C2%B7%20CSS%20%C2%B7%20JS%20trong%20WebView2-1B335F)](QuanLyTro/Assets/wwwroot) [![MySQL 8.0](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)](https://dev.mysql.com/downloads/mysql/8.0.html) [![MSTest](https://img.shields.io/badge/Test-MSTest-512BD4?logo=.net)](QuanLyTro/QuanLyTro.Tests) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-1. **Khách xem phòng** chọn một phòng trống, nhập họ tên, số điện thoại và thời gian muốn đến, rồi bấm **Gửi yêu cầu**. Máy chủ ghi yêu cầu đặt lịch và lịch kiểm tra tương ứng trong cùng một giao dịch. Lịch mới ở trạng thái *chờ duyệt*, chưa phải lịch đã xác nhận.
-2. **Lễ tân hoặc Quản lý** mở **Lịch kiểm tra**, duyệt hoặc từ chối yêu cầu. Với lịch đã duyệt, người điều phối có thể phân công nhân viên.
-3. **Nhân viên** mở **Việc được giao**, nhận việc và đánh dấu hoàn thành sau buổi xem phòng.
+Ứng dụng Windows quản lý nhiều khu trọ cho đồ án **Lập trình mạng**. Khách xem phòng trống và đặt lịch xem ngay khi mở ứng dụng, không cần tài khoản; sau khi đăng nhập, mỗi vai trò có giao diện riêng để xử lý lịch hẹn, hợp đồng, hóa đơn hoặc hồ sơ cư trú.
 
-## Chạy trên Windows
+[🚀 Bắt đầu](#bắt-đầu) · [🔑 Tài khoản mẫu](#tài-khoản-mẫu) · [👥 Vai trò](#vai-trò) · [🧩 Tính năng](#tính-năng) · [🏗️ Kiến trúc](#kiến-trúc) · [🧪 Kiểm thử](#kiểm-thử) · [📄 Tài liệu](#tài-liệu)
 
-Cần **.NET 8 SDK**, **Microsoft Edge WebView2 Runtime** và **MySQL 8.0** đang chạy. Mở PowerShell tại thư mục gốc của repo. Các lệnh sau dùng trực tiếp tệp `.csproj`; nếu dùng IDE hỗ trợ `.slnx`, có thể mở [solution QuanLyTro](QuanLyTro/QuanLyTro.slnx).
+</div>
 
-**1. Khởi động máy chủ.** Dùng tài khoản MySQL phát triển đã cấu hình, có quyền tạo cơ sở dữ liệu và khởi tạo schema. Nếu cấu hình trên máy khác mặc định, đặt biến môi trường `QUANLYTRO_CONN` bằng chuỗi kết nối của môi trường phát triển trong cửa sổ chạy server.
+## Bắt đầu
+
+### Yêu cầu
+
+| Phần mềm | Phiên bản | Dùng để |
+| :--- | :--- | :--- |
+| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/8.0) | 8.0 | Chạy server, client và bộ test |
+| [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) | Evergreen | Hiển thị giao diện trong cửa sổ WinForms |
+| [MySQL](https://dev.mysql.com/downloads/mysql/8.0.html) | 8.0 | Lưu trữ dữ liệu |
+| Git | bất kỳ | Tải mã nguồn |
+
+> [!TIP]
+> Windows 10/11 thường đã có sẵn WebView2 Runtime. Nếu cửa sổ ứng dụng mở ra nhưng trống trắng, hãy cài lại từ liên kết trong bảng trên.
+
+### Cài đặt
+
+Mở PowerShell, tải repo rồi vào thư mục gốc. **Mọi lệnh bên dưới đều chạy từ thư mục này.**
+
+```powershell
+git clone https://github.com/SmallFCraft/QuanLyNhaTro.git
+```
+
+```powershell
+cd QuanLyNhaTro
+```
+
+### Chạy ứng dụng
+
+**1. Bật MySQL**, rồi khởi động server:
 
 ```powershell
 dotnet run --project QuanLyTro/QuanLyTro.Server/QuanLyTro.Server.csproj
 ```
 
-Chờ thông báo máy chủ đang lắng nghe. Server tự tạo cơ sở dữ liệu nếu chưa có và khởi tạo schema. Tài khoản demo chỉ được tạo khi bảng `tai_khoan` còn trống.
+Server tự tạo cơ sở dữ liệu `quanly_nhatro` nếu chưa có, khởi tạo schema và tạo **6 tài khoản mẫu** khi bảng `tai_khoan` còn trống. Chờ đến khi thấy dòng `TCP sẵn sàng` rồi giữ nguyên cửa sổ này.
 
-**2. Nạp phòng mẫu nếu muốn thử đặt lịch.** Tài khoản demo không đi kèm danh sách phòng. Với DB phát triển mặc định `quanly_nhatro`, mở MySQL CLI từ thư mục gốc rồi nhập `SOURCE Database/seed_demo.sql` tại dấu nhắc `mysql>`. [Tập lệnh mẫu](Database/seed_demo.sql) tạo khu A, khu B và các phòng mẫu ở khu A; tập lệnh chọn đích `quanly_nhatro`, không đọc `QUANLYTRO_CONN`.
+**2. Nạp dữ liệu mẫu** để có khu trọ, phòng, hợp đồng và hóa đơn để thử nghiệm. Tài khoản mẫu không đi kèm phòng; không có bước này thì danh sách phòng trống sẽ rỗng. Mở MySQL CLI **tại thư mục gốc của repo**:
 
-**3. Mở ứng dụng** trong cửa sổ PowerShell thứ hai, cũng tại thư mục gốc. Giữ cửa sổ server đang chạy.
+```powershell
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -u root -p
+```
+
+Tại dấu nhắc `mysql>` nhập:
+
+```sql
+SOURCE Database/seed_demo.sql
+```
+
+[seed_demo.sql](Database/seed_demo.sql) thêm dữ liệu giả lập có nhãn `[Mẫu]`. Trên một cơ sở dữ liệu mới, sau khi đã tạo tài khoản mẫu, tập lệnh tạo 2 khu trọ, 6 phòng, 1 hợp đồng đang hiệu lực, 2 hóa đơn, 3 lịch xem phòng, 3 sự cố và 3 đề xuất.
+
+- **Chạy lại không ghi đè** dữ liệu bạn đã thao tác; tập lệnh tự nhận ra đã chạy rồi và thoát.
+- **Ghi cố định vào DB `quanly_nhatro`**, không đọc `QUANLYTRO_CONN`. Nếu server của bạn dùng DB khác, hãy đổi tên DB trong tệp trước khi chạy.
+- **Không tạo tài khoản** và cần đủ 4 tài khoản `chutro`, `quanly`, `letan`, `nhanvien` đúng vai trò; thiếu thì báo lỗi và dừng.
+- Trên DB **đã có dữ liệu**, tập lệnh chỉ bổ sung phần còn thiếu: dùng lại khu mà `quanly` đang quản lý (nếu có), và chỉ lập hợp đồng cho khách thuê demo `100000000001` khi tài khoản này chưa có phòng và chưa có lịch đặt nào.
+
+**3. Mở ứng dụng** trong cửa sổ PowerShell thứ hai:
 
 ```powershell
 dotnet run --project QuanLyTro/QuanLyTro.Client/QuanLyTro.Client.csproj
 ```
 
-Màn hình đầu tiên là **Xem phòng trọ quanh Ngũ Hành Sơn**. Để thử một trong sáu vai trò trên DB demo, chọn **Đăng nhập → Tài khoản demo**, chọn vai trò rồi bấm **Đăng nhập**. Khách thuê mới có thể dùng thẻ **Đăng ký khách thuê** thay vì dùng tài khoản mẫu.
+Màn hình đầu tiên là **Xem phòng trọ quanh Ngũ Hành Sơn** — khách có thể đặt lịch xem ngay, không cần đăng nhập. Muốn thử theo vai trò, bấm **Đăng nhập**.
 
-## Sáu vai trò
+> [!NOTE]
+> Giao diện chỉ hoạt động khi mở qua ứng dụng. Mở trực tiếp tệp `.html` bằng trình duyệt sẽ báo *"Vui lòng mở bằng ứng dụng Quản lý nhà trọ để sử dụng chức năng này."*, vì chỉ WebView2 mới nối được xuống server TCP.
 
-| Vai trò | Công việc theo quyền mặc định |
+### Cấu hình
+
+Server đọc cấu hình từ biến môi trường của **cửa sổ chạy server**:
+
+| Biến | Mặc định | Ý nghĩa |
+| :--- | :--- | :--- |
+| `QUANLYTRO_CONN` | `Server=localhost;Port=3306;Database=quanly_nhatro;Uid=root;CharSet=utf8mb4;AllowUserVariables=True;` | Chuỗi kết nối MySQL |
+| `QUANLYTRO_PORT` | `8888` | Cổng TCP của server |
+| `QUANLYTRO_MAX_PACKET` | `262144` | Giới hạn byte của mỗi gói tin (1024–3145728) |
+
+Máy đã đặt mật khẩu cho `root` hoặc đổi cổng MySQL thì đặt biến trước khi chạy server:
+
+```powershell
+$env:QUANLYTRO_CONN = "Server=localhost;Port=3306;Database=quanly_nhatro;Uid=root;Pwd=<mật khẩu MySQL của bạn>;CharSet=utf8mb4;AllowUserVariables=True;"
+```
+
+Client đọc `QUANLYTRO_HOST` (mặc định `127.0.0.1`) và `QUANLYTRO_PORT` (mặc định `8888`). Đổi cổng server thì phải đặt `QUANLYTRO_PORT` ở **cả hai** cửa sổ.
+
+## Tài khoản mẫu
+
+Server tạo sẵn **6 tài khoản** ở lần khởi động đầu tiên (khi bảng `tai_khoan` còn trống). **Mật khẩu trùng tên đăng nhập.**
+
+| Vai trò | Tên đăng nhập | Mật khẩu | Dùng để thử |
+| :--- | :--- | :--- | :--- |
+| 👑 **Chủ trọ** | `chutro` | `chutro` | Toàn bộ hệ thống: khu trọ, phòng, hợp đồng, hóa đơn, doanh thu, duyệt đề xuất, tài khoản, phân quyền, cấu hình nhận tiền |
+| 🧭 **Quản lý** | `quanly` | `quanly` | Phòng và người thuê trong khu được giao, lập hợp đồng, ghi điện nước, lập hóa đơn, duyệt lịch, gửi đề xuất |
+| 📇 **Lễ tân** | `letan` | `letan` | Tra cứu phòng, duyệt/từ chối/phân công lịch kiểm tra, ghi nhận sự cố |
+| 🛠️ **Nhân viên** | `nhanvien` | `nhanvien` | Nhận và hoàn thành việc xem phòng, xử lý sự cố của phòng được giao |
+| 🧑 **Khách thuê** | `100000000001` | `100000000001` | Xem hợp đồng và hóa đơn của mình, nhận phòng bằng QR/PIN, báo sự cố |
+| 🛡️ **Công an** | `congan` | `congan` | Tra cứu người ở theo phòng, lịch sử cư trú, xuất hồ sơ tạm trú |
+
+> [!IMPORTANT]
+> Các tài khoản trên chỉ dành cho **máy phát triển**. Tên đăng nhập của khách thuê là số CCCD; khách thuê thật tự đăng ký qua tab **Đăng ký khách thuê**, không cần tài khoản mẫu.
+
+**Cách đăng nhập nhanh:** ở màn hình đăng nhập, mở danh sách **Tài khoản demo**, chọn vai trò — tên đăng nhập và mật khẩu được điền tự động — rồi bấm **Đăng nhập**.
+
+Nếu cơ sở dữ liệu đã có tài khoản từ trước, server sẽ **không** tạo lại tài khoản mẫu. Muốn về trạng thái ban đầu, hãy xóa DB `quanly_nhatro` rồi chạy lại server.
+
+## Vai trò
+
+| Vai trò | Phạm vi công việc theo quyền mặc định |
 | :--- | :--- |
-| **Chủ trọ** | Quản lý phòng, hợp đồng, điện nước và hóa đơn; xem doanh thu, duyệt đề xuất, quản lý tài khoản và phân quyền. |
-| **Quản lý** | Quản lý phòng và người thuê trong khu được giao; cập nhật tạm trú, lập hợp đồng và hóa đơn, điều phối lịch. Không có báo cáo doanh thu toàn hệ thống. |
+| **Chủ trọ** | Được mọi thao tác trong hệ thống, kể cả quản lý tài khoản, phân quyền và xem doanh thu toàn hệ thống. |
+| **Quản lý** | Quản lý phòng và người thuê trong **khu được giao**; lập hợp đồng, ghi điện nước, lập hóa đơn, điều phối lịch. Không quản lý tài khoản, không phân quyền, không có báo cáo doanh thu toàn hệ thống. |
 | **Lễ tân** | Tra cứu phòng để tư vấn; duyệt, từ chối và phân công lịch kiểm tra; ghi nhận sự cố. |
-| **Nhân viên** | Xem lịch của mình, nhận và hoàn thành việc được giao; báo sự cố tại khu trọ. |
-| **Khách thuê** | Nhận phòng bằng QR/PIN, cập nhật liên hệ, xem hóa đơn của phòng mình và báo sự cố. |
-| **Công an** | Tra cứu người ở theo phòng, xem lịch sử cư trú và xuất hồ sơ tạm trú; không chỉnh sửa dữ liệu cư trú. |
+| **Nhân viên** | Xem việc được giao, nhận và hoàn thành việc xem phòng; xử lý sự cố của phòng được giao. |
+| **Khách thuê** | Đặt lịch, xem hợp đồng và hóa đơn của mình; nhận phòng bằng QR/PIN; gửi đề xuất, báo sự cố. |
+| **Công an** | Tra cứu người ở theo phòng, xem lịch sử cư trú và xuất hồ sơ tạm trú. **Chỉ đọc**, không chỉnh sửa dữ liệu cư trú. |
 
-Mã QR/PIN **nhận phòng** gắn với hợp đồng. Mã QR **thanh toán** trên hóa đơn dùng thông tin nhận tiền đã cấu hình; hiển thị mã không có nghĩa là hệ thống đã xác nhận thu tiền.
+Quyền được kiểm tra ở server theo nguyên tắc **deny-by-default**: thao tác không được cấp quyền sẽ bị từ chối. Chủ trọ có thể chỉnh ma trận quyền trong mục **Phân quyền**. Chi tiết nằm ở [ActionNames.cs](QuanLyTro/QuanLyTro.Shared/Protocol/ActionNames.cs) (83 action) và [DefaultPermissions.cs](QuanLyTro/QuanLyTro.Shared/Protocol/DefaultPermissions.cs).
+
+## Tính năng
+
+| Phân hệ | Những gì làm được |
+| :--- | :--- |
+| 🔐 **Tài khoản & phân quyền** | Đăng nhập, đăng ký khách thuê, đổi mật khẩu, khóa/mở khóa tài khoản, đặt lại mật khẩu, ma trận quyền theo vai trò |
+| 🏘️ **Khu trọ – Phòng – Người thuê** | Thêm/sửa/xóa khu trọ và phòng, phân công quản lý khu, hồ sơ khách thuê, tạm trú, chuyển phòng, trả phòng |
+| 📅 **Đặt lịch xem phòng** | Trang public không cần đăng nhập, nhận mã tra cứu, duyệt/từ chối, gán nhân viên, chuyển thành hợp đồng |
+| 📝 **Hợp đồng & nhận phòng** | Lập hợp đồng, điều khoản, ghi nhận tiền cọc, gia hạn/chấm dứt, phụ lục, nhận phòng bằng QR/PIN |
+| ⚡ **Điện nước & Hóa đơn** | Ghi chỉ số, tính tiền điện/nước, lập hóa đơn theo kỳ, đánh dấu đã thu, xem hóa đơn của phòng mình |
+| 🛠️ **Đề xuất & Sự cố** | Gửi đề xuất sửa chữa/mua sắm/sửa giá chờ chủ trọ duyệt; báo và xử lý sự cố theo phòng |
+| 👮 **Lưu trú** | Lịch sử biến động cư trú, tra cứu theo phòng, xuất hồ sơ tạm trú cho công an |
+| 📊 **Thống kê** | Doanh thu, tình trạng phòng và các chỉ số vận hành cho chủ trọ |
 
 ## Kiến trúc
 
 ```mermaid
 flowchart LR
-    UI["Giao diện WebView2"] -->|bridge.call| Client["WinForms"]
-    Client -->|JSON qua TCP| Server["Máy chủ C#"]
-    Server -->|SQL| DB[("MySQL")]
+    subgraph Client["Ứng dụng WinForms"]
+        UI["Giao diện<br/>HTML · CSS · JS"]
+        Bridge["Client C#<br/>TcpClientTransport"]
+        UI -- "window.bridge.call" --> Bridge
+    end
+    Bridge -- "JSON qua TCP<br/>(mỗi gói kết thúc bằng \\n)" --> Server["Máy chủ C#<br/>TcpServer · RequestRouter"]
+    Server -- "Session + RBAC" --> Services["Dịch vụ nghiệp vụ"]
+    Services -- "SQL" --> DB[("MySQL<br/>quanly_nhatro")]
 ```
 
-[HTML, CSS và JavaScript](QuanLyTro/Assets/wwwroot) chạy bên trong WinForms. Khi người dùng bấm **Gửi yêu cầu**, JavaScript gọi `window.bridge.call`; [client C#](QuanLyTro/QuanLyTro.Client/Network/Bridge.cs) gửi gói JSON qua TCP. Mỗi gói kết thúc bằng ký tự xuống dòng và có `requestId` để ghép phản hồi với yêu cầu. Giao diện không kết nối trực tiếp đến MySQL.
+Ứng dụng gồm 3 project chính trong [QuanLyTro.slnx](QuanLyTro/QuanLyTro.slnx):
 
-- [RequestRouter](QuanLyTro/QuanLyTro.Server/Network/RequestRouter.cs) chuyển yêu cầu đến dịch vụ nghiệp vụ. Với thao tác cần đăng nhập, máy chủ kiểm tra phiên và quyền; thao tác không được cấp quyền bị từ chối. [Danh mục action](QuanLyTro/QuanLyTro.Shared/Protocol/ActionNames.cs) và [ma trận quyền mặc định](QuanLyTro/QuanLyTro.Shared/Protocol/DefaultPermissions.cs) nằm trong project `Shared`.
-- [Cấu hình server](QuanLyTro/QuanLyTro.Server/Config/ServerOptions.cs) đọc `QUANLYTRO_CONN` (MySQL), `QUANLYTRO_PORT` (cổng TCP) và `QUANLYTRO_MAX_PACKET` (giới hạn byte mỗi gói). Client mặc định kết nối `127.0.0.1:8888`; chỉ đổi cổng phía server sẽ không đổi cổng phía client.
+| Project | Vai trò |
+| :--- | :--- |
+| [`QuanLyTro.Server`](QuanLyTro/QuanLyTro.Server) | Máy chủ TCP đa client, toàn bộ nghiệp vụ và phân quyền, truy cập MySQL |
+| [`QuanLyTro.Client`](QuanLyTro/QuanLyTro.Client) | WinForms + WebView2, chuyển tiếp yêu cầu từ giao diện xuống server |
+| [`QuanLyTro.Shared`](QuanLyTro/QuanLyTro.Shared) | Gói tin, danh mục action, ma trận quyền mặc định dùng chung |
+| [`QuanLyTro.Tests`](QuanLyTro/QuanLyTro.Tests) | Bộ kiểm thử MSTest |
+
+Giao diện web chạy trên host ảo `https://app.quanlytro.local` bên trong WebView2 và **không kết nối trực tiếp đến MySQL**. Mỗi lần người dùng thao tác:
+
+1. JavaScript gọi `window.bridge.call(action, data)` — xem [bridge.js](QuanLyTro/Assets/wwwroot/shared/js/bridge.js).
+2. WebView2 chuyển tin nhắn sang C# ([Form1.cs](QuanLyTro/QuanLyTro.Client/Form1.cs)), client đóng gói và gửi qua TCP với một `requestId` riêng ([Bridge.cs](QuanLyTro/QuanLyTro.Client/Network/Bridge.cs)).
+3. [TcpServer](QuanLyTro/QuanLyTro.Server/Network/TcpServer.cs) tách gói theo ký tự xuống dòng; [RequestRouter](QuanLyTro/QuanLyTro.Server/Network/RequestRouter.cs) kiểm tra phiên và quyền **trước khi** gọi dịch vụ nghiệp vụ.
+4. Phản hồi được gửi về đúng `requestId` và trả lại cho JavaScript.
+
+<details>
+<summary><strong>Ví dụ gói tin và luồng đặt lịch xem phòng</strong></summary>
+
+<br>
+
+Gói yêu cầu (client → server):
+
+```json
+{"requestId":"0123456789abcdef0123456789abcdef","action":"PHONG_LAY_TRONG_PUBLIC","token":null,"data":{}}
+```
+
+Gói phản hồi (server → client):
+
+```json
+{"requestId":"0123456789abcdef0123456789abcdef","success":true,"message":"","data":[]}
+```
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor K as Khách
+    participant L as Lễ tân
+    participant N as Nhân viên
+    participant Q as Quản lý
+    K->>Server: Đặt lịch xem phòng
+    Note over K,Server: Lịch ở trạng thái "Chờ duyệt"
+    K->>Server: Tra cứu bằng mã tra cứu
+    L->>Server: Duyệt lịch, gán nhân viên
+    N->>Server: Nhận việc, hoàn thành
+    Q->>Server: Chuyển thành hợp đồng
+```
+
+</details>
+
+### Luồng đặt lịch xem phòng
+
+1. **Khách** chọn phòng trống, nhập họ tên, số điện thoại, thời gian rồi bấm **Gửi yêu cầu**. Server ghi yêu cầu đặt lịch và lịch kiểm tra tương ứng, trả về **mã tra cứu**. Lịch mới ở trạng thái *Chờ duyệt*.
+2. **Lễ tân, Quản lý hoặc Chủ trọ** mở **Lịch kiểm tra**, duyệt hoặc từ chối, rồi gán nhân viên.
+3. **Nhân viên** mở **Việc được giao**, nhận việc và đánh dấu hoàn thành sau buổi xem.
+4. **Quản lý hoặc Chủ trọ** chuyển yêu cầu thành hợp đồng cho khách thuê.
+
+## Bảo mật
+
+- Mật khẩu băm bằng **PBKDF2-SHA256, 600.000 vòng**, salt riêng cho mỗi lần băm — xem [PasswordHasher.cs](QuanLyTro/QuanLyTro.Server/Security/PasswordHasher.cs).
+- Đăng nhập sai **5 lần liên tiếp** thì tài khoản bị tạm khóa **1 phút**.
+- Mỗi tài khoản chỉ giữ **một phiên**: đăng nhập ở nơi khác sẽ thay phiên cũ ngay lập tức.
+- Toàn bộ nghiệp vụ và kiểm tra quyền nằm ở server; giao diện không thể tự cấp quyền cho mình.
 
 ## Kiểm thử
 
 > [!WARNING]
-> Các test tích hợp **xóa rồi tạo lại `quanly_nhatro_test`** trên MySQL cục bộ. [TestDb](QuanLyTro/QuanLyTro.Tests/TestHelpers/TestDb.cs) dùng kết nối riêng, không đọc `QUANLYTRO_CONN`. Chỉ chạy trên máy phát triển có quyền tạo/xóa DB test; không lưu dữ liệu cần giữ trong DB này.
+> Bộ test tích hợp **xóa rồi tạo lại `quanly_nhatro_test`** trên MySQL cục bộ. [TestDb.cs](QuanLyTro/QuanLyTro.Tests/TestHelpers/TestDb.cs) dùng kết nối riêng (root, không mật khẩu) và không đọc `QUANLYTRO_CONN`. Chỉ chạy khi chắc chắn DB này dùng để test; không lưu dữ liệu cần giữ trong đó.
 
-Chạy bộ MSTest để kiểm tra giao thức TCP, phân quyền, nghiệp vụ và các ràng buộc của giao diện:
+Chạy toàn bộ bộ MSTest (cần MySQL đang bật):
 
 ```powershell
 dotnet test QuanLyTro/QuanLyTro.Tests/QuanLyTro.Tests.csproj
 ```
 
-Để chỉ kiểm tra cấu trúc HTML/JS mà không cần MySQL:
+Chỉ kiểm tra hợp đồng giao diện HTML/JS, **không cần MySQL**:
 
 ```powershell
 dotnet test QuanLyTro/QuanLyTro.Tests/QuanLyTro.Tests.csproj --filter "FullyQualifiedName~UiContractTests"
 ```
 
-Các test giao diện này đọc tệp nguồn, không mở cửa sổ WebView2. [RealServerE2E](QuanLyTro/QuanLyTro.Tests/E2E/RealServerE2E.cs) là bài kiểm tra riêng qua server thật ở cổng `8888` và được bỏ qua mặc định.
+Các test này đọc tệp nguồn chứ không mở cửa sổ WebView2. Ngoài ra còn có:
+
+| Cách chạy | Nội dung |
+| :--- | :--- |
+| [RealServerE2E.cs](QuanLyTro/QuanLyTro.Tests/E2E/RealServerE2E.cs) | Kiểm thử qua server TCP thật; bị bỏ qua mặc định, chạy thủ công khi cần |
+| `node --test "QuanLyTro/Assets/wwwroot/tests/*.test.cjs"` | 156 bài test JavaScript cho logic giao diện, chỉ cần Node.js |
+
+## Cấu trúc thư mục
+
+```
+QuanLyNhaTro/
+├── Database/
+│   └── seed_demo.sql              # Dữ liệu mẫu cho DB phát triển
+├── docs/                          # Kế hoạch đề tài, báo cáo, phân công
+├── QuanLyTro/
+│   ├── Assets/wwwroot/            # Giao diện: HTML/CSS/JS, mỗi vai trò một thư mục
+│   │   ├── auth/                  # Đăng nhập, đăng ký khách thuê
+│   │   ├── chutro/  quanly/  letan/
+│   │   ├── nhanvien/  khachthue/  congan/
+│   │   ├── datlich.html           # Trang public đặt lịch xem phòng
+│   │   ├── shared/                # bridge.js, CSS dùng chung
+│   │   └── tests/                 # Test JavaScript (node --test)
+│   ├── QuanLyTro.Client/          # WinForms + WebView2, gửi TCP
+│   ├── QuanLyTro.Server/          # TCP server, services, repositories, schema
+│   ├── QuanLyTro.Shared/          # Gói tin, action, ma trận quyền
+│   └── QuanLyTro.Tests/           # MSTest
+├── README.md
+└── LICENSE
+```
+
+## Câu hỏi thường gặp
+
+<details>
+<summary><strong>Đăng nhập không được, báo "Tên đăng nhập hoặc mật khẩu không đúng"</strong></summary>
+
+<br>
+
+Kiểm tra xem bạn đã dùng đúng tài khoản trong bảng [Tài khoản mẫu](#tài-khoản-mẫu) chưa — mật khẩu trùng tên đăng nhập. Nếu đã đổi mật khẩu hoặc khóa tài khoản khi thử nghiệm, hãy đăng nhập bằng `chutro` để đặt lại, hoặc xóa DB `quanly_nhatro` và chạy lại server để tạo lại tài khoản mẫu.
+
+</details>
+
+<details>
+<summary><strong>Mở ứng dụng thấy màn hình trống hoặc báo "Vui lòng mở bằng ứng dụng..."</strong></summary>
+
+<br>
+
+Cửa sổ trắng: chưa cài [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) — cài lại rồi mở lại ứng dụng. Thông báo *"Vui lòng mở bằng ứng dụng..."* xuất hiện khi mở tệp `.html` trực tiếp bằng trình duyệt; hãy chạy client bằng lệnh `dotnet run` như hướng dẫn.
+
+</details>
+
+<details>
+<summary><strong>Server báo "Không thể kết nối MySQL"</strong></summary>
+
+<br>
+
+MySQL chưa bật, hoặc chuỗi kết nối sai. Bật MySQL, rồi đặt `QUANLYTRO_CONN` đúng với máy của bạn ở cửa sổ chạy server trước khi chạy lệnh `dotnet run` (xem [Cấu hình](#cấu-hình)).
+
+</details>
+
+<details>
+<summary><strong>Không thấy phòng nào để đặt lịch</strong></summary>
+
+<br>
+
+Bạn chưa nạp [seed_demo.sql](Database/seed_demo.sql). Chạy tập lệnh như mục [Chạy ứng dụng](#chạy-ứng-dụng), hoặc đăng nhập `chutro` để tự thêm khu trọ và phòng.
+
+</details>
+
+<details>
+<summary><strong>Đăng nhập tài khoản <code>quanly</code> nhưng không thấy dữ liệu khu nào</strong></summary>
+
+<br>
+
+Tài khoản `quanly` chỉ thấy dữ liệu của khu mình được giao. Hãy chạy [seed_demo.sql](Database/seed_demo.sql): tập lệnh gán tài khoản này làm quản lý của khu mẫu (hoặc khu mà tài khoản đang quản lý sẵn). Nếu vẫn không thấy, đăng nhập `chutro` rồi vào **Khu trọ** để phân công quản lý.
+
+</details>
+
+<details>
+<summary><strong>Mã QR thanh toán trên hóa đơn có phải đã thu tiền?</strong></summary>
+
+<br>
+
+Không. Mã QR thanh toán dùng thông tin nhận tiền đã cấu hình; hiển thị mã không có nghĩa là hệ thống đã xác nhận thu tiền. **Đối soát tự động với SePay chưa được tích hợp** — chức năng đối soát hiện chỉ báo "chưa có nguồn giao dịch ngân hàng".
+
+</details>
 
 ## Tài liệu
 
-[Kế hoạch thực thi đề tài](docs/KEHOACH_THUC_THI_DE_TAI.md) · [Báo cáo đồ án (.docx)](docs/Bao_cao_QuanLyPhongTro.docx) · [Giấy phép MIT](LICENSE)
+| Tài liệu | Nội dung |
+| :--- | :--- |
+| [Kế hoạch thực thi đề tài](docs/KEHOACH_THUC_THI_DE_TAI.md) | Mục tiêu, phạm vi, thiết kế dữ liệu, giao thức TCP và phân quyền |
+| [Báo cáo đồ án](docs/Bao_cao_QuanLyPhongTro.docx) | Báo cáo tổng hợp của đồ án |
+| [Ghi chú giao diện WebView2](QuanLyTro/Assets/wwwroot/README_WEBVIEW2.md) | Nguyên tắc giao diện glassmorphism và các ID bắt buộc của shell khách thuê |
+| [Giấy phép MIT](LICENSE) | Điều khoản sử dụng mã nguồn |
+
+## Đóng góp
+
+Đồ án nhóm làm theo pull request: mỗi thành viên làm việc trên nhánh riêng, rồi mở PR vào `main`. Hãy chạy bộ test ở mục [Kiểm thử](#kiểm-thử) trước khi gửi PR.
+
+## Giấy phép
+
+Giấy phép [MIT](LICENSE) © 2026 Pham Huy. Ảnh minh họa trong [assets](QuanLyTro/Assets/wwwroot/assets) có nguồn và giấy phép riêng, ghi trong các tệp `*.credit.txt` cạnh ảnh.
