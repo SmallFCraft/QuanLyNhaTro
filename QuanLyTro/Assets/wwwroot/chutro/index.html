@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi-VN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="../shared/css/base.css?v=2" />
   <link rel="stylesheet" href="chutro.css?v=6" />
+  <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
 <body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -401,7 +402,10 @@
     <div class="page-header"><div>
       <h1 class="page-title">Khu trọ &amp; phân công quản lý</h1>
       <p class="page-subtitle">Chủ trọ phân công khu, quản lý tài khoản và duyệt đề xuất. Quản lý vận hành trong khu được giao.</p>
-    </div><button type="button" class="btn btn-outline" onclick="loadSiteAssignments()">Tải lại</button></div>
+    </div><div class="site-actions">
+      <button type="button" class="btn btn-outline" onclick="loadSiteAssignments()">Tải lại</button>
+      <button type="button" class="btn btn-primary" onclick="editSite()"><i class="fas fa-plus" aria-hidden="true"></i> Thêm khu trọ</button>
+    </div></div>
     <p class="helper-text">Mỗi khu có một quản lý; mỗi quản lý phụ trách một khu. Gán mới sẽ thay phân công cũ. Sau khi đổi khu, quản lý cần đăng nhập lại.</p>
     <div class="tblwrap" tabindex="0" role="region" aria-label="Phân công quản lý khu trọ"><table class="tbl">
       <thead><tr><th>Khu trọ</th><th>Địa chỉ</th><th>Quản lý phụ trách</th><th>Trạng thái khu</th><th>Thao tác</th></tr></thead>

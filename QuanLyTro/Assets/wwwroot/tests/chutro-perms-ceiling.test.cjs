@@ -64,6 +64,16 @@ test('Lưu không gửi cấp quyền ngoài trần và thu hồi quyền cũ ng
   assert.deepEqual(calls2, [{ VaiTro: 'QuanLy', ThuHoi: [], CapQuyen: ['PHONG_XOA'] }]);
 });
 
+test('Lưu lần đầu từ mặc định giữ đầy đủ quyền khi chọn lại và lưu lần hai', async () => {
+  const { ctx, calls } = await openPerms({ ...matrix, hieuLuc: [] });
+  runInNewContext('_permsDraft.add("PHONG_XOA")', ctx);
+  await ctx.saveRolePermissions();
+  ctx.selectPermsRole('QuanLy');
+  assert.deepEqual(Array.from(runInNewContext('[..._permsDraft].sort()', ctx)), [...ceiling].sort());
+  await ctx.saveRolePermissions();
+  assert.deepEqual(calls[1], { VaiTro: 'QuanLy', ThuHoi: [], CapQuyen: [] });
+});
+
 test('Không có hoTro thì không khóa quyền nào (tương thích máy chủ cũ)', async () => {
   const { groups } = await openPerms({ ...matrix, hoTro: undefined });
   assert.doesNotMatch(roomSection(groups.innerHTML), /\bdisabled\b/);

@@ -37,6 +37,7 @@ public sealed partial class Form1 : Form
     {
         var userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuanLyTro", "WebView2");
         Directory.CreateDirectory(userData);
+        _web.CreationProperties = new Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties { Language = "vi-VN" };
         await _web.EnsureCoreWebView2Async();
 
         var wwwroot = FindWwwroot();

@@ -80,7 +80,9 @@ function openModal({ title, fields, onSubmit, description = '', submitLabel = 'L
       ctrl = `<input class="inp" id="${id}" name="${esc(f.name)}" type="${f.type || 'text'}"
         value="${esc(f.value ?? '')}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.required ? ' required' : ''}>`;
     }
-    return `<div class="modal-row"><label for="${id}">${esc(f.label)}</label>${ctrl}</div>`;
+    const steps = f.type === 'date' && f.monthSteps ? `<div class="modal-date-steps">${f.monthSteps.map(months =>
+      `<button type="button" class="btn btn-outline btn-sm" data-months="${months}" data-date-field="${id}">+${months} tháng</button>`).join('')}</div>` : '';
+    return `<div class="modal-row"><label for="${id}">${esc(f.label)}</label>${ctrl}${steps}</div>`;
   }).join('');
 
   back.innerHTML = `
@@ -94,6 +96,17 @@ function openModal({ title, fields, onSubmit, description = '', submitLabel = 'L
       </form>
     </div>`;
 
+  (fields || []).filter(field => field.monthSteps).forEach(field => {
+    const input = back.querySelector('#mf_' + field.name);
+    back.querySelectorAll(`[data-date-field="mf_${field.name}"]`).forEach(button => {
+      button.addEventListener('click', () => {
+        const base = input.value || field.value;
+        if (!base) return;
+        input.value = addMonthsIso(base, Number(button.dataset.months));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
+  });
   const previous = document.activeElement;
   let submitting = false;
   const submit = back.querySelector('button[type="submit"]');

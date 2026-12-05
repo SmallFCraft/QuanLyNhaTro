@@ -234,3 +234,35 @@ test('Hướng dẫn riêng nằm dưới tiêu đề; nhãn nút theo thao tác
   assert.match(html, /Khách cần &lt;đồng ý&gt; lại\./);
   assert.match(html, /type="submit"[^>]*>Gửi điều khoản<\/button>/);
 });
+
+test('Chọn nhanh tháng cập nhật ô ngày đang chọn, phát change và không tự lưu', () => {
+  let back, clicks = [], changes = 0, submitted = false;
+  const input = { value: '2028-01-31', dispatchEvent(event) { assert.equal(event.type, 'change'); changes++; } };
+  const steps = [1, 3, 6, 12].map(months => ({ dataset: { months: String(months) },
+    addEventListener(type, handler) { assert.equal(type, 'click'); clicks.push(handler); } }));
+  const noop = { addEventListener() {}, focus() {} };
+  const ctx = { document: { activeElement: null, addEventListener() {},
+    getElementById: () => ({ appendChild() {} }),
+    createElement: () => (back = { innerHTML: '', addEventListener() {},
+      querySelector: selector => selector === '#mf_end' ? input : noop,
+      querySelectorAll: () => steps }) },
+    window: {}, Event,
+    addMonthsIso(value, months) {
+      assert.equal(value, input.value);
+      assert.ok([1, 3, 6, 12].includes(months));
+      return value === '2028-01-31' ? '2028-02-29' : '2028-06-15';
+    }
+  };
+  runInNewContext(uiJs, ctx);
+  ctx.openModal({ title: 'Gia hạn', fields: [{ name: 'end', label: 'Ngày', type: 'date', monthSteps: [1, 3, 6, 12] }],
+    onSubmit: () => { submitted = true; } });
+  assert.match(back.innerHTML, /type="button"[^>]*data-months="1"/);
+  assert.equal(clicks.length, 4);
+  clicks[0]();
+  assert.equal(input.value, '2028-02-29');
+  input.value = '2028-03-15';
+  clicks[1]();
+  assert.equal(input.value, '2028-06-15');
+  assert.equal(changes, 2);
+  assert.equal(submitted, false);
+});
