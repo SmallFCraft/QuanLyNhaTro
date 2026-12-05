@@ -201,7 +201,7 @@ public class TcpProtocolTests
             StringAssert.Contains(log, "WARN  conn-1 | (không xác định) | Thất bại |");
             StringAssert.Contains(log, "WARN  conn-1 | DAT_LICH_LAY | Phiên không hợp lệ |");
             StringAssert.Contains(log, "WARN  conn-1 | HOP_DONG_LAY_TAT_CA | Thất bại |");
-            StringAssert.Contains(log, "WARN  conn-1 | Phiên bị thay");
+            StringAssert.Contains(log, "WARN  conn-1 | Phiên bị thay | Tài khoản: private-user [QuanLy] | Lý do: tài khoản đăng nhập lại");
             StringAssert.Contains(log, "conn-1 | Client ngắt kết nối | 127.0.0.1");
             // Ai thực hiện: tên lấy từ phiên server đã xác thực (không phải từ gói tin), token lạ → ẩn danh.
             Assert.IsTrue(lines.Count(line => line.EndsWith("| (chưa đăng nhập)")) >= 3,

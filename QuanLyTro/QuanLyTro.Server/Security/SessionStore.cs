@@ -17,20 +17,20 @@ public sealed class SessionStore
 
     private readonly object _loginLock = new();
 
-    public event Action<string>? SessionReplaced;
+    public event Action<SessionInfo>? SessionReplaced;
 
     public Task AddAsync(SessionInfo session)
     {
-        var replaced = new List<string>();
+        var replaced = new List<SessionInfo>();
         // ponytail: scan only on login; add an account index if session volume warrants it.
         lock (_loginLock)
         {
             foreach (var (token, previous) in _sessions)
-                if (previous.TaiKhoanId == session.TaiKhoanId && _sessions.TryRemove(token, out _))
-                    replaced.Add(token);
+                if (previous.TaiKhoanId == session.TaiKhoanId && _sessions.TryRemove(token, out var removed))
+                    replaced.Add(removed);
             _sessions[session.Token] = session;
         }
-        foreach (var token in replaced) SessionReplaced?.Invoke(token);
+        foreach (var previous in replaced) SessionReplaced?.Invoke(previous);
         return Task.CompletedTask;
     }
 

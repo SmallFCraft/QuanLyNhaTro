@@ -112,12 +112,13 @@ public sealed class ClientConnection : IDisposable
         ServerLog.Write("INFO", $"{_ctx.ConnectionId} | Client kết nối | {_remoteAddress}");
     }
 
-    private void OnSessionReplaced(string token)
+    private void OnSessionReplaced(SessionInfo session)
     {
-        if (token == Volatile.Read(ref _sessionToken)) _ = NotifySessionReplacedAsync(token);
+        if (session.Token == Volatile.Read(ref _sessionToken))
+            _ = NotifySessionReplacedAsync(session.Token, SessionWho(session));
     }
 
-    private async Task NotifySessionReplacedAsync(string token)
+    private async Task NotifySessionReplacedAsync(string token, string who)
     {
         var stream = _stream;
         if (stream is null) return;
@@ -125,7 +126,7 @@ public sealed class ClientConnection : IDisposable
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             await WriteResponseAsync(stream, ResponsePacket.InvalidSession("") with { Data = token }, timeout.Token);
-            ServerLog.Write("WARN", $"{_ctx.ConnectionId} | Phiên bị thay");
+            ServerLog.Write("WARN", $"{_ctx.ConnectionId} | Phiên bị thay | Tài khoản: {who} | Lý do: tài khoản đăng nhập lại");
         }
         catch (IOException) { }
         catch (ObjectDisposedException) { }
@@ -216,6 +217,7 @@ public sealed class ClientConnection : IDisposable
         _ = Task.Run(async () =>
         {
             ResponsePacket resp;
+            string? loginWho = null;
             try
             {
                 if (_sessions is not null && packet.Token is not null &&
@@ -226,6 +228,7 @@ public sealed class ClientConnection : IDisposable
                 {
                     var data = System.Text.Json.JsonSerializer.SerializeToElement(resp.Data, JsonDefaults.Options);
                     Volatile.Write(ref _sessionToken, data.GetProperty("token").GetString());
+                    loginWho = LoginWho(data);
                 }
                 else if (packet.Action == ActionNames.DANG_XUAT && resp.Success)
                     Interlocked.CompareExchange(ref _sessionToken, null, packet.Token);
@@ -241,7 +244,7 @@ public sealed class ClientConnection : IDisposable
             // A concurrent login can replace this session before its response is sent.
             if (_sessions is not null && packet.Action == ActionNames.DANG_NHAP && resp.Success &&
                 Volatile.Read(ref _sessionToken) is { } token && await _sessions.GetAsync(token) is null)
-                await NotifySessionReplacedAsync(token);
+                await NotifySessionReplacedAsync(token, loginWho ?? "(không xác định)");
         });
     }
 
@@ -264,9 +267,17 @@ public sealed class ClientConnection : IDisposable
     private async Task<string> Who(string? token)
     {
         var session = token is null || _sessions is null ? null : await _sessions.GetAsync(token);
-        return session is null ? "(chưa đăng nhập)"
-            : $"{SafeText(session.TenDangNhap)} [{session.VaiTro}]";
+        return session is null ? "(chưa đăng nhập)" : SessionWho(session);
     }
+
+    private static string SessionWho(SessionInfo session) =>
+        $"{SafeText(session.TenDangNhap)} [{session.VaiTro}]";
+
+    // Nhánh đăng nhập bị thay trước khi kịp trả response: danh tính chỉ có trong response của handler thật.
+    private static string LoginWho(JsonElement data) =>
+        data.TryGetProperty("tenDangNhap", out var u) && data.TryGetProperty("vaiTro", out var v)
+            ? $"{SafeText(u.GetString() ?? "")} [{SafeText(v.GetString() ?? "")}]"
+            : "(không xác định)";
 
     private static string SafeText(string value) =>
         new string(value.Select(c => char.IsControl(c) ? '?' : c).ToArray());

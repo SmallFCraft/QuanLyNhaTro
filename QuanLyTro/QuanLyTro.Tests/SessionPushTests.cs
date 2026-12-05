@@ -74,22 +74,31 @@ public class SessionPushTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public async Task ReplacementBeforeLoginResponse_IsNotLost()
     {
+        var originalOutput = Console.Out;
+        using var output = new StringWriter();
+        var writer = TextWriter.Synchronized(output);
+        string ReadLog() { lock (writer) return output.ToString(); }
         var sessions = new SessionStore();
         var created = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var server = Server(sessions, async (packet, _) =>
         {
-            var session = Session(1);
+            var session = Session(1) with { TenDangNhap = "test\r\nFORGED-ROW" };
             await sessions.AddAsync(session);
             if (packet.Data.GetProperty("hold").GetBoolean())
             {
                 created.TrySetResult(session.Token);
                 await release.Task;
             }
-            return ResponsePacket.Ok(packet.RequestId, new { token = session.Token });
+            return ResponsePacket.Ok(packet.RequestId, new
+            {
+                token = session.Token, tenDangNhap = session.TenDangNhap, vaiTro = session.VaiTro.ToString()
+            });
         }, out var port);
+        Console.SetOut(writer);
         await server.StartAsync(CancellationToken.None);
         try
         {
@@ -104,8 +113,16 @@ public class SessionPushTests
             Assert.AreEqual(firstToken, Token(await firstLogin.WaitAsync(Timeout)));
             Assert.AreEqual(firstToken, await revoked.Task.WaitAsync(Timeout));
             Assert.IsNotNull(await sessions.GetAsync(latestToken));
+            const string expected = "Phiên bị thay | Tài khoản: test??FORGED-ROW [NhanVien] | Lý do: tài khoản đăng nhập lại";
+            Assert.IsTrue(SpinWait.SpinUntil(() => ReadLog().Contains(expected), Timeout), ReadLog());
+            Assert.IsFalse(ReadLog().Contains(firstToken) || ReadLog().Contains(latestToken));
         }
-        finally { release.TrySetResult(); await server.StopAsync(); }
+        finally
+        {
+            release.TrySetResult();
+            await server.StopAsync();
+            Console.SetOut(originalOutput);
+        }
     }
 
     [TestMethod]
