@@ -23,6 +23,7 @@ function authEnv() {
   const els = {};
   const el = id => els[id] ||= {
     value: '', textContent: '', listeners: {},
+    before() {}, closest() { return { append() {} }; },
     classList: { toggle() {} }, setAttribute() {}, focus() {},
     setSelectionRange(start) { this.selectionStart = start; },
     addEventListener(event, fn) { this.listeners[event] = fn; },

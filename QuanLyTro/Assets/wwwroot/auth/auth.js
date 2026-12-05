@@ -11,7 +11,15 @@ const ROLE_ROUTES = {
 // Tài khoản demo của dự án: mật khẩu trùng tên đăng nhập.
 const $ = id => document.getElementById(id);
 
-function showError(id, msg) { $(id).textContent = msg || ''; }
+const errorFields = {};
+function showError(id, msg) {
+  if (errorFields[id]) {
+    errorFields[id].setAttribute('aria-invalid', 'false');
+    delete errorFields[id];
+  }
+  $(id === 'registerError' ? 'btnRegister' : 'btnLogin').before($(id));
+  $(id).textContent = msg || '';
+}
 
 function switchAuthTab(mode) {
   const reg = mode === 'register';
@@ -33,6 +41,9 @@ let resendTimer;
 function registrationError(id, message) {
   showError('registerError', message);
   $(id).setAttribute('aria-describedby', id === 'regEmail' ? 'regEmailHint registerError' : 'registerError');
+  $(id).setAttribute('aria-invalid', 'true');
+  $(id).closest('.field').append($('registerError'));
+  errorFields.registerError = $(id);
   $(id).focus();
 }
 
@@ -40,7 +51,7 @@ function registrationData() {
   const data = {
     HoTen: $('regHoTen').value.trim(), NgaySinh: $('regNgaySinh').value,
     Cccd: $('regCccd').value.trim(), SoDienThoai: $('regSdt').value.trim(),
-    QueQuan: $('regQueQuan').value.trim(), NoiLamViec: $('regNoiLamViec').value.trim() || null,
+    QueQuan: $('regQueQuan').value.trim(),
     matKhau: $('regMatKhau').value, email: $('regEmail').value.trim()
   };
   const errors = [
@@ -145,7 +156,14 @@ async function doLogin() {
   showError('loginError');
   const tenDangNhap = $('loginUsername').value.trim();
   const matKhau = $('loginPassword').value;
-  if (!tenDangNhap || !matKhau) return showError('loginError', 'Vui lòng nhập tài khoản và mật khẩu.');
+  if (!tenDangNhap || !matKhau) {
+    showError('loginError', 'Vui lòng nhập tài khoản và mật khẩu.');
+    const first = !tenDangNhap ? $('loginUsername') : $('loginPassword');
+    first.setAttribute('aria-invalid', 'true');
+    errorFields.loginError = first;
+    first.focus();
+    return;
+  }
   const btn = $('btnLogin');
   loginSubmitting = true; btn.disabled = true;
   try {
@@ -181,10 +199,15 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('tabLogin').addEventListener('click', () => switchAuthTab('login'));
   $('tabRegister').addEventListener('click', () => switchAuthTab('register'));
-  $('togglePwdBtn').addEventListener('click', () => {
-    const p = $('loginPassword');
-    p.type = p.type === 'password' ? 'text' : 'password';
-  });
+  for (const [buttonId, inputId] of [['togglePwdBtn', 'loginPassword'], ['toggleRegPwdBtn', 'regMatKhau']]) {
+    $(buttonId).addEventListener('click', () => {
+      const input = $(inputId);
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      $(buttonId).setAttribute('aria-pressed', String(show));
+      $(buttonId).setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+    });
+  }
   $('demoAccountSelect').addEventListener('change', e => {
     const u = e.target.value;
     if (!u) return;
