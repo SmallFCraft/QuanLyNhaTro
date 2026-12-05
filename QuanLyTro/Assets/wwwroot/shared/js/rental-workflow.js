@@ -31,7 +31,8 @@
         rows.map(row => {
           const id = Number(row.datLichId);
           let actions = '';
-          if (!row.daChuyenThue && ['DangLam', 'HoanThanh'].includes(row.trangThai)) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${manager ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
+          // Chỉ chuyển thuê sau khi nhân viên ghi nhận khách đã xem phòng xong.
+          if (!row.daChuyenThue && row.trangThai === 'HoanThanh' && row.datLichId) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${manager ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
           if (manager && row.daChuyenThue && !row.daXacNhan && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="confirm" data-id="${id}">Đối chiếu CCCD / tài khoản</button>`;
           if (manager && row.daXacNhan && !row.hopDongId && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="create" data-id="${id}">Lập hợp đồng</button>`;
           const contract = contracts.find(c => Number(c.id) === Number(row.hopDongId));

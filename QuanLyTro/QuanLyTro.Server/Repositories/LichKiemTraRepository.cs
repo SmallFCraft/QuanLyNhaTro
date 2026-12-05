@@ -15,7 +15,7 @@ public sealed class LichKiemTraRepository
     public Task<List<Dictionary<string, object?>>> ListAsync(int? khuTroId) =>
         khuTroId is null
             ? _db.QueryAsync(
-                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, d.email, l.thoi_gian,
+                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, d.email, d.chuyen_thue_luc, l.thoi_gian,
                          l.trang_thai, l.nhan_vien_id, l.ket_qua, l.ly_do_tu_choi,
                          p.so_phong, p.khu_tro_id, k.ten_khu_tro AS ten_khu,
                          nv.ho_ten AS nhan_vien_ten, nv.chuyen_mon AS nhan_vien_chuyen_mon
@@ -27,7 +27,7 @@ public sealed class LichKiemTraRepository
                   ORDER BY FIELD(l.trang_thai, 'ChoDuyet', 'DaDuyet', 'DangLam', 'HoanThanh', 'TuChoi'),
                            l.thoi_gian DESC, l.id DESC")
             : _db.QueryAsync(
-                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, d.email, l.thoi_gian,
+                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, d.email, d.chuyen_thue_luc, l.thoi_gian,
                          l.trang_thai, l.nhan_vien_id, l.ket_qua, l.ly_do_tu_choi,
                          p.so_phong, p.khu_tro_id, k.ten_khu_tro AS ten_khu,
                          nv.ho_ten AS nhan_vien_ten, nv.chuyen_mon AS nhan_vien_chuyen_mon
@@ -97,7 +97,10 @@ public sealed class LichKiemTraRepository
                 SET trang_thai = @status, ly_do_tu_choi = @reason,
                     nhan_vien_id = COALESCE(@employee, nhan_vien_id)
                 WHERE id = @id AND trang_thai IN ('ChoDuyet', 'DaDuyet')
-                  AND (@required IS NULL OR trang_thai = @required)";
+                  AND (@required IS NULL OR trang_thai = @required)
+                  AND (@status = 'TuChoi' OR EXISTS (
+                    SELECT 1 FROM phong p JOIN khu_tro k ON k.id=p.khu_tro_id
+                    WHERE p.id=lich_kiem_tra.phong_id AND k.bi_ngung_hoat_dong=0))";
             cmd.Parameters.AddWithValue("@status", status);
             cmd.Parameters.AddWithValue("@reason", (object?)reason ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@employee", (object?)employeeId ?? DBNull.Value);

@@ -118,6 +118,43 @@ public class WorkflowBookingTests
     }
 
     [TestMethod]
+    public async Task ReceptionHandoff_OnlyAfterCompletedViewing_ExposesStateAndKeepsManagerBoundary()
+    {
+        var booked = Data(await Book("tenant"));
+        var id = booked.GetProperty("datLichId").GetInt32();
+        var lichId = booked.GetProperty("lichId").GetInt32();
+        Data(await Call(ActionNames.LichKiemTraDuyet, "reception", new { lichId }));
+        Data(await Call(ActionNames.LichKiemTraGanNv, "reception", new { lichId, nhanVienId = _staff }));
+        Data(await Call(ActionNames.LichKiemTraNhanViec, "staff", new { lichId }));
+        Assert.IsFalse((await Call(ActionNames.DatLichChuyenThue, "reception", new { datLichId = id })).Success,
+            "Phải ghi nhận khách xem xong trước khi chuyển yêu cầu thuê.");
+        Data(await Call(ActionNames.LichKiemTraHoanThanh, "staff", new { lichId, ketQua = "Khách đã xem xong." }));
+        var before = Data(await Call(ActionNames.LichKiemTraLay, "reception", new { }))[0];
+        Assert.AreEqual(id, before.GetProperty("datLichId").GetInt32());
+        Assert.IsFalse(before.GetProperty("daChuyenThue").GetBoolean());
+        Assert.IsFalse((await Call(ActionNames.DatLichChuyenThue, "staff", new { datLichId = id })).Success);
+        Data(await Call(ActionNames.DatLichChuyenThue, "reception", new { datLichId = id }));
+        Assert.IsTrue(Data(await Call(ActionNames.LichKiemTraLay, "reception", new { }))[0].GetProperty("daChuyenThue").GetBoolean());
+        Assert.IsFalse((await Call(ActionNames.DatLichChuyenThue, "reception", new { datLichId = id })).Success);
+        Assert.IsFalse((await Call(ActionNames.DatLichXacNhan, "reception", new { datLichId = id, cccd = "100000000011" })).Success);
+        Assert.IsFalse((await Call(ActionNames.HopDongTao, "staff", new { })).Success);
+    }
+
+    [TestMethod]
+    public async Task SuspendedSite_BlocksApprovalAssignmentAndHandoff_ButAllowsRejection()
+    {
+        var booked = Data(await Book("tenant"));
+        var id = booked.GetProperty("datLichId").GetInt32();
+        var lichId = booked.GetProperty("lichId").GetInt32();
+        Data(await Call(ActionNames.KHU_TRO_NGUNG_HOAT_DONG, "owner", new { khuTroId = _site }));
+        Assert.IsFalse((await Call(ActionNames.LichKiemTraDuyet, "reception", new { lichId })).Success);
+        Assert.IsFalse((await Call(ActionNames.LichKiemTraGanNv, "reception", new { lichId, nhanVienId = _staff })).Success);
+        Data(await Call(ActionNames.LichKiemTraTuChoi, "reception", new { lichId, lyDo = "Khu đã ngừng hoạt động." }));
+        Assert.AreEqual("TuChoi", await _db.ScalarT<string>("SELECT trang_thai FROM lich_kiem_tra WHERE id=@id", new { id = lichId }));
+        Assert.IsFalse((await Call(ActionNames.DatLichChuyenThue, "reception", new { datLichId = id })).Success);
+    }
+
+    [TestMethod]
     public async Task ContractConsentAndDeposit_GateEveryCheckinCode_AndRevisionInvalidatesConsent()
     {
         var booking = await ConfirmedBooking("tenant", "100000000011");

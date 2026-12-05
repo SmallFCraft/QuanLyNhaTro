@@ -156,13 +156,14 @@ public sealed class DatLichService
     public async Task<object> ForwardAsync(SessionInfo session, JsonElement data)
     {
         RequireStaff(session);
-        // Chỉ chuyển sau khi khách đã đến xem (đang xem hoặc xem xong); lịch mới duyệt thì chưa có quyết định thuê.
+        // Chỉ chuyển khi nhân viên đã ghi nhận buổi xem phòng hoàn tất.
         var n = await _repo.Db.ExecuteAsync(@"UPDATE dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id
+            JOIN khu_tro k ON k.id=p.khu_tro_id
             JOIN lich_kiem_tra l ON l.dat_lich_id=d.id SET d.chuyen_thue_luc=NOW()
-            WHERE d.id=@id AND l.trang_thai IN ('DangLam','HoanThanh')
+            WHERE d.id=@id AND l.trang_thai='HoanThanh' AND k.bi_ngung_hoat_dong=0
               AND d.chuyen_thue_luc IS NULL AND (@site IS NULL OR p.khu_tro_id=@site)",
             new { id = AccountService.GetInt(data, "datLichId"), site = session.VaiTro == VaiTroNguoiDung.QuanLy ? session.KhuTroId : null });
-        if (n == 0) throw new BusinessRuleException("Khách phải đến xem phòng và đồng ý thuê trước khi chuyển yêu cầu; kiểm tra phạm vi hoặc yêu cầu đã chuyển.");
+        if (n == 0) throw new BusinessRuleException("Nhân viên cần ghi nhận khách xem phòng xong và khách đồng ý thuê trước khi chuyển; kiểm tra phạm vi hoặc yêu cầu đã chuyển.");
         return new { ok = true };
     }
 

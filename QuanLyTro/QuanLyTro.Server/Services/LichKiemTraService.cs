@@ -223,6 +223,7 @@ public sealed class LichKiemTraService
         id = Convert.ToInt32(r["id"]),
         phongId = Convert.ToInt32(r["phong_id"]),
         datLichId = r["dat_lich_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["dat_lich_id"]),
+        daChuyenThue = withEmail && r.TryGetValue("chuyen_thue_luc", out var chuyenThue) && chuyenThue is not (null or DBNull),
         soPhong = (string)r["so_phong"]!,
         tenKhu = r.TryGetValue("ten_khu", out var tk) && tk is string s ? s : "",
         hoTen = r["ho_ten"] as string ?? "",

@@ -6,8 +6,8 @@ const LICH_TAG = {
   ChoDuyet:  ['Chờ duyệt', 'pill-amber'],
   DaDuyet:   ['Đã duyệt', 'pill-green'],
   TuChoi:    ['Đã từ chối', 'pill-red'],
-  DangLam:   ['Đang làm', 'pill-green'],
-  HoanThanh: ['Hoàn thành', 'pill-gray']
+  DangLam:   ['Đang xem phòng', 'pill-green'],
+  HoanThanh: ['Đã xem phòng', 'pill-gray']
 };
 
 let _activeTab = 'schedule';
@@ -53,11 +53,18 @@ function renderLich() {
       : l.trangThai === 'DaDuyet'
         ? `${l.nhanVienTen ? `<p>Đã giao: ${esc(l.nhanVienTen)}</p>` : ''}<select class="select" id="nv-${l.id}" aria-label="Nhân viên cho ${esc(l.tenKhu)} / ${esc(l.soPhong)}"${nhanVienCache.length ? '' : ' disabled'}>
              <option value="">— Chọn nhân viên —</option>
-             ${nhanVienCache.map(n => `<option value="${n.id}"${Number(n.id) === Number(l.nhanVienId) ? ' selected' : ''}>${esc(n.hoTen)} (${esc(({ KyThuat: 'Kỹ thuật', DonPhong: 'Dọn phòng', ThuTien: 'Thu tiền' })[n.chuyenMon] || n.chuyenMon)})</option>`).join('')}
+             ${nhanVienCache.map(n => {
+               const mon = ({ KyThuat: 'Kỹ thuật', DonPhong: 'Dọn phòng', ThuTien: 'Thu tiền' })[n.chuyenMon] || n.chuyenMon || '';
+               return `<option value="${n.id}"${Number(n.id) === Number(l.nhanVienId) ? ' selected' : ''}>${esc(n.hoTen)}${mon ? ` (${esc(mon)})` : ''}</option>`;
+             }).join('')}
            </select>
            <button class="btn btn-primary btn-sm" onclick="ganNv(${l.id})"${nhanVienCache.length ? '' : ' disabled'}><i class="fas fa-user-plus"></i> Phân công</button>
            <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})"><i class="fas fa-ban"></i> Từ chối</button>`
-        : `<span class="pill ${tag}">${l.nhanVienTen ? esc(l.nhanVienTen) : '—'}</span>`;
+        : `<span class="pill ${tag}">${l.nhanVienTen ? esc(l.nhanVienTen) : '—'}</span>${l.daChuyenThue
+          ? ' <span class="pill pill-green">Đã chuyển quản lý</span>'
+          : l.trangThai === 'HoanThanh' && l.datLichId
+            ? ` <button class="btn btn-primary btn-sm" onclick="chuyenThue(${Number(l.datLichId)})">Khách đồng ý thuê — chuyển quản lý</button>`
+            : ''}`;
     return `<tr>
       <td>${esc(l.tenKhu)} / <b>${esc(l.soPhong)}</b></td>
       <td>${esc(l.hoTen)}<br><span class="mono" style="font-size:11px">${esc(l.soDienThoai)}</span>${l.email ? `<br><span style="overflow-wrap:anywhere">${esc(l.email)}</span>` : ''}</td>
@@ -96,6 +103,16 @@ async function tuChoiLich(id) {
       await napLich();
     }
   });
+}
+
+/** Chuyển yêu cầu thuê cho quản lý sau khi nhân viên đã ghi nhận khách xem phòng xong. */
+async function chuyenThue(datLichId) {
+  if (!await confirmDialog('Khách đã xem phòng xong và đồng ý thuê phòng này?', 'Chuyển yêu cầu thuê cho quản lý')) return;
+  try {
+    await window.bridge.call('DAT_LICH_CHUYEN_THUE', { datLichId });
+    toast('Đã chuyển yêu cầu cho quản lý.', 'ok');
+    await napLich();
+  } catch (err) { toast(err.message, 'err'); }
 }
 
 async function ganNv(id) {

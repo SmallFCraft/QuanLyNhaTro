@@ -3,8 +3,8 @@ let viecCache = [];
 
 const VIEC_TAG = {
   DaDuyet:   ['Mới', 'pill-amber'],
-  DangLam:   ['Đang làm', 'pill-green'],
-  HoanThanh: ['Hoàn thành', 'pill-gray'],
+  DangLam:   ['Đang dẫn xem phòng', 'pill-green'],
+  HoanThanh: ['Đã xem phòng', 'pill-gray'],
   TuChoi:    ['Đã hủy', 'pill-red']
 };
 
@@ -45,14 +45,14 @@ function renderViec() {
     const hanhDong = v.trangThai === 'DaDuyet'
       ? `<button class="btn btn-primary btn-sm" onclick="nhanViec(${v.id})"><i class="fas fa-hand-pointer"></i> Nhận việc</button>`
       : v.trangThai === 'DangLam'
-        ? `<button class="btn btn-primary btn-sm" onclick="hoanThanhViec(${v.id})"><i class="fas fa-check" aria-hidden="true"></i> Hoàn thành</button>`
-        : `<span class="pill ${tag}">${v.ketQua ? esc(v.ketQua) : '—'}</span>`;
+        ? `<button class="btn btn-primary btn-sm" onclick="hoanThanhViec(${v.id})"><i class="fas fa-check" aria-hidden="true"></i> Ghi nhận xem xong</button>`
+        : '—';
     return `<tr>
       <td>${esc(v.tenKhu)} / <b>${esc(v.soPhong)}</b></td>
       <td>${esc(v.hoTen)}<br><span class="mono" style="font-size:11px">${esc(v.soDienThoai)}</span></td>
       <td class="mono">${esc(tg)}</td>
       <td><span class="pill ${tag}">${esc(label)}</span></td>
-      <td>${v.lyDoTuChoi ? esc(v.lyDoTuChoi) : '—'}</td>
+      <td>${v.lyDoTuChoi ? esc(v.lyDoTuChoi) : (v.ketQua ? esc(v.ketQua) : '—')}</td>
       <td style="white-space:nowrap">${hanhDong}</td>
     </tr>`;
   }).join('');
@@ -60,7 +60,7 @@ function renderViec() {
   el.innerHTML = `
     <div class="table-wrap">
     <table class="data-table">
-      <thead><tr><th>Phòng</th><th>Khách</th><th>Thời gian</th><th>Trạng thái</th><th>Ghi chú</th><th></th></tr></thead>
+      <thead><tr><th>Phòng</th><th>Khách</th><th>Thời gian</th><th>Trạng thái</th><th>Kết quả</th><th>Thao tác</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Chưa có việc nào</td></tr>'}</tbody>
     </table>
     </div>`;
@@ -76,15 +76,15 @@ async function nhanViec(id) {
 
 async function hoanThanhViec(id) {
   openModal({
-    title: 'Hoàn thành công việc',
-    submitLabel: 'Hoàn thành',
-    description: 'Ghi lại công việc đã thực hiện và các vấn đề cần xử lý tiếp, nếu có.',
+    title: 'Ghi nhận xem phòng',
+    submitLabel: 'Lưu kết quả',
+    description: 'Ghi lại kết quả buổi xem phòng để lễ tân chuyển yêu cầu thuê cho quản lý khi khách đồng ý.',
     fields: [{
       name: 'ketQua',
-      label: 'Kết quả công việc',
-      type: 'text',
+      label: 'Kết quả xem phòng',
+      type: 'textarea',
       required: true,
-      placeholder: 'Ví dụ: Đã dọn phòng; vòi nước cần kiểm tra thêm.'
+      placeholder: 'Ví dụ: Khách đã xem phòng và đồng ý thuê; hoặc khách cần cân nhắc thêm.'
     }],
     onSubmit: async v => {
       await window.bridge.call('LICH_KIEM_TRA_HOAN_THANH', { lichId: id, ketQua: v.ketQua });

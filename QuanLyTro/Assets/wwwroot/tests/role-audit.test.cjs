@@ -53,14 +53,80 @@ test('Receptionist sees assigned employee, site, and can reject an approved appo
   assert.match(html, /<td><div class="table-actions">/);
 });
 
+test('Lễ tân dùng một bảng lịch, không gắn bảng tiếp nhận thuê riêng', () => {
+  const html = source('letan/index.html');
+  assert.doesNotMatch(html, /id="rental-workflow"|src="[^\"]*rental-workflow\.js/);
+  assert.match(html, /id="ltab-lich"/);
+});
+
+test('Lễ tân không hiện ngoặc rỗng khi nhân viên chưa có chuyên môn', async () => {
+  const { ctx, get } = shell('letan', async action => action === 'LICH_KIEM_TRA_LAY'
+    ? [{ id: 7, soPhong: '101', tenKhu: 'Khu B', trangThai: 'DaDuyet', thoiGian: '2026-12-10T09:00:00' }]
+    : [{ id: 4, hoTen: 'Nhân viên mẫu', chuyenMon: '' }]);
+  await ctx.napLich();
+  assert.match(get('ltab-lich').innerHTML, /Nhân viên mẫu/);
+  assert.doesNotMatch(get('ltab-lich').innerHTML, /\(\s*\)/);
+});
+
+test('Lễ tân chỉ chuyển lịch đã xem xong và chưa chuyển, dùng ID đặt lịch không phải ID công việc', async () => {
+  const rows = [
+    { id: 7, datLichId: 42, trangThai: 'HoanThanh', daChuyenThue: false },
+    { id: 8, datLichId: 43, trangThai: 'DangLam', daChuyenThue: false },
+    { id: 9, datLichId: 44, trangThai: 'HoanThanh', daChuyenThue: true },
+    { id: 10, datLichId: null, trangThai: 'HoanThanh', daChuyenThue: false },
+  ].map(r => ({ ...r, thoiGian: '2026-12-10T09:00:00', hoTen: 'Khách', tenKhu: 'Khu B', soPhong: '101', ketQua: 'Đã xem phòng' }));
+  const calls = [];
+  const { ctx, get } = shell('letan', async (action, data) => {
+    calls.push({ action, data });
+    if (action === 'LICH_KIEM_TRA_LAY') return rows;
+    if (action === 'DAT_LICH_CHUYEN_THUE') rows[0].daChuyenThue = true;
+    return [];
+  });
+  await ctx.napLich();
+  const html = get('ltab-lich').innerHTML;
+  const handlers = [...html.matchAll(/onclick="(chuyenThue\([^\"]+\))"/g)].map(m => m[1]);
+  assert.equal(handlers.length, 1);
+  assert.match(handlers[0], /42/);
+  assert.match(html, /Đã chuyển quản lý/);
+  ctx.confirmDialog = async () => false;
+  await ctx.chuyenThue(42);
+  assert.equal(calls.filter(c => c.action === 'DAT_LICH_CHUYEN_THUE').length, 0);
+  ctx.confirmDialog = async () => true;
+  await ctx.chuyenThue(42);
+  const sent = calls.find(c => c.action === 'DAT_LICH_CHUYEN_THUE');
+  assert.equal(sent.data.datLichId, 42);
+  assert.doesNotMatch(get('ltab-lich').innerHTML, /onclick="chuyenThue\(/);
+});
+
+test('Nhân viên thấy kết quả trong cột ghi chú và không còn nút xử lý sau khi xem xong', async () => {
+  const { ctx, get } = shell('nhanvien', async () => [
+    { id: 7, trangThai: 'HoanThanh', ketQua: '<b>Khách đồng ý thuê</b>', tenKhu: 'Khu A', soPhong: '101', thoiGian: '2026-12-10T09:00:00' }
+  ]);
+  await ctx.napViec();
+  const html = get('ntab-viec').innerHTML;
+  assert.match(html, /<th>Thao tác<\/th>/);
+  assert.match(html, /Đã xem phòng/);
+  assert.doesNotMatch(html, /onclick="(?:nhanViec|hoanThanhViec)/);
+  assert.equal(get('cnt-viec').textContent, 0);
+});
+
+test('Nhân viên ghi kết quả xem phòng bằng trường nhiều dòng, không dẫn sang quy trình dọn phòng', async () => {
+  const { ctx } = shell('nhanvien', async () => []);
+  let modal;
+  ctx.openModal = value => { modal = value; };
+  await ctx.hoanThanhViec(7);
+  assert.equal(modal.fields[0].type, 'textarea');
+  assert.equal(modal.fields[0].required, true);
+  assert.match(modal.description, /lễ tân/i);
+  assert.doesNotMatch(modal.fields[0].placeholder, /dọn phòng/i);
+});
+
 test('Role shells enable shared icons and put the page heading before rental intake', () => {
   for (const role of ['chutro', 'quanly', 'letan', 'nhanvien', 'congan', 'khachthue']) {
     assert.match(source(`${role}/index.html`), /<body[^>]*class="[^"]*\bglass-role-compat\b/, role);
   }
-  for (const role of ['letan', 'quanly']) {
-    const html = source(`${role}/index.html`);
-    assert.ok(html.indexOf('class="page-header"') < html.indexOf('id="rental-workflow"'), role);
-  }
+  const quanLyHtml = source('quanly/index.html');
+  assert.ok(quanLyHtml.indexOf('class="page-header"') < quanLyHtml.indexOf('id="rental-workflow"'), 'quanly');
 });
 
 test('Rental intake groups its title, description and refresh in the card header', async () => {
