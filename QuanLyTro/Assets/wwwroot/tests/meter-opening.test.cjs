@@ -4,30 +4,296 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 
-const js = readFileSync(join(__dirname, '../chutro/js/utils.js'), 'utf8');
+const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
+const js = read('chutro/js/utils.js') + '\n' + read('chutro/js/hoa_don.js');
+const html = read('chutro/index.html');
+
+function setup(previous = {}, handler) {
+  const elements = {}, calls = [];
+  const element = id => elements[id] ??= { value: '', style: {}, hidden: false, disabled: false, focus() {} };
+  element('inv-month').value = '2026-11';
+  element('inv-room').value = '7';
+  element('inv-create').hidden = true;
+  const ctx = {
+    document: { getElementById: element, querySelector: () => null },
+    window: { bridge: { call: async (action, data) => {
+      calls.push({ action, data });
+      if (handler) {
+        const result = await handler(action, data);
+        if (result !== undefined) return result;
+      }
+      if (action === 'PHONG_LAY_TAT_CA') return [{ id: 7, soPhong: 'T1' }];
+      if (action === 'DIEN_NUOC_LAY_KY_TRUOC') return previous;
+      return [];
+    } } },
+    esc: value => String(value ?? ''), fmtMoney: value => `${value} đ`, toast() {},
+  };
+  runInNewContext(js, ctx);
+  return { ctx, elements, calls };
+}
+const lastPeriod = { coKyTruoc: true, kyTruoc: '2026-09', dienMoi: 100, nuocMoi: 10, giaDien: 3500, giaNuoc: 12000, hinhThucNuoc: 'Khoi' };
 
 for (const coKyTruoc of [false, true]) {
   test(coKyTruoc ? 'Previous zero readings remain locked' : 'First opening readings are editable', async () => {
-    const elements = {};
-    const ctx = {
-      document: {
-        getElementById: id => elements[id] ??= { value: '', style: {} },
-        querySelectorAll: () => [],
-      },
-      window: { bridge: { call: async () => ({
-        phongId: 7, kyCuoc: coKyTruoc ? '2026-10' : '2026-11', coKyTruoc,
-        dienCu: 0, dienMoi: 0, nuocCu: 0, nuocMoi: 0,
-        giaDien: 3500, giaNuoc: 12000, hinhThucNuoc: 'Khoi', soNguoiNuoc: 0,
-      }) } },
-      toast: message => assert.fail(message),
-    };
-    elements['util-room'] = { value: '7' };
-    elements['util-month'] = { value: '2026-11' };
-    runInNewContext(js, ctx);
-    await ctx.fillPreviousReading();
-    assert.equal(elements['util-elec-old'].disabled, coKyTruoc);
-    assert.equal(elements['util-water-old'].disabled, coKyTruoc);
-    assert.equal(elements['util-elec-old'].value, 0);
-    assert.equal(elements['util-water-old'].value, 0);
+    const { ctx, elements } = setup({ coKyTruoc, dienMoi: 0, nuocMoi: 0 });
+    await ctx.createInvoice();
+    assert.equal(elements['inv-cs-elec-old'].readOnly, coKyTruoc);
+    assert.equal(elements['inv-cs-water-old'].readOnly, coKyTruoc);
+    assert.equal(Number(elements['inv-cs-elec-old'].value), 0);
+    assert.equal(Number(elements['inv-cs-water-old'].value), 0);
+    assert.equal(elements['inv-create'].hidden, false);
   });
 }
+
+test('Invoice form replaces utilities navigation and uses the existing month picker', () => {
+  assert.doesNotMatch(html, /data-tab="utils"|id="tab-utils"|id="util-month"/);
+  assert.match(html, /<form\b[^>]*id="inv-create"[^>]*hidden/);
+  assert.match(html, /id="inv-create-error"[^>]*role="alert"/);
+  assert.match(html, /Lưu &amp; lập hóa đơn/);
+  assert.match(html, /Chỉ lưu chỉ số/);
+  assert.equal((html.match(/type="month"/g) || []).length, 1, 'Dùng lại kỳ hóa đơn, không thêm bộ chọn cho form');
+});
+
+test('Saved current-period readings take priority over previous-period defaults', async () => {
+  const { ctx, elements } = setup({ ...lastPeriod, daChot: true, kyNay: { dienCu: 100, dienMoi: 150, nuocCu: 10, nuocMoi: 15, giaDien: 4000, giaNuoc: 15000, hinhThucNuoc: 'DauNguoi', soNguoiNuoc: 3 } });
+  await ctx.createInvoice();
+  assert.equal(Number(elements['inv-cs-elec-new'].value), 150);
+  assert.equal(Number(elements['inv-cs-elec-rate'].value), 4000);
+  assert.equal(elements['inv-cs-water-mode'].value, 'Nguoi');
+  assert.equal(Number(elements['inv-cs-water-people'].value), 3);
+  assert.match(elements['inv-create-status'].textContent, /2026-09/);
+  assert.equal(elements['inv-month'].disabled, false);
+  ctx.closeInvoiceForm();
+  assert.equal(elements['inv-month'].disabled, false);
+});
+
+test('Save and create sends one atomic request with readings and leaves totals to server', async () => {
+  const { ctx, elements, calls } = setup(lastPeriod);
+  await ctx.createInvoice();
+  elements['inv-cs-elec-new'].value = '150';
+  elements['inv-cs-water-new'].value = '15';
+  elements['inv-cs-fee'].value = '50000';
+  await ctx.saveInvoiceReadings(true);
+  const writes = calls.filter(c => ['HOA_DON_TAO', 'DIEN_NUOC_GHI_SO'].includes(c.action));
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].action, 'HOA_DON_TAO');
+  assert.equal(writes[0].data.phongId, 7);
+  assert.equal(writes[0].data.kyCuoc, '2026-11');
+  assert.equal(writes[0].data.phiKhac, 50000);
+  assert.equal(writes[0].data.chiSo.dienMoi, 150);
+  assert.equal(writes[0].data.chiSo.nuocMoi, 15);
+  assert.equal(writes[0].data.tongTien, undefined);
+  assert.equal(elements['inv-create'].hidden, true);
+});
+
+test('Save readings only does not create an invoice and retains the form', async () => {
+  const { ctx, elements, calls } = setup(lastPeriod);
+  await ctx.createInvoice();
+  elements['inv-cs-water-mode'].value = 'Nguoi';
+  elements['inv-cs-water-people'].value = '3';
+  await ctx.saveInvoiceReadings(false);
+  const writes = calls.filter(c => ['HOA_DON_TAO', 'DIEN_NUOC_GHI_SO'].includes(c.action));
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].action, 'DIEN_NUOC_GHI_SO');
+  assert.equal(writes[0].data.soNguoiNuoc, 3);
+  assert.equal(writes[0].data.nuocMoi, 10);
+  assert.equal(elements['inv-create'].hidden, false);
+});
+
+for (const [id, value] of [['inv-cs-elec-new', '99'], ['inv-cs-water-new', '9'], ['inv-cs-elec-rate', '-1'], ['inv-cs-fee', '-1'], ['inv-cs-elec-new', '1.5'], ['inv-cs-elec-new', '']]) {
+  test(`Invalid ${id}=${JSON.stringify(value)} is rejected without writing`, async () => {
+    const { ctx, elements, calls } = setup(lastPeriod);
+    await ctx.createInvoice();
+    elements[id].value = value;
+    await ctx.saveInvoiceReadings(true);
+    assert.equal(calls.some(c => c.action === 'HOA_DON_TAO'), false);
+    assert.ok(elements['inv-create-error'].textContent);
+    assert.equal(elements['inv-create'].hidden, false);
+  });
+}
+
+test('An already invoiced period locks both write paths', async () => {
+  const { ctx, elements, calls } = setup({ ...lastPeriod, daCoHoaDon: true });
+  await ctx.createInvoice();
+  assert.equal(elements['inv-create-fields'].disabled, true);
+  await ctx.saveInvoiceReadings(true);
+  await ctx.saveInvoiceReadings(false);
+  assert.equal(calls.some(c => ['HOA_DON_TAO', 'DIEN_NUOC_GHI_SO'].includes(c.action)), false);
+});
+
+test('Request errors preserve input and remain inline for retry', async () => {
+  const { ctx, elements } = setup(lastPeriod, async action => {
+    if (action === 'HOA_DON_TAO') throw Error('Không có quyền.');
+  });
+  await ctx.createInvoice();
+  elements['inv-cs-elec-new'].value = '155';
+  await ctx.saveInvoiceReadings(true);
+  assert.equal(elements['inv-cs-elec-new'].value, '155');
+  assert.equal(elements['inv-create-error'].textContent, 'Không có quyền.');
+  assert.equal(elements['inv-create-fields'].disabled, false);
+});
+
+test('Failed reading lookup cannot submit stale fields', async () => {
+  const { ctx, elements, calls } = setup(lastPeriod, async action => {
+    if (action === 'DIEN_NUOC_LAY_KY_TRUOC') throw Error('Mất kết nối.');
+  });
+  await ctx.createInvoice();
+  await ctx.saveInvoiceReadings(true);
+  assert.equal(calls.some(c => c.action === 'HOA_DON_TAO'), false);
+  assert.equal(elements['inv-create-fields'].disabled, true);
+  assert.equal(elements['inv-create-error'].textContent, 'Mất kết nối.');
+});
+
+test('Rapid repeated submit cannot send two write requests', async () => {
+  let finish;
+  const { ctx, calls } = setup(lastPeriod, action => action === 'HOA_DON_TAO' ? new Promise(resolve => { finish = resolve; }) : undefined);
+  await ctx.createInvoice();
+  const first = ctx.saveInvoiceReadings(true);
+  await ctx.saveInvoiceReadings(true);
+  assert.equal(calls.filter(c => c.action === 'HOA_DON_TAO').length, 1);
+  finish({});
+  await first;
+});
+
+test('Changing month or room reloads readings without closing the form', async () => {
+  const { ctx, elements, calls } = setup(lastPeriod);
+  await ctx.createInvoice();
+  elements['inv-month'].value = '2026-12';
+  await ctx.changeInvoicePeriod();
+  assert.equal(calls.filter(c => c.action === 'DIEN_NUOC_LAY_KY_TRUOC').at(-1).data.kyCuoc, '2026-12');
+  assert.equal(elements['inv-create-period'].textContent, '12/2026');
+  elements['inv-cs-room'].value = '8';
+  await ctx.fillInvoiceReadings();
+  assert.equal(calls.filter(c => c.action === 'DIEN_NUOC_LAY_KY_TRUOC').at(-1).data.phongId, 8);
+  assert.equal(elements['inv-create'].hidden, false);
+});
+
+test('Room selector remains operable on an invoiced period', () => {
+  assert.ok(html.indexOf('id="inv-cs-room"') < html.indexOf('<fieldset id="inv-create-fields"'));
+});
+
+for (const invoiced of [false, true]) {
+  test(`Backfilled previous period ${invoiced ? 'does not alter invoiced' : 'sets draft'} opening readings`, async () => {
+    const { ctx, elements } = setup({
+      ...lastPeriod, kyTruoc: '2026-10', dienMoi: 140, nuocMoi: 13, daCoHoaDon: invoiced,
+      kyNay: { dienCu: 100, dienMoi: 180, nuocCu: 10, nuocMoi: 15, giaDien: 3500, giaNuoc: 12000 },
+    });
+    await ctx.createInvoice();
+    assert.equal(Number(elements['inv-cs-elec-old'].value), invoiced ? 100 : 140);
+    assert.equal(Number(elements['inv-cs-water-old'].value), invoiced ? 10 : 13);
+    assert.equal(Number(elements['inv-cs-elec-new'].value), 180);
+    if (invoiced) assert.doesNotMatch(elements['inv-create-status'].textContent, /lấy từ kỳ/);
+  });
+}
+
+test('An invoice fee is not carried into another room or month', async () => {
+  const { ctx, elements, calls } = setup(lastPeriod);
+  await ctx.createInvoice();
+  elements['inv-cs-fee'].value = '50000';
+  elements['inv-cs-room'].value = '8';
+  await ctx.fillInvoiceReadings();
+  assert.equal(Number(elements['inv-cs-fee'].value), 0);
+  elements['inv-cs-fee'].value = '70000';
+  elements['inv-month'].value = '2026-12';
+  await ctx.changeInvoicePeriod();
+  await ctx.saveInvoiceReadings(true);
+  const write = calls.find(c => c.action === 'HOA_DON_TAO');
+  assert.equal(write.data.kyCuoc, '2026-12');
+  assert.equal(write.data.phongId, 8);
+  assert.equal(write.data.phiKhac, 0);
+});
+
+for (const create of [false, true]) {
+  for (const old of ['', '-1', '1.5']) {
+    test(`Per-person water ignores inactive opening ${JSON.stringify(old)} (${create ? 'create invoice' : 'save readings only'})`, async () => {
+      const { ctx, elements, calls } = setup({ coKyTruoc: false, dienMoi: 100, nuocMoi: 0, giaDien: 3500, giaNuoc: 12000 });
+      await ctx.createInvoice();
+      elements['inv-cs-water-old'].value = old;
+      elements['inv-cs-water-new'].value = 'invalid-hidden-value';
+      elements['inv-cs-water-mode'].value = 'Nguoi';
+      elements['inv-cs-water-people'].value = '3';
+      ctx.recalcInvoiceReadings();
+      await ctx.saveInvoiceReadings(create);
+      const write = calls.find(c => c.action === (create ? 'HOA_DON_TAO' : 'DIEN_NUOC_GHI_SO'));
+      assert.ok(write, elements['inv-create-error'].textContent);
+      const reading = create ? write.data.chiSo : write.data;
+      assert.equal(reading.hinhThucNuoc, 'Nguoi');
+      assert.equal(reading.soNguoiNuoc, 3);
+      assert.equal(reading.nuocCu, 0);
+      assert.equal(reading.nuocMoi, 0);
+      assert.equal(elements['inv-create'].hidden, create);
+    });
+  }
+}
+
+test('Per-person water preserves the loaded opening instead of an inactive edited meter', async () => {
+  const { ctx, elements, calls } = setup(lastPeriod);
+  await ctx.createInvoice();
+  elements['inv-cs-water-old'].value = '999';
+  elements['inv-cs-water-mode'].value = 'Nguoi';
+  elements['inv-cs-water-people'].value = '3';
+  ctx.recalcInvoiceReadings();
+  await ctx.saveInvoiceReadings(false);
+  const write = calls.find(c => c.action === 'DIEN_NUOC_GHI_SO');
+  assert.ok(write, elements['inv-create-error'].textContent);
+  assert.equal(write.data.nuocCu, 10);
+  assert.equal(write.data.nuocMoi, 10);
+});
+
+test('Switching to per-person water preserves an opening saved on the same form', async () => {
+  const { ctx, elements, calls } = setup({ coKyTruoc: false, dienMoi: 100, nuocMoi: 0, giaDien: 3500, giaNuoc: 12000 });
+  await ctx.createInvoice();
+  elements['inv-cs-water-old'].value = '50';
+  elements['inv-cs-water-new'].value = '60';
+  await ctx.saveInvoiceReadings(false);
+  elements['inv-cs-water-mode'].value = 'Nguoi';
+  elements['inv-cs-water-people'].value = '3';
+  ctx.recalcInvoiceReadings();
+  await ctx.saveInvoiceReadings(false);
+  const writes = calls.filter(c => c.action === 'DIEN_NUOC_GHI_SO');
+  assert.equal(writes.length, 2, elements['inv-create-error'].textContent);
+  assert.equal(writes[0].data.nuocCu, 50);
+  assert.equal(writes[0].data.nuocMoi, 60);
+  assert.equal(writes[1].data.nuocCu, 50);
+  assert.equal(writes[1].data.nuocMoi, 50);
+});
+
+test('Inactive water controls cannot block native validation', async () => {
+  const { ctx, elements } = setup(lastPeriod);
+  await ctx.createInvoice();
+  elements['inv-cs-water-mode'].value = 'Nguoi';
+  ctx.recalcInvoiceReadings();
+  assert.equal(elements['inv-cs-water-old'].disabled, true);
+  assert.equal(elements['inv-cs-water-new'].disabled, true);
+  assert.equal(elements['inv-cs-water-people'].disabled, false);
+  elements['inv-cs-water-people'].value = '0';
+  elements['inv-cs-water-mode'].value = 'Khoi';
+  ctx.recalcInvoiceReadings();
+  assert.equal(elements['inv-cs-water-people'].disabled, true);
+  assert.equal(elements['inv-cs-water-new'].disabled, false);
+});
+
+test('A finished list refresh cannot unlock a newer pending write', async () => {
+  let finishList, finishSecondWrite;
+  const { ctx, elements, calls } = setup(lastPeriod, (action, data) => {
+    if (action === 'HOA_DON_TAO' && data.kyCuoc === '2026-12')
+      return new Promise(resolve => { finishSecondWrite = resolve; });
+    if (action === 'HOA_DON_LAY_TAT_CA' && data.kyCuoc === '2026-11')
+      return new Promise(resolve => { finishList = resolve; });
+  });
+  await ctx.createInvoice();
+  const first = ctx.saveInvoiceReadings(true);
+  await new Promise(setImmediate);
+  assert.equal(typeof finishList, 'function');
+  elements['inv-month'].value = '2026-12';
+  await ctx.createInvoice();
+  const second = ctx.saveInvoiceReadings(true);
+  assert.equal(typeof finishSecondWrite, 'function');
+  finishList([]);
+  await first;
+  const remainsLocked = elements['inv-month'].disabled && elements['inv-create-cancel'].disabled;
+  finishSecondWrite({});
+  await second;
+  assert.equal(remainsLocked, true);
+  assert.equal(calls.filter(call => call.action === 'HOA_DON_TAO').length, 2);
+});

@@ -17,6 +17,24 @@ public sealed class HoaDonRepository
           VALUES (@p, @ky, @tp, @td, @tn, @pk, @tt, @gc)",
         new { p = phongId, ky = kyCuoc, tp = tienPhong, td = tienDien, tn = tienNuoc, pk = phiKhac, tt = tongTien, gc = ghiChu });
 
+    internal static async Task<int> InsertAsync(MySqlConnector.MySqlConnection conn, MySqlConnector.MySqlTransaction tx,
+        int phongId, string kyCuoc, long tienPhong, long tienDien, long tienNuoc, long phiKhac, long tongTien)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = @"INSERT INTO hoa_don (phong_id,ky_cuoc,tien_phong,tien_dien,tien_nuoc,phi_khac,tong_tien)
+            VALUES (@p,@ky,@tp,@td,@tn,@pk,@tt)";
+        cmd.Parameters.AddWithValue("@p", phongId);
+        cmd.Parameters.AddWithValue("@ky", kyCuoc);
+        cmd.Parameters.AddWithValue("@tp", tienPhong);
+        cmd.Parameters.AddWithValue("@td", tienDien);
+        cmd.Parameters.AddWithValue("@tn", tienNuoc);
+        cmd.Parameters.AddWithValue("@pk", phiKhac);
+        cmd.Parameters.AddWithValue("@tt", tongTien);
+        await cmd.ExecuteNonQueryAsync();
+        return checked((int)cmd.LastInsertedId);
+    }
+
     public Task<int> CountTrungAsync(int phongId, string kyCuoc) => _db.ScalarT<int>(
         "SELECT COUNT(*) FROM hoa_don WHERE phong_id = @p AND ky_cuoc = @ky",
         new { p = phongId, ky = kyCuoc });

@@ -20,7 +20,7 @@ test('Sidebar chủ trọ có lối vào Người thuê dùng data-tab của b�
 });
 
 test('Kỳ cước dùng input tháng gốc và mặc định là tháng hiện tại của máy', () => {
-  for (const id of ['util-month', 'inv-month']) {
+  for (const id of ['inv-month']) {
     const tag = tagOf(ownerHtml, id);
     assert.match(tag, /^<input\b/, `${id} phải là input tháng`);
     assert.match(tag, /type="month"/, `${id} phải dùng type="month"`);
@@ -28,7 +28,6 @@ test('Kỳ cước dùng input tháng gốc và mặc định là tháng hiện 
   }
 
   const els = {
-    'util-month': { value: '' },
     'inv-month': { value: '' },
   };
   const ctx = { document: { addEventListener() {}, getElementById: id => els[id] ?? null } };
@@ -36,12 +35,11 @@ test('Kỳ cước dùng input tháng gốc và mặc định là tháng hiện 
   const now = new Date();
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   ctx.initBillingMonths();
-  assert.equal(els['util-month'].value, thisMonth);
   assert.equal(els['inv-month'].value, thisMonth);
 
-  els['util-month'].value = '2025-01';
+  els['inv-month'].value = '2025-01';
   ctx.initBillingMonths();
-  assert.equal(els['util-month'].value, '2025-01', 'Không được ghi đè kỳ người dùng đã chọn');
+  assert.equal(els['inv-month'].value, '2025-01', 'Không được ghi đè kỳ người dùng đã chọn');
 });
 
 function loadResidence({ status = 'all', room = '', cache }) {

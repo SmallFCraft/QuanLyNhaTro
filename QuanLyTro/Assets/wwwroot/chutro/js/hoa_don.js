@@ -1,5 +1,5 @@
 // ChuTro "Hóa đơn" tab — lập hóa đơn + thu tiền (BR-11).
-// Dùng esc/fmtMoney/toast/openModal/confirmDialog (ui.js) và toBillingMonth (js/utils.js).
+// Dùng esc/fmtMoney/toast/confirmDialog (ui.js) và toBillingMonth (js/utils.js).
 const invEl = id => document.getElementById(id);
 
 async function refreshInvoiceRoomOptions() {
@@ -59,33 +59,182 @@ async function payInvoice(id) {
   }
 }
 
+let invoiceContext = null;
+let invoiceBusy = false;
+let invoiceReadVersion = 0;
+
 async function createInvoice() {
+  if (!invEl('inv-create').hidden) return;
+  const kyCuoc = toBillingMonth(invEl('inv-month')?.value);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(kyCuoc)) {
+    toast('Vui lòng chọn tháng lập hóa đơn.', 'err');
+    return;
+  }
+  const version = ++invoiceReadVersion;
+  invEl('inv-create').hidden = false;
+  invEl('inv-create-fields').disabled = true;
+  invEl('inv-create-error').textContent = '';
+  invEl('inv-create-period').textContent = kyCuoc.split('-').reverse().join('/');
+  invEl('inv-create-status').textContent = 'Đang tải phòng và chỉ số…';
+  invEl('inv-month').disabled = false;
+  invEl('inv-room').disabled = true;
+  invEl('inv-cs-fee').value = 0;
+  invEl('inv-cs-room').disabled = true;
   try {
     const phong = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
-    if (!phong.length) { toast('Không có phòng nào.', 'err'); return; }
-    openModal({
-      title: 'Lập hóa đơn tháng',
-      fields: [
-        {
-          name: 'phongId', label: 'Phòng', type: 'select', required: true,
-          value: String(phong[0].id),
-          options: phong.map(r => ({ value: String(r.id), label: r.soPhong }))
-        },
-        { name: 'kyCuoc', label: 'Tháng (yyyy-MM)', value: toBillingMonth(invEl('inv-month')?.value), required: true },
-        { name: 'phiKhac', label: 'Phí khác', type: 'number', value: '0' }
-      ],
-      onSubmit: async v => {
-        // Server tự tính mọi khoản từ hợp đồng + chỉ số; client chỉ gửi Phòng + Tháng + Phí khác.
-        await window.bridge.call('HOA_DON_TAO', {
-          phongId: Number(v.phongId),
-          kyCuoc: String(v.kyCuoc || '').trim(),
-          phiKhac: Number(v.phiKhac) || 0
-        });
-        toast('Đã lập hóa đơn.', 'ok');
-        await loadInvoices();
-      }
-    });
+    if (version !== invoiceReadVersion) return;
+    if (!phong.length) throw new Error('Không có phòng nào để lập hóa đơn.');
+    const room = invEl('inv-cs-room');
+    room.innerHTML = phong.map(r => `<option value="${esc(r.id)}">${esc(r.soPhong)}</option>`).join('');
+    room.disabled = false;
+    room.value = String(phong.find(r => String(r.id) === invEl('inv-room').value)?.id ?? phong[0].id);
+    invoiceContext = { kyCuoc, ready: false };
+    await fillInvoiceReadings();
   } catch (err) {
-    toast(err.message, 'err');
+    if (version === invoiceReadVersion) invEl('inv-create-error').textContent = err.message;
   }
+}
+
+function closeInvoiceForm() {
+  if (invoiceBusy) return;
+  ++invoiceReadVersion;
+  invoiceContext = null;
+  invEl('inv-create').hidden = true;
+  invEl('inv-month').disabled = false;
+  invEl('inv-room').disabled = false;
+  invEl('inv-create-open').focus();
+}
+
+async function changeInvoicePeriod() {
+  if (invoiceBusy) return;
+  if (invoiceContext) await fillInvoiceReadings();
+  await loadInvoices();
+}
+
+async function fillInvoiceReadings() {
+  if (!invoiceContext || invoiceBusy) return;
+  const version = ++invoiceReadVersion;
+  const nextPeriod = toBillingMonth(invEl('inv-month').value);
+  const nextRoom = Number(invEl('inv-cs-room').value);
+  if (invoiceContext.kyCuoc !== nextPeriod || invoiceContext.phongId !== nextRoom) invEl('inv-cs-fee').value = 0;
+  invoiceContext.ready = false;
+  invoiceContext.kyCuoc = toBillingMonth(invEl('inv-month').value);
+  invEl('inv-create-period').textContent = invoiceContext.kyCuoc.split('-').reverse().join('/');
+  invoiceContext.phongId = Number(invEl('inv-cs-room').value);
+  invEl('inv-create-fields').disabled = true;
+  invEl('inv-create-error').textContent = '';
+  invEl('inv-create-status').textContent = 'Đang tải chỉ số…';
+  try {
+    const prev = await window.bridge.call('DIEN_NUOC_LAY_KY_TRUOC', {
+      phongId: invoiceContext.phongId, kyCuoc: invoiceContext.kyCuoc
+    });
+    if (version !== invoiceReadVersion) return;
+    const current = prev?.kyNay;
+    const usePrevious = prev?.coKyTruoc === true && !prev?.daCoHoaDon;
+    const openingElec = prev?.dienMoi ?? 0;
+    const openingWater = prev?.nuocMoi ?? 0;
+    const values = {
+      'elec-old': usePrevious ? openingElec : current?.dienCu ?? openingElec,
+      'elec-new': current?.dienMoi ?? openingElec,
+      'water-old': usePrevious ? openingWater : current?.nuocCu ?? openingWater,
+      'water-new': current?.nuocMoi ?? openingWater,
+      'elec-rate': current?.giaDien ?? prev?.giaDien ?? 0,
+      'water-rate': current?.giaNuoc ?? prev?.giaNuoc ?? 0,
+      'water-people': current?.soNguoiNuoc || prev?.soNguoiNuoc || 1,
+      'water-mode': (current?.hinhThucNuoc ?? prev?.hinhThucNuoc ?? 'Khoi') === 'Khoi' ? 'Khoi' : 'Nguoi'
+    };
+    invoiceContext.waterOpening = values['water-old'];
+    for (const [id, value] of Object.entries(values)) invEl('inv-cs-' + id).value = value;
+    invEl('inv-cs-elec-old').readOnly = prev?.coKyTruoc === true;
+    invEl('inv-cs-water-old').readOnly = prev?.coKyTruoc === true;
+    invoiceContext.locked = prev?.daCoHoaDon === true;
+    invoiceContext.ready = true;
+    invEl('inv-create-fields').disabled = invoiceContext.locked;
+    invEl('inv-create-status').textContent = [
+      prev?.daCoHoaDon ? 'Kỳ này đã có hóa đơn — chỉ xem, không thể sửa chỉ số.' : current ? 'Đã có chỉ số kỳ này; có thể chỉnh trước khi lập hóa đơn.' : 'Chưa lưu chỉ số kỳ này.',
+      prev?.daCoHoaDon ? 'Giữ nguyên chỉ số đã lập hóa đơn.' : prev?.coKyTruoc ? `Chỉ số cũ lấy từ kỳ ${prev.kyTruoc}; không thể sửa.` : 'Chưa có kỳ trước — nhập chỉ số ban đầu của đồng hồ.'
+    ].join(' ');
+    recalcInvoiceReadings();
+    if (!invoiceContext.locked) invEl('inv-cs-elec-new').focus();
+  } catch (err) {
+    if (version === invoiceReadVersion) invEl('inv-create-error').textContent = err.message;
+  }
+}
+
+function recalcInvoiceReadings() {
+  const value = id => Number(invEl('inv-cs-' + id).value) || 0;
+  const people = invEl('inv-cs-water-mode').value !== 'Khoi';
+  invEl('inv-cs-water-block-khoi').hidden = people;
+  invEl('inv-cs-water-block-nguoi').hidden = !people;
+  invEl('inv-cs-water-old').disabled = people;
+  invEl('inv-cs-water-new').disabled = people;
+  invEl('inv-cs-water-people').disabled = !people;
+  invEl('inv-cs-water-rate-lbl').textContent = people ? 'Đơn giá nước (đ/người)' : 'Đơn giá nước (đ/m³)';
+  const elec = value('elec-new') - value('elec-old');
+  const water = value('water-new') - value('water-old');
+  invEl('inv-cs-elec-total').textContent = elec < 0 ? 'Chỉ số mới thấp hơn chỉ số cũ' : `${elec} kWh · ${fmtMoney(elec * value('elec-rate'))} đ`;
+  invEl('inv-cs-water-total').textContent = !people && water < 0 ? 'Chỉ số mới thấp hơn chỉ số cũ' : people
+    ? `${value('water-people')} người · ${fmtMoney(value('water-people') * value('water-rate'))} đ`
+    : `${water} m³ · ${fmtMoney(water * value('water-rate'))} đ`;
+}
+
+async function saveInvoiceReadings(create) {
+  if (!invoiceContext?.ready || invoiceContext.locked || invoiceBusy) return;
+  const error = invEl('inv-create-error');
+  error.textContent = '';
+  let created = false;
+  try {
+    const number = (id, label, max = Number.MAX_SAFE_INTEGER) => {
+      const raw = String(invEl('inv-cs-' + id).value).trim();
+      const value = Number(raw);
+      if (!raw || !Number.isSafeInteger(value) || value < 0 || value > max)
+        throw new Error(`${label} phải là số nguyên không âm hợp lệ.`);
+      return value;
+    };
+    const isPeople = invEl('inv-cs-water-mode').value === 'Nguoi';
+    const nuocCu = isPeople ? invoiceContext.waterOpening : number('water-old', 'Chỉ số nước cũ', 2147483647);
+    const chiSo = {
+      dienCu: number('elec-old', 'Chỉ số điện cũ', 2147483647),
+      dienMoi: number('elec-new', 'Chỉ số điện mới', 2147483647),
+      giaDien: number('elec-rate', 'Đơn giá điện'),
+      nuocCu, nuocMoi: isPeople ? nuocCu : number('water-new', 'Chỉ số nước mới', 2147483647),
+      giaNuoc: number('water-rate', 'Đơn giá nước'),
+      hinhThucNuoc: isPeople ? 'Nguoi' : 'Khoi',
+      soNguoiNuoc: isPeople ? number('water-people', 'Số người', 2147483647) : 0
+    };
+    if (chiSo.dienMoi < chiSo.dienCu) throw new Error('Chỉ số điện mới phải lớn hơn hoặc bằng chỉ số cũ.');
+    if (chiSo.nuocMoi < chiSo.nuocCu) throw new Error('Chỉ số nước mới phải lớn hơn hoặc bằng chỉ số cũ.');
+    if (isPeople && !chiSo.soNguoiNuoc) throw new Error('Số người dùng nước phải lớn hơn 0.');
+    const phiKhac = create ? number('fee', 'Phí khác') : 0;
+    const { phongId, kyCuoc } = invoiceContext;
+    invoiceBusy = true;
+    invEl('inv-create-fields').disabled = true;
+    invEl('inv-create-cancel').disabled = true;
+    invEl('inv-month').disabled = true;
+    invEl('inv-cs-room').disabled = true;
+    invEl('inv-create-status').textContent = create ? 'Đang lưu chỉ số và lập hóa đơn…' : 'Đang lưu chỉ số…';
+    await window.bridge.call(create ? 'HOA_DON_TAO' : 'DIEN_NUOC_GHI_SO', create
+      ? { phongId, kyCuoc, phiKhac, chiSo }
+      : { phongId, kyCuoc, ...chiSo });
+    invoiceContext.waterOpening = nuocCu;
+    invoiceBusy = false;
+    if (create) {
+      closeInvoiceForm();
+      toast('Đã lưu chỉ số và lập hóa đơn.', 'ok');
+      created = true;
+    } else {
+      invEl('inv-create-status').textContent = 'Đã lưu chỉ số. Chưa lập hóa đơn.';
+      toast('Đã lưu chỉ số.', 'ok');
+    }
+  } catch (err) {
+    error.textContent = err.message;
+    error.focus();
+  } finally {
+    invoiceBusy = false;
+    invEl('inv-create-fields').disabled = !invoiceContext?.ready || invoiceContext.locked;
+    invEl('inv-create-cancel').disabled = false;
+    invEl('inv-month').disabled = false;
+    invEl('inv-cs-room').disabled = false;
+  }
+  if (created) await loadInvoices();
 }

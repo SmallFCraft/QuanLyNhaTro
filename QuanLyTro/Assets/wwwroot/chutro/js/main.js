@@ -6,7 +6,6 @@ const LANDLORD_TITLES = {
   phong: 'Danh sách phòng trọ',
   khach_thue: 'Quản lý người dùng & khách thuê',
   hop_dong: 'Hợp đồng & khách thuê',
-  utils: 'Chốt chỉ số điện nước',
   hoa_don: 'Hóa đơn & thu tiền',
   reports: 'Thống kê doanh thu',
   su_co: 'Quản lý sự cố',
@@ -22,7 +21,6 @@ const LANDLORD_LOADERS = {
   phong: () => loadRooms(),
   khach_thue: () => loadTenants(),
   hop_dong: () => loadContracts(),
-  utils: () => loadUtils(),
   hoa_don: () => loadInvoices(),
   reports: () => loadReports(),
   su_co: () => loadIncidents(),
@@ -54,7 +52,7 @@ async function loadLandlordTab(tabKey) {
 function initBillingMonths() {
   const now = new Date();
   const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  for (const id of ['util-month', 'inv-month']) {
+  for (const id of ['inv-month']) {
     const input = document.getElementById(id);
     if (input && !input.value) input.value = month;
   }

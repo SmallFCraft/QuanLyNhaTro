@@ -572,3 +572,19 @@ body:has(> .screen-view) {
   font-family: 'JetBrains Mono', monospace;
   color: var(--muted);
 }
+
+#inv-create[hidden], #inv-create [hidden] { display: none; }
+#inv-create h2 { font-size: 18px; margin: 0; }
+#inv-create fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+#inv-create label { display: block; margin: 12px 0 4px; }
+#inv-create .inp { width: 100%; min-height: 44px; }
+#inv-create > fieldset > .inp { max-width: 240px; }
+#inv-create input[readonly] { background: var(--canvas); color: var(--muted); }
+#inv-create output { display: block; margin-top: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#inv-create-status, #inv-create .inv-note { color: var(--muted); line-height: 1.5; margin: 4px 0 12px; }
+#inv-create-error { color: var(--red-text); margin: 0; }
+#inv-create fieldset:disabled { opacity: .65; }
+#inv-create .btn { min-height: 44px; }
+.inv-reading-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 24px; margin: 20px 0; }
+.inv-reading-grid legend { font-weight: 600; }
+.inv-actions { display: flex; flex-wrap: wrap; gap: 8px; }

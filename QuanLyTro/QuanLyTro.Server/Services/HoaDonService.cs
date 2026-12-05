@@ -29,44 +29,79 @@ public sealed class HoaDonService
         var phongId = AccountService.GetInt(data, "phongId");
         var kyCuoc = LayKyCuoc(data);
         await RequirePhongScopeAsync(session, phongId);
-
         var phong = await _rooms.RoomByIdAsync(phongId) ?? throw new NotFoundOrDeniedException();
-
-        if (await _repo.CountTrungAsync(phongId, kyCuoc) > 0)
-            throw new BusinessRuleException("Phòng này đã có hóa đơn cho kỳ cước trên.");
-
-        var chiSo = await _dienNuoc.ByKyAsync(phongId, kyCuoc)
-            ?? throw new BusinessRuleException("Chưa có chỉ số điện nước cho kỳ này — phải chốt chỉ số trước khi lập hóa đơn.");
-
-        var dienCu = Convert.ToInt32(chiSo["dien_cu"]);
-        var dienMoi = Convert.ToInt32(chiSo["dien_moi"]);
-        var nuocCu = Convert.ToInt32(chiSo["nuoc_cu"]);
-        var nuocMoi = Convert.ToInt32(chiSo["nuoc_moi"]);
-        var giaDien = Convert.ToInt64(chiSo["gia_dien"]);
-        var giaNuoc = Convert.ToInt64(chiSo["gia_nuoc"]);
-        var hinhThucNuoc = (string)chiSo["hinh_thuc_nuoc"]!;
-        var soNguoiNuoc = chiSo["so_nguoi_nuoc"] is null or DBNull ? 0 : Convert.ToInt32(chiSo["so_nguoi_nuoc"]);
-
         var phiKhac = GetOptionalLong(data, "phiKhac") ?? 0;
         if (phiKhac < 0) throw new ValidationException("Phí khác không được âm.");
-
+        var coChiSoMoi = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("chiSo", out _);
         var tienPhong = await TienPhongAsync(phongId, phong, kyCuoc);
-        var tienDien = (dienMoi - dienCu) * giaDien;
-        var tienNuoc = hinhThucNuoc == "Khoi"
-            ? (nuocMoi - nuocCu) * giaNuoc
-            : soNguoiNuoc * giaNuoc; // Nguoi/DauNguoi: đầu người × giá
-        var tongTien = tienPhong + tienDien + tienNuoc + phiKhac;
 
         int id;
-        try
+        long tienDien, tienNuoc, tongTien;
+        var (conn, tx) = await _repo.Db.BeginAsync();
+        await using (conn)
+        await using (tx)
         {
-            id = await _repo.InsertAsync(phongId, kyCuoc, tienPhong, tienDien, tienNuoc,
-                phiKhac, tongTien, null);
-        }
-        catch (MySqlConnector.MySqlException ex) when (ex.Number == 1062)
-        {
-            // UK_hd_phong_ky — race 2 request cùng (phòng, kỳ): UK chặn dữ liệu sai, báo thân thiện
-            throw new BusinessRuleException("Phòng này đã có hóa đơn cho kỳ cước trên.");
+            try
+            {
+                var locked = await DienNuocRepository.LockPhongAsync(conn, tx, phongId);
+                if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId != Convert.ToInt32(locked["khu_tro_id"]))
+                    throw new NotFoundOrDeniedException();
+                if (await DienNuocRepository.CoHoaDonAsync(conn, tx, phongId, kyCuoc))
+                    throw new BusinessRuleException("Phòng này đã có hóa đơn cho kỳ cước trên.");
+
+                int dienCu, dienMoi, nuocCu, nuocMoi;
+                long giaDien, giaNuoc;
+                string hinhThucNuoc;
+                int soNguoiNuoc;
+                if (coChiSoMoi)
+                {
+                    var prev = await DienNuocRepository.LatestBeforeAsync(conn, tx, phongId, kyCuoc);
+                    var r = DienNuocService.ChuanBiChiSo(data.GetProperty("chiSo"), prev);
+                    dienCu = r.DienCu; dienMoi = r.DienMoi; giaDien = r.GiaDien;
+                    nuocCu = r.NuocCu; nuocMoi = r.NuocMoi; giaNuoc = r.GiaNuoc;
+                    hinhThucNuoc = r.HinhThucNuoc; soNguoiNuoc = r.SoNguoiNuoc ?? 0;
+                    await DienNuocRepository.UpsertAsync(conn, tx, phongId, kyCuoc,
+                        dienCu, dienMoi, giaDien, nuocCu, nuocMoi, giaNuoc, hinhThucNuoc, r.SoNguoiNuoc);
+                }
+                else
+                {
+                    var cs = await DienNuocRepository.ByKyAsync(conn, tx, phongId, kyCuoc)
+                        ?? throw new BusinessRuleException("Chưa có chỉ số điện nước cho kỳ này — phải chốt chỉ số trước khi lập hóa đơn.");
+                    dienCu = Convert.ToInt32(cs["dien_cu"]);
+                    dienMoi = Convert.ToInt32(cs["dien_moi"]);
+                    nuocCu = Convert.ToInt32(cs["nuoc_cu"]);
+                    nuocMoi = Convert.ToInt32(cs["nuoc_moi"]);
+                    giaDien = Convert.ToInt64(cs["gia_dien"]);
+                    giaNuoc = Convert.ToInt64(cs["gia_nuoc"]);
+                    hinhThucNuoc = (string)cs["hinh_thuc_nuoc"]!;
+                    soNguoiNuoc = cs["so_nguoi_nuoc"] is null or DBNull ? 0 : Convert.ToInt32(cs["so_nguoi_nuoc"]);
+                }
+
+                checked
+                {
+                    tienDien = ((long)dienMoi - dienCu) * giaDien;
+                    tienNuoc = hinhThucNuoc == "Khoi" ? ((long)nuocMoi - nuocCu) * giaNuoc : soNguoiNuoc * giaNuoc;
+                    tongTien = tienPhong + tienDien + tienNuoc + phiKhac;
+                }
+                id = await HoaDonRepository.InsertAsync(conn, tx, phongId, kyCuoc,
+                    tienPhong, tienDien, tienNuoc, phiKhac, tongTien);
+                await tx.CommitAsync();
+            }
+            catch (OverflowException)
+            {
+                await tx.RollbackAsync();
+                throw new ValidationException("Số tiền hóa đơn vượt giới hạn cho phép.");
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1062)
+            {
+                await tx.RollbackAsync();
+                throw new BusinessRuleException("Phòng này đã có hóa đơn cho kỳ cước trên.");
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
         }
         return new
         {
@@ -265,12 +300,11 @@ public sealed class HoaDonService
     // M4a: tiền VND nguyên đồng (BIGINT) — GetOptionalInt tràn với giá lớn.
     private static long? GetOptionalLong(JsonElement data, string name)
     {
-        if (data.ValueKind == JsonValueKind.Object &&
-            data.TryGetProperty(name, out var el) &&
-            el.ValueKind == JsonValueKind.Number &&
-            el.TryGetInt64(out var v))
-            return v;
-        return null;
+        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty(name, out var el))
+            return null;
+        if (el.ValueKind != JsonValueKind.Number || !el.TryGetInt64(out var value))
+            throw new ValidationException($"Trường {name} phải là số nguyên hợp lệ.");
+        return value;
     }
 
     private static string LayKyCuoc(JsonElement data)

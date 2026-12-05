@@ -139,7 +139,10 @@ public class UiContractTests
     public void ChuTro_Sidebar_UsesExistingTabPanes()
     {
         var html = File.ReadAllText(Path.Combine(FindWwwroot(), "chutro", "index.html"));
-        foreach (var tab in new[] { "phong", "hop_dong", "utils", "hoa_don", "perms", "cai_dat" })
+        Assert.IsFalse(html.Contains("id=\"tab-utils\""));
+        StringAssert.Contains(html, "id=\"inv-create\"");
+        StringAssert.Contains(html, "id=\"inv-create-error\" role=\"alert\"");
+        foreach (var tab in new[] { "phong", "hop_dong", "hoa_don", "perms", "cai_dat" })
         {
             StringAssert.Contains(html, $"data-tab=\"{tab}\"", $"sidebar phải mở tab {tab}");
             StringAssert.Contains(html, $"id=\"tab-{tab}\"", $"thiếu pane tab-{tab}");

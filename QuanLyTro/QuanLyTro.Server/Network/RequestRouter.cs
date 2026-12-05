@@ -109,6 +109,11 @@ public sealed class RequestRouter
             // 3. RBAC: vai trò phải được phép với action (default permissions, chạy mỗi request)
             if (session is not null && !await RoleAllowsAsync(session.VaiTro, packet.Action))
                 return Deny(packet.RequestId);
+            if (session is not null && packet.Action == ActionNames.HOA_DON_TAO &&
+                packet.Data.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                packet.Data.TryGetProperty("chiSo", out _) &&
+                !await RoleAllowsAsync(session.VaiTro, ActionNames.DIEN_NUOC_GHI_SO))
+                return Deny(packet.RequestId);
 
             // 4. Dispatch
             var data = packet.Action switch

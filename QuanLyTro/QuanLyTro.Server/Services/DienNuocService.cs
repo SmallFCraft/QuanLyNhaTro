@@ -30,24 +30,35 @@ public sealed class DienNuocService
         var kyCuoc = LayKyCuoc(data);
         await RequirePhongScopeAsync(session, phongId);
         var prev = await _repo.LatestBeforeAsync(phongId, kyCuoc);
-        // coKyTruoc = tồn tại bản ghi chỉ số kỳ trước (kể cả chỉ số 0) — UI khóa chỉ số cũ dựa vào cờ này,
-        // không dựa vào số khác 0, để lần chốt đầu tiên vẫn nhập được số đồng hồ thực tế.
-        if (prev is null)
-            return new { phongId, kyCuoc, coKyTruoc = false, dienCu = 0, dienMoi = 0, nuocCu = 0, nuocMoi = 0,
-                giaDien = 0L, giaNuoc = 0L, hinhThucNuoc = "Khoi", soNguoiNuoc = 0 };
+        var cur = await _repo.ByKyAsync(phongId, kyCuoc);
+        var daCoHoaDon = cur is not null && await _repo.DemHoaDonByKyAsync(phongId, kyCuoc) > 0;
+        object? kyNay = cur is null ? null : new
+        {
+            dienCu = Convert.ToInt32(cur["dien_cu"]),
+            dienMoi = Convert.ToInt32(cur["dien_moi"]),
+            nuocCu = Convert.ToInt32(cur["nuoc_cu"]),
+            nuocMoi = Convert.ToInt32(cur["nuoc_moi"]),
+            giaDien = Convert.ToInt64(cur["gia_dien"]),
+            giaNuoc = Convert.ToInt64(cur["gia_nuoc"]),
+            hinhThucNuoc = (string)cur["hinh_thuc_nuoc"]!,
+            soNguoiNuoc = cur["so_nguoi_nuoc"] is null or DBNull ? 0 : Convert.ToInt32(cur["so_nguoi_nuoc"]),
+        };
         return new
         {
-            phongId,
-            kyCuoc = (string)prev["ky_cuoc"]!,
-            coKyTruoc = true,
-            dienCu = Convert.ToInt32(prev["dien_cu"]),
-            dienMoi = Convert.ToInt32(prev["dien_moi"]),
-            nuocCu = Convert.ToInt32(prev["nuoc_cu"]),
-            nuocMoi = Convert.ToInt32(prev["nuoc_moi"]),
-            giaDien = Convert.ToInt64(prev["gia_dien"]),
-            giaNuoc = Convert.ToInt64(prev["gia_nuoc"]),
-            hinhThucNuoc = (string)prev["hinh_thuc_nuoc"]!,
-            soNguoiNuoc = prev["so_nguoi_nuoc"] is null or DBNull ? 0 : Convert.ToInt32(prev["so_nguoi_nuoc"]),
+            phongId, kyCuoc,
+            coKyTruoc = prev is not null,
+            kyTruoc = prev?["ky_cuoc"] as string,
+            daChot = cur is not null,
+            daCoHoaDon,
+            kyNay,
+            dienCu = prev is null ? 0 : Convert.ToInt32(prev["dien_cu"]),
+            dienMoi = prev is null ? 0 : Convert.ToInt32(prev["dien_moi"]),
+            nuocCu = prev is null ? 0 : Convert.ToInt32(prev["nuoc_cu"]),
+            nuocMoi = prev is null ? 0 : Convert.ToInt32(prev["nuoc_moi"]),
+            giaDien = prev is null ? 0L : Convert.ToInt64(prev["gia_dien"]),
+            giaNuoc = prev is null ? 0L : Convert.ToInt64(prev["gia_nuoc"]),
+            hinhThucNuoc = prev?["hinh_thuc_nuoc"] as string ?? "Khoi",
+            soNguoiNuoc = prev?["so_nguoi_nuoc"] is null or DBNull ? 0 : Convert.ToInt32(prev!["so_nguoi_nuoc"]),
         };
     }
 
@@ -56,13 +67,34 @@ public sealed class DienNuocService
         var phongId = AccountService.GetInt(data, "phongId");
         var kyCuoc = LayKyCuoc(data);
         await RequirePhongScopeAsync(session, phongId);
+        var (conn, tx) = await _repo.Db.BeginAsync();
+        await using (conn)
+        await using (tx)
+        {
+            var phong = await DienNuocRepository.LockPhongAsync(conn, tx, phongId);
+            if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId != Convert.ToInt32(phong["khu_tro_id"]))
+                throw new NotFoundOrDeniedException();
+            if (await DienNuocRepository.CoHoaDonAsync(conn, tx, phongId, kyCuoc))
+                throw new BusinessRuleException("Kỳ này đã có hóa đơn — không thể sửa chỉ số.");
+            var prev = await DienNuocRepository.LatestBeforeAsync(conn, tx, phongId, kyCuoc);
+            var reading = ChuanBiChiSo(data, prev);
+            await DienNuocRepository.UpsertAsync(conn, tx, phongId, kyCuoc,
+                reading.DienCu, reading.DienMoi, reading.GiaDien, reading.NuocCu, reading.NuocMoi,
+                reading.GiaNuoc, reading.HinhThucNuoc, reading.SoNguoiNuoc);
+            await tx.CommitAsync();
+        }
+        return new { ok = true };
+    }
 
-        // UI gửi cả dienCu/nuocCu; thiếu thì lấy từ kỳ trước, chưa từng chốt thì 0.
-        var prev = await _repo.LatestBeforeAsync(phongId, kyCuoc);
-        var dienCu = AccountService.GetOptionalInt(data, "dienCu")
-            ?? (prev is null ? 0 : Convert.ToInt32(prev["dien_moi"]));
-        var nuocCu = AccountService.GetOptionalInt(data, "nuocCu")
-            ?? (prev is null ? 0 : Convert.ToInt32(prev["nuoc_moi"]));
+    internal sealed record ChiSoInput(int DienCu, int DienMoi, long GiaDien, int NuocCu, int NuocMoi,
+        long GiaNuoc, string HinhThucNuoc, int? SoNguoiNuoc);
+
+    internal static ChiSoInput ChuanBiChiSo(JsonElement data, Dictionary<string, object?>? prev)
+    {
+        if (data.ValueKind != JsonValueKind.Object)
+            throw new ValidationException("Chỉ số điện nước không hợp lệ.");
+        var dienCu = prev is null ? AccountService.GetOptionalInt(data, "dienCu") ?? 0 : Convert.ToInt32(prev["dien_moi"]);
+        var nuocCu = prev is null ? AccountService.GetOptionalInt(data, "nuocCu") ?? 0 : Convert.ToInt32(prev["nuoc_moi"]);
         var dienMoi = AccountService.GetInt(data, "dienMoi");
         var nuocMoi = AccountService.GetOptionalInt(data, "nuocMoi") ?? nuocCu;
         var giaDien = GetOptionalLong(data, "giaDien")
@@ -83,13 +115,7 @@ public sealed class DienNuocService
         if (giaDien < 0 || giaNuoc < 0)
             throw new ValidationException("Giá điện/nước không được âm.");
 
-        // hóa đơn đã lập là bất biến (BR-11) — chỉ số gốc của kỳ đã lập hóa đơn không được sửa
-        if (await _repo.DemHoaDonByKyAsync(phongId, kyCuoc) > 0)
-            throw new BusinessRuleException("Kỳ này đã có hóa đơn — không thể sửa chỉ số (hóa đơn là bất biến).");
-
-        await _repo.UpsertAsync(phongId, kyCuoc, dienCu, dienMoi, giaDien, nuocCu, nuocMoi,
-            giaNuoc, hinhThucNuoc, soNguoiNuoc);
-        return new { ok = true };
+        return new ChiSoInput(dienCu, dienMoi, giaDien, nuocCu, nuocMoi, giaNuoc, hinhThucNuoc, soNguoiNuoc);
     }
 
     /// <summary>QuanLy chỉ được chốt chỉ số phòng thuộc khu của mình.</summary>
@@ -114,11 +140,10 @@ public sealed class DienNuocService
     // M4a: tiền VND nguyên đồng (BIGINT) — GetOptionalInt tràn với giá lớn.
     private static long? GetOptionalLong(JsonElement data, string name)
     {
-        if (data.ValueKind == JsonValueKind.Object &&
-            data.TryGetProperty(name, out var el) &&
-            el.ValueKind == JsonValueKind.Number &&
-            el.TryGetInt64(out var v))
-            return v;
-        return null;
+        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty(name, out var el))
+            return null;
+        if (el.ValueKind != JsonValueKind.Number || !el.TryGetInt64(out var value))
+            throw new ValidationException($"Trường {name} phải là số nguyên hợp lệ.");
+        return value;
     }
 }
