@@ -21,11 +21,12 @@ const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-const plusYearIso = () => {
-  const d = new Date();
-  d.setFullYear(d.getFullYear() + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+function addMonthsIso(value, months) {
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+  const date = new Date(year, month - 1 + months, 1);
+  date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()));
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
 
 const plusDaysIso = (days = 30) => {
   const d = new Date();
@@ -299,10 +300,13 @@ function recordDeposit(id) {
 function renewContract(id) {
   const c = findContract(id);
   if (!c) { toast('Vui lòng chọn hợp đồng cần gia hạn.', 'err'); return; }
+  const currentEnd = String(c.ngayKetThuc ?? c.endDate).slice(0, 10);
   openModal({
     title: `Gia hạn — phòng ${c.soPhong ?? c.phongId}`,
-    fields: [{ name: 'newEndDate', label: 'Ngày kết thúc mới', type: 'date', value: plusYearIso(), required: true }],
+    description: 'Chọn nhanh để cộng từ ngày đang chọn; lần đầu tính từ ngày kết thúc hiện tại.',
+    fields: [{ name: 'newEndDate', label: 'Ngày kết thúc mới', type: 'date', value: currentEnd, monthSteps: [1, 3, 6, 12], required: true }],
     onSubmit: async v => {
+      if (!v.newEndDate || v.newEndDate <= currentEnd) throw new Error('Ngày kết thúc mới phải sau ngày kết thúc hiện tại.');
       await window.bridge.call('HOP_DONG_GIA_HAN', { hopDongId: c.id, newEndDate: v.newEndDate });
       toast('Đã gia hạn hợp đồng.', 'ok');
       await loadContracts();

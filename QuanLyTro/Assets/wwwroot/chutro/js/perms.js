@@ -4,12 +4,12 @@ let _currentRole = 'QuanLy';
 let _permsDraft = new Set();
 
 const ROLE_LABELS = {
-  ChuTro: { name: 'Chủ trọ', icon: 'fa-user-cog', desc: 'Quản trị toàn hệ thống' },
-  QuanLy: { name: 'Quản lý khu trọ', icon: 'fa-user-tie', desc: 'Nhân viên phụ trách vận hành' },
-  LeTan: { name: 'Lễ tân', icon: 'fa-id-card', desc: 'Duyệt lịch, gán nhân viên' },
-  NhanVien: { name: 'Nhân viên', icon: 'fa-hard-hat', desc: 'Thực hiện công việc được giao' },
-  CongAn:  { name: 'Công an phường', icon: 'fa-user-shield', desc: 'Cán bộ kiểm tra cư trú' },
-  KhachThue:  { name: 'Khách thuê phòng', icon: 'fa-user', desc: 'Người thuê xem hóa đơn' }
+  ChuTro: { name: 'Chủ trọ', icon: 'M2 7l5 4 5-7 5 7 5-4-3 13H5L2 7Z', desc: 'Quản trị toàn hệ thống' },
+  QuanLy: { name: 'Quản lý khu trọ', icon: 'M3 7h18v13H3zM9 7V4h6v3M3 12h18M10 12v2h4v-2', desc: 'Nhân viên phụ trách vận hành' },
+  LeTan: { name: 'Lễ tân', icon: 'M3 4h18v16H3zM10 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 16v-1a3 3 0 0 1 6 0v1M14 9h4M14 14h4', desc: 'Duyệt lịch, gán nhân viên' },
+  NhanVien: { name: 'Nhân viên', icon: 'M2 16h20v3H2zM4 16v-2a8 8 0 0 1 6-7.75M20 16v-2a8 8 0 0 0-6-7.75M10 12V5h4v7', desc: 'Thực hiện công việc được giao' },
+  CongAn: { name: 'Công an phường', icon: 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4ZM8 12l3 3 5-6', desc: 'Cán bộ kiểm tra cư trú' },
+  KhachThue: { name: 'Khách thuê phòng', icon: 'M3 11 12 3l9 8v10H3zM9 21v-6h6v6', desc: 'Người thuê xem hóa đơn' }
 };
 
 const PERMISSION_GROUPS = [
@@ -92,7 +92,7 @@ function renderPermsRoleSelector() {
   c.innerHTML = Object.entries(ROLE_LABELS).map(([vaiTro, meta]) => {
     const on = vaiTro === _currentRole ? ' active' : '';
     return `<button type="button" class="perms-vai_tro-btn${on}" onclick="selectPermsRole('${vaiTro}')">
-      <i class="fas ${meta.icon}"></i>
+      <svg class="perms-role-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${meta.icon}" /></svg>
       <span class="vai_tro-title">${meta.name}</span>
       <span class="vai_tro-desc">${meta.desc}</span>
     </button>`;
@@ -106,6 +106,13 @@ function actionsForRole(vaiTro) {
   if (active.length) return active;
   const defaults = _permsData?.macDinh || [];
   return defaults.find(x => (x.vaiTro || x.VaiTro) === vaiTro)?.hanhDong || [];
+}
+
+// Trần quyền vai trò do máy chủ công bố; thiếu hoTro (máy chủ cũ) thì không khóa.
+function supportedForRole(vaiTro) {
+  const hoTro = _permsData?.hoTro;
+  if (!Array.isArray(hoTro)) return null;
+  return new Set((hoTro.find(x => (x.vaiTro || x.VaiTro) === vaiTro)?.hanhDong) || []);
 }
 
 function selectPermsRole(vaiTro) {
@@ -136,12 +143,16 @@ function renderPermsCheckboxes() {
     const code = item.hanhDong || item.HanhDong;
     if (code) codes.add(code);
   });
+  (_permsData.hoTro || []).forEach(role => (role.hanhDong || role.HanhDong || []).forEach(code => codes.add(code)));
+  const supported = supportedForRole(_currentRole);
+  const protectedCodes = _currentRole === 'ChuTro'
+    ? ['DANG_NHAP', 'PHAN_QUYEN_LAY_MA_TRAN', 'PHAN_QUYEN_CAP_NHAT_VAI_TRO'] : [];
   const groups = PERMISSION_GROUPS.map(([title, labels, icon]) => [title,
-    Object.keys(labels).filter(code => codes.has(code)).map(code => ({ code, desc: labels[code] })), icon]);
+    Object.keys(labels).filter(code => codes.has(code)).map(code => ({ code, desc: labels[code], blocked: supported !== null && !supported.has(code), locked: protectedCodes.includes(code) || code === 'PHAN_QUYEN_CUA_TOI' })), icon]);
   const known = new Set(PERMISSION_GROUPS.flatMap(([, labels]) => Object.keys(labels)));
   groups.push(['Khác', [...codes].filter(code => !known.has(code)).map(code => {
     const item = catalog.get(code);
-    return { code, desc: item?.moTa || item?.MoTa || item?.description || 'Quyền chưa có mô tả' };
+    return { code, desc: item?.moTa || item?.MoTa || item?.description || 'Quyền chưa có mô tả', blocked: supported !== null && !supported.has(code), locked: code === 'PHAN_QUYEN_CUA_TOI' };
   }), 'M4 4h5v5H4V4ZM15 4h5v5h-5V4ZM4 15h5v5H4v-5ZM15 15h5v5h-5v-5Z']);
 
   container.innerHTML = groups.filter(([, items]) => items.length).map(([title, items, icon]) => `
@@ -153,15 +164,35 @@ function renderPermsCheckboxes() {
         </span>
         <span class="perm-group-count">${items.filter(item => _permsDraft.has(item.code)).length}/${items.length} quyền đã chọn</span>
       </summary>
-      <div class="perm-items-grid">${items.map(({ code, desc }) => `
-        <label class="perm-item">
-          <input type="checkbox" ${_permsDraft.has(code) ? 'checked' : ''} onchange="togglePermAction(this)" data-code="${esc(code)}">
+      <div class="perm-group-actions"><button type="button" class="btn btn-outline btn-sm" onclick="resetPermsGroup(this)">Reset mặc định</button></div>
+      <div class="perm-items-grid">${items.map(({ code, desc, blocked, locked }) => `
+        <label class="perm-item${blocked ? ' perm-item-blocked' : ''}">
+          <input type="checkbox" ${_permsDraft.has(code) ? 'checked' : ''} ${blocked || locked ? 'disabled' : ''} title="${blocked ? 'Không áp dụng cho vai trò này' : locked ? 'Quyền nền, không thể thu hồi' : ''}" onchange="togglePermAction(this)" data-code="${esc(code)}">
           <div class="perm-info">
             <span class="perm-desc">${esc(desc)}</span>
+            ${blocked ? '<span class="perm-desc">Không áp dụng cho vai trò này</span>' : locked ? '<span class="perm-desc">Quyền nền, không thể thu hồi</span>' : ''}
           </div>
         </label>`).join('')}
       </div>
     </details>`).join('');
+}
+
+async function resetPermsGroup(button) {
+  if (!_permsData) return;
+  const role = _currentRole;
+  const draft = _permsDraft;
+  const group = button.closest('.perm-group-card');
+  const title = group.querySelector('.perm-group-title').textContent;
+  const defaults = _permsData.macDinh?.find(item => (item.vaiTro || item.VaiTro) === role)?.hanhDong;
+  if (!Array.isArray(defaults)) { toast('Không tải được quyền mặc định của vai trò này.', 'err'); return; }
+  if (!await confirmDialog(`Khôi phục quyền mặc định nhóm “${title}” của ${ROLE_LABELS[role].name}? Thay đổi chỉ được ghi khi bấm Lưu phân quyền.`)) return;
+  if (draft !== _permsDraft) return;
+  group.querySelectorAll('input[type="checkbox"]').forEach(input => {
+    if (input.disabled) return;
+    input.checked = defaults.includes(input.dataset.code);
+    togglePermAction(input);
+  });
+  toast('Đã khôi phục nhóm về mặc định. Bấm Lưu phân quyền để áp dụng.', 'info');
 }
 
 function resetPermsDraft() {
@@ -178,16 +209,21 @@ async function saveRolePermissions() {
   const current = new Set(rolePermissions.length || (_permsData.vaiTroTuyChinh || []).includes(currentRole)
     ? rolePermissions
     : _permsData.macDinh?.find(x => x.vaiTro === currentRole)?.hanhDong || []);
-  const thuHoi = [...current].filter(x => !_permsDraft.has(x));
-  const capQuyen = [..._permsDraft].filter(x => !current.has(x));
+  const supported = supportedForRole(currentRole);
+  const draft = supported ? new Set([..._permsDraft].filter(x => supported.has(x))) : _permsDraft;
+  const protectedCodes = currentRole === 'ChuTro'
+    ? ['DANG_NHAP', 'PHAN_QUYEN_LAY_MA_TRAN', 'PHAN_QUYEN_CAP_NHAT_VAI_TRO'] : [];
+  const thuHoi = [...current].filter(x => !draft.has(x) && !protectedCodes.includes(x) && x !== 'PHAN_QUYEN_CUA_TOI');
+  const capQuyen = [...draft].filter(x => !current.has(x) && x !== 'PHAN_QUYEN_CUA_TOI');
   try {
     const res = await window.bridge.call('PHAN_QUYEN_CAP_NHAT_VAI_TRO', {
       VaiTro: currentRole,
       ThuHoi: thuHoi,
       CapQuyen: capQuyen
     });
-    _permsData.hieuLuc = effective.filter(x => !(x.vaiTro === currentRole && thuHoi.includes(x.hanhDong)))
-      .concat(capQuyen.map(hanhDong => ({ vaiTro: currentRole, hanhDong })));
+    _permsData.hieuLuc = effective.filter(x => x.vaiTro !== currentRole)
+      .concat([...new Set([...current].filter(x => !thuHoi.includes(x)).concat(capQuyen))]
+        .map(hanhDong => ({ vaiTro: currentRole, hanhDong })));
     _permsData.vaiTroTuyChinh = [...new Set([...(_permsData.vaiTroTuyChinh || []), currentRole])];
     toast(res?.message || `Đã cập nhật phân quyền cho vai trò ${ROLE_LABELS[currentRole]?.name || currentRole}!`, 'ok');
   } catch (err) {

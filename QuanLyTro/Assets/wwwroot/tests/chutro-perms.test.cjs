@@ -16,11 +16,11 @@ const matrix = {
 };
 
 async function openPerms(data = matrix) {
-  const groups = {};
+  const groups = {}, roles = {};
   const calls = [];
   const ctx = {
     esc: s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
-    document: { getElementById: id => id === 'permsGroups' ? groups : null },
+    document: { getElementById: id => id === 'permsGroups' ? groups : id === 'permsRoles' ? roles : null },
     window: { bridge: { call: async (action, payload) => {
       if (action === 'PHAN_QUYEN_LAY_MA_TRAN') return structuredClone(data);
       assert.equal(action, 'PHAN_QUYEN_CAP_NHAT_VAI_TRO');
@@ -31,7 +31,7 @@ async function openPerms(data = matrix) {
   };
   runInNewContext(js, ctx);
   await ctx.loadPerms();
-  return { groups, ctx, calls };
+  return { groups, roles, ctx, calls };
 }
 
 test('Nhãn cập nhật liên hệ không giới hạn sai phạm vi ở tài khoản của mình', async () => {
@@ -139,4 +139,66 @@ test('Phân quyền giữ mã trong data-code nhưng không hiển thị mã k�
   const {groups:{innerHTML:html}} = await openPerms();
   assert.match(html, /data-code="PHONG_THEM"/);
   assert.doesNotMatch(html, /<code\b|class="perm-hanh_dong"/);
+});
+
+test('Mọi tác nhân có SVG riêng, không phụ thuộc glyph thiếu trong bundle', async () => {
+  const { roles } = await openPerms();
+  const buttons = [...roles.innerHTML.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)];
+  assert.equal(buttons.length, 6);
+  const icons = buttons.map(([, html]) => {
+    assert.match(html, /<svg[^>]*aria-hidden="true"/);
+    return html.match(/<path d="([^"]+)"/)[1];
+  });
+  assert.equal(new Set(icons).size, 6);
+});
+
+function roomResetButton() {
+  const count = {};
+  const inputs = ['PHONG_LAY_TAT_CA', 'PHONG_LAY_CHI_TIET', 'PHONG_THEM', 'PHONG_CAP_NHAT', 'PHONG_XOA']
+    .map(code => ({ dataset: { code }, checked: code !== 'PHONG_THEM' && code !== 'PHONG_CAP_NHAT', disabled: false, closest: () => group }));
+  const group = { querySelectorAll: () => inputs,
+    querySelector: selector => selector === '.perm-group-count' ? count : { textContent: 'Phòng' } };
+  return { closest: () => group, inputs, count };
+}
+
+test('Reset một nhóm có xác nhận, giữ nhóm khác và chỉ ghi khi bấm Lưu', async () => {
+  const { ctx, calls, groups } = await openPerms();
+  const button = roomResetButton();
+  assert.match(roomSection(groups.innerHTML), /onclick="resetPermsGroup\(this\)"[^>]*>Reset mặc định/);
+  runInNewContext('_permsDraft.delete("PHONG_THEM"); _permsDraft.add("PHONG_XOA"); _permsDraft.add("SU_CO_TAO");', ctx);
+  ctx.confirmDialog = async () => false;
+  await ctx.resetPermsGroup(button);
+  assert.equal(button.inputs[4].checked, true);
+  ctx.confirmDialog = async () => true;
+  await ctx.resetPermsGroup(button);
+  assert.deepEqual(button.inputs.filter(input => input.checked).map(input => input.dataset.code), roomCodes);
+  assert.equal(button.count.textContent, '3/5 quyền đã chọn');
+  assert.equal(calls.length, 0);
+  await ctx.saveRolePermissions();
+  assert.deepEqual(calls, [{ VaiTro: 'QuanLy', ThuHoi: [], CapQuyen: ['SU_CO_TAO'] }]);
+});
+
+test('Reset nhóm không thay đổi checkbox bị khóa hoặc bản nháp của nó', async () => {
+  const { ctx } = await openPerms();
+  const button = roomResetButton();
+  button.inputs[4].disabled = true;
+  runInNewContext('_permsDraft.add("PHONG_XOA")', ctx);
+  ctx.confirmDialog = async () => true;
+  await ctx.resetPermsGroup(button);
+  assert.equal(button.inputs[4].checked, true);
+  assert.equal(runInNewContext('_permsDraft.has("PHONG_XOA")', ctx), true);
+  assert.equal(button.inputs[2].checked, true);
+  assert.equal(button.count.textContent, '4/5 quyền đã chọn');
+});
+
+test('Reset đang chờ không thay đổi vai trò khác vừa được chọn', async () => {
+  const { ctx } = await openPerms();
+  let confirm;
+  ctx.confirmDialog = () => new Promise(resolve => { confirm = resolve; });
+  const pending = ctx.resetPermsGroup(roomResetButton());
+  ctx.selectPermsRole('KhachThue');
+  runInNewContext('_permsDraft.add("PHONG_XOA")', ctx);
+  confirm(true);
+  await pending;
+  assert.equal(runInNewContext('_permsDraft.has("PHONG_XOA")', ctx), true);
 });

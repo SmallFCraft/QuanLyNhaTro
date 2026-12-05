@@ -262,7 +262,10 @@ public sealed class AccountService
             })
             .Where(x => x.hanhDong.Length > 0)
             .ToArray();
-        return new { macDinh, hieuLuc = effective, vaiTroTuyChinh = customizedRoles };
+        var hoTro = Enum.GetValues<VaiTroNguoiDung>()
+            .Select(v => new { vaiTro = v.ToString(), hanhDong = DefaultPermissions.ActionsFor(v).ToArray() })
+            .ToArray();
+        return new { macDinh, hieuLuc = effective, vaiTroTuyChinh = customizedRoles, hoTro };
     }
 
     public async Task<object> UpdateRolePermissionsAsync(SessionInfo session, JsonElement data)

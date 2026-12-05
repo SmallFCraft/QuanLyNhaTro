@@ -311,6 +311,26 @@ public class RoleAuditRegressionTests
     }
 
     [TestMethod]
+    public async Task PermissionMatrix_PublishesRoleCeilings_WithoutLegacyGrants()
+    {
+        await _db.ExecuteAsync("INSERT INTO quyen_vai_tro (vai_tro,hanh_dong) VALUES ('QuanLy',@a)",
+            new { a = ActionNames.KHACH_THUE_XOA });
+        var matrix = Data(await Call(ActionNames.PHAN_QUYEN_LAY_MA_TRAN, "audit-owner", new { }));
+        Assert.IsTrue(matrix.TryGetProperty("hoTro", out var supported), "The permission UI needs a role ceiling.");
+        Assert.AreEqual(6, supported.GetArrayLength());
+        var manager = supported.EnumerateArray().Single(r => r.GetProperty("vaiTro").GetString() == "QuanLy")
+            .GetProperty("hanhDong").EnumerateArray().Select(a => a.GetString()).ToArray();
+        CollectionAssert.Contains(manager, ActionNames.PHONG_THEM);
+        CollectionAssert.Contains(manager, ActionNames.PHONG_CAP_NHAT);
+        CollectionAssert.DoesNotContain(manager, ActionNames.PHONG_XOA);
+        CollectionAssert.DoesNotContain(manager, ActionNames.KHACH_THUE_XOA);
+        var police = supported.EnumerateArray().Single(r => r.GetProperty("vaiTro").GetString() == "CongAn")
+            .GetProperty("hanhDong").EnumerateArray().Select(a => a.GetString()).ToArray();
+        CollectionAssert.Contains(police, ActionNames.XuatHoSoTamTru);
+        CollectionAssert.DoesNotContain(police, ActionNames.PHONG_THEM);
+    }
+
+    [TestMethod]
     public async Task InspectionReject_RequiresNonblankReason()
     {
         var booked = Data(await Call(ActionNames.KhachThueDatLich, "audit-pending", new { phongId = _otherRoom, hoTen = "Test", soDienThoai = "0900000001", thoiGian = DateTime.Now.AddDays(1) }));

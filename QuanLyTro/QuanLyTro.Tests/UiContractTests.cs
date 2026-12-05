@@ -49,6 +49,15 @@ public class UiContractTests
     }
 
     [TestMethod]
+    public void Client_SetsVietnameseUiLanguageBeforeStartingWebView()
+    {
+        var host = File.ReadAllText(Path.Combine(FindWwwroot(), "..", "..", "QuanLyTro.Client", "Form1.cs"));
+        var language = host.IndexOf("Language = \"vi-VN\"", StringComparison.Ordinal);
+        var init = host.IndexOf("EnsureCoreWebView2Async(", StringComparison.Ordinal);
+        Assert.IsTrue(language >= 0 && init > language, "Cần đặt ngôn ngữ WebView2 trước khi khởi tạo các bộ chọn ngày giờ.");
+    }
+
+    [TestMethod]
     public void BridgeJs_UsesRequestId_OverWebView2()
     {
         var js = File.ReadAllText(Path.Combine(FindWwwroot(), "shared", "js", "bridge.js"));

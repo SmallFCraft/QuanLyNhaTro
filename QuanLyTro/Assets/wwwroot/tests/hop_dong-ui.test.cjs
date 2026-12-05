@@ -160,3 +160,21 @@ test('Đổi hợp đồng đóng phụ lục cũ và không cho sửa nhầm ng
   assert.equal(modals.length, 0);
   assert.match(notices.join(' '), /chọn hợp đồng/i);
 });
+
+test('Gia hạn lấy ngày hợp đồng, kẹp cuối tháng và gửi đúng ngày đang chọn', async () => {
+  const { ctx, modals, calls } = screen([{ ...contract, ngayKetThuc: '2028-01-31' }]);
+  await ctx.loadContracts();
+  ctx.renewContract(9);
+  const form = modals.at(-1);
+  assert.equal(form.fields[0].value, '2028-01-31');
+  assert.deepEqual(Array.from(form.fields[0].monthSteps), [1, 3, 6, 12]);
+  for (const [date, months, want] of [
+    ['2028-01-31', 1, '2028-02-29'], ['2027-01-31', 1, '2027-02-28'],
+    ['2028-01-31', 3, '2028-04-30'], ['2028-08-31', 6, '2029-02-28'],
+    ['2028-02-29', 12, '2029-02-28']
+  ]) assert.equal(ctx.addMonthsIso(date, months), want);
+  ctx.window.bridge.call = async (action, data) => { calls.push({ action, data: structuredClone(data) }); return []; };
+  await assert.rejects(form.onSubmit({ newEndDate: '2028-01-31' }), /sau ngày kết thúc/);
+  await form.onSubmit({ newEndDate: '2028-04-30' });
+  assert.deepEqual(calls.find(c => c.action === 'HOP_DONG_GIA_HAN').data, { hopDongId: 9, newEndDate: '2028-04-30' });
+});

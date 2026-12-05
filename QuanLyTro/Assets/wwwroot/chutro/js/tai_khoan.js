@@ -121,11 +121,52 @@ async function loadSiteAssignments() {
       return `<tr><td>${escapeHtml(site.tenKhuTro)}</td><td>${escapeHtml(site.diaChi || '—')}</td>
         <td>${manager ? escapeHtml(manager.hoTen || manager.tenDangNhap) + (manager.biKhoa ? ' (Đã khóa)' : '') : 'Chưa phân công'}</td>
         <td>${site.biNgungHoatDong ? 'Ngừng hoạt động' : 'Hoạt động'}</td>
-        <td><button type="button" class="btn btn-outline" onclick="assignSiteManager(${Number(site.id)})"${site.biNgungHoatDong ? ' disabled' : ''}>Phân công quản lý</button></td></tr>`;
-    }).join('') || '<tr><td colspan="5">Chưa có khu trọ để phân công.</td></tr>';
+        <td><div class="site-actions"><button type="button" class="btn btn-outline btn-sm" onclick="editSite(${Number(site.id)})">Sửa</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="assignSiteManager(${Number(site.id)})"${site.biNgungHoatDong ? ' disabled' : ''}>Phân công quản lý</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="deleteSite(${Number(site.id)}, this)">Xóa</button></div></td></tr>`;
+    }).join('') || '<tr><td colspan="5">Chưa có khu trọ. Chọn “Thêm khu trọ” để tạo khu đầu tiên.</td></tr>';
   } catch (error) {
     if (request !== _assignmentRequest) return;
     body.innerHTML = '<tr><td colspan="5" role="status">Không tải được khu trọ và phân công. Hãy thử Tải lại hoặc kiểm tra quyền truy cập.</td></tr>';
+  }
+}
+
+function editSite(id) {
+  const site = _assignmentSites.find(s => s.id === id);
+  if (id !== undefined && !site) return;
+  openModal({
+    title: site ? `Sửa khu trọ — ${site.tenKhuTro}` : 'Thêm khu trọ',
+    fields: [
+      { name: 'tenKhuTro', label: 'Tên khu trọ (bắt buộc)', value: site?.tenKhuTro, required: true },
+      { name: 'diaChi', label: 'Địa chỉ (bắt buộc)', value: site?.diaChi, required: true }
+    ],
+    onSubmit: async values => {
+      const tenKhuTro = values.tenKhuTro?.trim();
+      const diaChi = values.diaChi?.trim();
+      if (!tenKhuTro || tenKhuTro.length > 100) throw new Error('Tên khu trọ cần từ 1 đến 100 ký tự.');
+      if (!diaChi || diaChi.length > 200) throw new Error('Địa chỉ cần từ 1 đến 200 ký tự.');
+      const payload = { tenKhuTro, diaChi };
+      if (site) payload.khuTroId = site.id;
+      await window.bridge.call(site ? 'KHU_TRO_CAP_NHAT' : 'KHU_TRO_THEM', payload);
+      toast(site ? 'Đã cập nhật khu trọ.' : 'Đã thêm khu trọ.', 'ok');
+      await loadSiteAssignments();
+    }
+  });
+}
+
+async function deleteSite(id, button) {
+  const site = _assignmentSites.find(s => s.id === id);
+  if (!site) return;
+  if (button) button.disabled = true;
+  try {
+    if (!await confirmDialog(`Xóa khu trọ “${site.tenKhuTro}”? Chỉ xóa được khu không còn phòng.`)) return;
+    await window.bridge.call('KHU_TRO_XOA', { khuTroId: site.id });
+    toast('Đã xóa khu trọ.', 'ok');
+    await loadSiteAssignments();
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
