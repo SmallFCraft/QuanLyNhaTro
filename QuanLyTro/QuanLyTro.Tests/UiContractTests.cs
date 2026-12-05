@@ -187,7 +187,7 @@ public class UiContractTests
         var mainScript = html.IndexOf("src=\"js/main.js", StringComparison.Ordinal);
         Assert.IsTrue(proposalInline >= 0 && mainScript > proposalInline, "IIFE phải expose loader trước khi tải main.js");
         StringAssert.Contains(html, "src=\"js/phong.js");
-        StringAssert.Contains(html, "src=\"js/khach_thue.js");
+        StringAssert.Contains(html, "src=\"js/tai_khoan.js");
         var main = File.ReadAllText(Path.Combine(FindWwwroot(), "chutro", "js", "main.js"));
         StringAssert.Contains(main, "reports: () => loadReports()");
         StringAssert.Contains(main, "de_xuat: () => window.loadLandlordProposals()");
@@ -233,8 +233,12 @@ public class UiContractTests
         StringAssert.Contains(html, "data-tab=\"tai_khoan\"");
         StringAssert.Contains(html, "id=\"tab-tai_khoan\"");
         StringAssert.Contains(html, "js/tai_khoan.js");
+        StringAssert.Contains(html, "id=\"account-body\"");
+        StringAssert.Contains(html, "id=\"tenant-active-body\"");
+        StringAssert.Contains(html, "id=\"tenant-pending-body\"");
+        Assert.IsFalse(html.Contains("id=\"tab-khach_thue\""), "Trang Người thuê phải gộp vào Tài khoản");
         var main = File.ReadAllText(Path.Combine(root, "chutro", "js", "main.js"));
-        StringAssert.Contains(main, "tai_khoan: () => loadAccounts()");
+        StringAssert.Contains(main, "tai_khoan: () => refreshAccountsPane()");
         var accounts = File.ReadAllText(Path.Combine(root, "chutro", "js", "tai_khoan.js"));
         StringAssert.Contains(accounts, "TAI_KHOAN_LAY_TAT_CA");
         StringAssert.Contains(accounts, "TAI_KHOAN_CAP_NHAT");
@@ -433,7 +437,7 @@ public class UiContractTests
     [TestMethod]
     public void Owner_TenantMutations_UseSupportedActionsAndIds()
     {
-        var tenants = File.ReadAllText(Path.Combine(FindWwwroot(), "chutro", "js", "khach_thue.js"));
+        var tenants = File.ReadAllText(Path.Combine(FindWwwroot(), "chutro", "js", "tai_khoan.js"));
         StringAssert.Contains(tenants, "'KHACH_THUE_CHUYEN_PHONG'");
         StringAssert.Contains(tenants, "'KHACH_THUE_THEM', payload");
         StringAssert.Contains(tenants, "r.trangThai !== 'BaoTri'");
@@ -499,5 +503,29 @@ public class UiContractTests
     {
         var host = File.ReadAllText(Path.Combine(FindWwwroot(), "..", "..", "QuanLyTro.Client", "Form1.cs"));
         StringAssert.Contains(host, "WindowState = FormWindowState.Maximized;");
+    }
+
+    [TestMethod]
+    public void TamTruFiles_SharedModuleWiredOnTenantOwnerManagerShells()
+    {
+        var root = FindWwwroot();
+        var module = Path.Combine(root, "shared", "js", "tam-tru-files.js");
+        Assert.IsTrue(File.Exists(module), "Thiếu module hồ sơ tạm trú dùng chung.");
+        Assert.IsTrue(File.Exists(Path.Combine(root, "shared", "css", "tam-tru-files.css")), "Thiếu CSS hộp thoại hồ sơ tạm trú.");
+        var js = File.ReadAllText(module);
+        foreach (var action in new[] { "TAM_TRU_FILE_NOP", "TAM_TRU_FILE_DANH_SACH", "TAM_TRU_FILE_LAY", "TAM_TRU_FILE_XOA" })
+            StringAssert.Contains(js, action);
+        foreach (var shell in new[] { "chutro", "quanly", "khachthue" })
+        {
+            var html = File.ReadAllText(Path.Combine(root, shell, "index.html"));
+            StringAssert.Contains(html, "shared/js/tam-tru-files.js", $"{shell} phải nạp module hồ sơ tạm trú.");
+            StringAssert.Contains(html, "shared/css/tam-tru-files.css", $"{shell} phải nạp CSS hồ sơ tạm trú.");
+        }
+        StringAssert.Contains(File.ReadAllText(Path.Combine(root, "khachthue", "index.html")), "TamTruFiles.open({ canEdit: true })");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(root, "chutro", "js", "tai_khoan.js")), "openTenantDocs");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(root, "quanly", "main.js")), "openManagerTenantDocs");
+        var perms = File.ReadAllText(Path.Combine(root, "chutro", "js", "perms.js"));
+        foreach (var action in new[] { "TAM_TRU_FILE_NOP", "TAM_TRU_FILE_DANH_SACH", "TAM_TRU_FILE_LAY", "TAM_TRU_FILE_XOA" })
+            StringAssert.Contains(perms, action + ":");
     }
 }

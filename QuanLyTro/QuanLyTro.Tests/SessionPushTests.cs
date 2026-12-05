@@ -113,9 +113,10 @@ public class SessionPushTests
             Assert.AreEqual(firstToken, Token(await firstLogin.WaitAsync(Timeout)));
             Assert.AreEqual(firstToken, await revoked.Task.WaitAsync(Timeout));
             Assert.IsNotNull(await sessions.GetAsync(latestToken));
-            const string expected = "Phiên bị thay | Tài khoản: test??FORGED-ROW [NhanVien] | Lý do: tài khoản đăng nhập lại";
+            const string expected = "Phiên bị thay | Lý do: tài khoản đăng nhập lại";
             Assert.IsTrue(SpinWait.SpinUntil(() => ReadLog().Contains(expected), Timeout), ReadLog());
             Assert.IsFalse(ReadLog().Contains(firstToken) || ReadLog().Contains(latestToken));
+            Assert.IsFalse(ReadLog().Contains("FORGED-ROW") || ReadLog().Contains("NhanVien"));
         }
         finally
         {

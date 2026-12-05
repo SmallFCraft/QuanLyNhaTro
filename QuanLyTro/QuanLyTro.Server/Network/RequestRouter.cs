@@ -28,6 +28,7 @@ public sealed class RequestRouter
     private readonly DeXuatService _deXuat;
     private readonly SuCoService _suCo;
     private readonly BaoCaoService _baoCao;
+    private readonly TamTruFileService _tamTruFiles;
     private readonly EmailVerification _emailVerification;
 
     private static readonly HashSet<string> PublicActions = new(StringComparer.Ordinal)
@@ -62,6 +63,7 @@ public sealed class RequestRouter
         _deXuat = new DeXuatService(deXuatRepo, roomRepo, tenantRepo, new Repositories.HopDongRepository(db));
         _suCo = new SuCoService(suCoRepo, roomRepo, tenantRepo);
         _baoCao = new BaoCaoService(db);
+        _tamTruFiles = new TamTruFileService(db);
     }
 
     private async Task<bool> RoleAllowsAsync(VaiTroNguoiDung role, string action)
@@ -171,6 +173,11 @@ public sealed class RequestRouter
                 ActionNames.KHACH_THUE_HO_SO_CUA_TOI => await _tenants.GetMyProfileAsync(session!),
                 ActionNames.KHACH_THUE_CAP_NHAT_LIEN_HE => await _tenants.UpdateLienHeAsync(session!, packet.Data),
                 ActionNames.KHACH_THUE_LAY_THEO_PHONG => await _tenants.GetByPhongAsync(session!, packet.Data),
+                // M6: hồ sơ tạm trú dạng tệp (nội dung tệp đi qua TCP JSON)
+                ActionNames.TamTruFileNop => await _tamTruFiles.UploadAsync(session!, packet.Data),
+                ActionNames.TamTruFileDanhSach => await _tamTruFiles.ListAsync(session!, packet.Data),
+                ActionNames.TamTruFileLay => await _tamTruFiles.DownloadAsync(session!, packet.Data),
+                ActionNames.TamTruFileXoa => await _tamTruFiles.DeleteAsync(session!, packet.Data),
                 // M4a: điện nước + hóa đơn + đối soát
                 ActionNames.DIEN_NUOC_LAY_KY_TRUOC => await _dienNuoc.LayKyTruocAsync(session!, packet.Data),
                 ActionNames.DIEN_NUOC_GHI_SO => await _dienNuoc.GhiSoAsync(session!, packet.Data),

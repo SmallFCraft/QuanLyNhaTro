@@ -8,6 +8,7 @@ const root = join(__dirname, '..');
 const staffJs = readFileSync(join(root, 'nhanvien', 'main.js'), 'utf8');
 const managerJs = readFileSync(join(root, 'quanly', 'main.js'), 'utf8');
 const managerHtml = readFileSync(join(root, 'quanly', 'index.html'), 'utf8');
+const managerCss = readFileSync(join(root, 'quanly', 'quanly.css'), 'utf8');
 
 function makeElement(id) {
   return {
@@ -213,8 +214,8 @@ async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure 
     'KHACH_THUE_CHUYEN_PHONG', 'KHACH_THUE_TRA_PHONG', 'KHACH_THUE_CAP_NHAT_TAM_TRU', 'TAI_KHOAN_DAT_LAI_MAT_KHAU'],
 }) {
   const document = makeDocument(['phong-body', 'phong-count', 'room-search', 'room-trang_thai',
-    'btn-add-room', 'btn-del-room', 'btn-edit-room', 'btn-edit-tenant', 'btn-move-tenant', 'btn-checkout-tenant',
-    'btn-permissions-retry', 'manager-permissions-status', 'khach_thue-body', 'tenant-count', 'tenant-search', 'mgKpiKhu',
+    'btn-add-room', 'btn-del-room', 'btn-edit-room',
+    'manager-permissions-status', 'khach_thue-body', 'tenant-count', 'tenant-search', 'mgKpiKhu',
     'mgKpiPhong', 'mgKpiDangThue', 'mgKpiTrong', 'managerRoomGrid', 'btnManagerReportIssue']);
   const modals = [];
   const calls = [];
@@ -260,6 +261,11 @@ async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure 
 test('Quản lý không hiển thị tên khu mẫu khi chưa tải dữ liệu', () => {
   assert.doesNotMatch(managerHtml, /Khu A|Scope:/);
   assert.match(managerHtml, /data-manager-scope/);
+});
+
+test('Quản lý không còn nút Thử lại quyền; mở lại tab là cách tải lại quyền', async () => {
+  assert.doesNotMatch(managerHtml, /btn-permissions-retry|Thử lại quyền/);
+  assert.doesNotMatch(managerJs, /btn-permissions-retry/);
 });
 
 test('Quản lý hiển thị tên khu từ server trên mọi nhãn phạm vi', async () => {
@@ -565,19 +571,64 @@ test('Xóa phòng cần quyền riêng và xác nhận, giữ lỗi nghiệp v�
   assert.ok(!denied.calls.some(c => c.action === 'PHONG_XOA'));
 });
 
-test('Sửa người thuê gửi hồ sơ tối thiểu, không mật khẩu/phòng/tạm trú; lọc mất lựa chọn thì tắt nút', async () => {
+test('Sửa người thuê gửi hồ sơ tối thiểu, không mật khẩu/phòng/tạm trú', async () => {
   const { ctx, document, modals, calls } = await managerContext();
   await ctx.window.renderManagerTenants();
-  ctx.window.selectManagerTenant(70);
-  assert.equal(document.els['btn-edit-tenant'].disabled, false);
-  ctx.window.editSelectedManagerTenant();
+  assert.match(document.els['khach_thue-body'].innerHTML, /editSelectedManagerTenant\(70\)/);
+  ctx.window.editSelectedManagerTenant(70);
   assert.deepEqual(Array.from(modals[0].fields, f => f.name), ['hoTen', 'ngaySinh', 'cccd', 'soDienThoai', 'queQuan', 'noiLamViec']);
   await modals[0].onSubmit({ hoTen: 'Lê Năm', ngaySinh: '1990-01-01', cccd: '012345678901', soDienThoai: '0900000005', queQuan: 'HN', noiLamViec: 'X', matKhauMoi: 'forbidden', phongId: '99', daDangKyTamTru: 'false' });
   assert.deepEqual(calls.find(c => c.action === 'KHACH_THUE_CAP_NHAT').data, { taiKhoanId: 70, hoTen: 'Lê Năm', ngaySinh: '1990-01-01', cccd: '012345678901', soDienThoai: '0900000005', queQuan: 'HN', noiLamViec: 'X' });
-  ctx.window.selectManagerTenant(70);
   document.els['tenant-search'].value = 'Sáu';
   await ctx.window.renderManagerTenants();
-  assert.equal(document.els['btn-edit-tenant'].disabled, true);
+  assert.doesNotMatch(document.els['khach_thue-body'].innerHTML, /editSelectedManagerTenant\(70\)/);
+});
+
+test('Thao tác từng người thuê nằm trong cột Thao tác; Tạm trú chỉ còn trạng thái và nút xem gọn', async () => {
+  const { ctx, document } = await managerContext(undefined, () => {},
+    { ...managerPermissions, quyen: [...managerPermissions.quyen, 'TAM_TRU_FILE_DANH_SACH'] });
+  await ctx.window.renderManagerTenants();
+  const row = document.els['khach_thue-body'].innerHTML.split('</tr>')[0];
+  assert.equal((row.match(/<td\b/g) || []).length, 5, 'bảng gộp còn 5 cột');
+  assert.match(row, /<td><div class="tenant-residence"><span class="tag done">Đã nộp<\/span>[\s\S]*openManagerTenantDocs\(70\)[\s\S]*<\/div><\/td>/);
+  assert.match(row, /<td class="tenant-actions">[\s\S]*editSelectedManagerTenant\(70\)[\s\S]*moveSelectedManagerTenant\(70\)[\s\S]*checkoutSelectedManagerTenant\(70\)[\s\S]*resetTenantPasswordUI\(70\)[\s\S]*<\/td>/);
+  assert.doesNotMatch(row, /Đang thuê/, 'cột Trạng thái luôn một giá trị được bỏ');
+  const profile = row.match(/<td class="tenant-profile">([\s\S]*?)<\/td>/)?.[1] || '';
+  for (const value of ['Lê Văn Năm', '012345678901', '01/01/1990', '0900000005', 'HN']) assert.ok(profile.includes(value), value);
+  assert.match(managerHtml, /<th>Phòng<\/th><th>Hồ sơ<\/th><th>Tài khoản<\/th><th>Tạm trú<\/th><th>Thao tác<\/th>/);
+  assert.match(managerHtml, /id="khach_thue-body"><tr><td class="manager-table-state" colspan="5"/);
+});
+
+test('CSS bảng người thuê cuộn ngang không ghim che tiêu điểm', () => {
+  assert.match(managerCss, /#tab-khach_thue \.tbl tbody tr\[data-id\] td:first-child/);
+  assert.doesNotMatch(managerCss, /#tab-khach_thue \.tbl tbody td:first-child/);
+  assert.doesNotMatch(managerCss, /#tab-khach_thue \.tblwrap \{ scroll-padding-right: 176px; \}/);
+  assert.doesNotMatch(managerCss, /#tab-khach_thue \.tbl td\.tenant-actions \{[^}]*position: sticky/,
+    'cột Thao tác không ghim đè lên tiêu điểm khi cuộn ngang');
+  assert.match(managerCss, /\.tenant-meta \{ margin-top: 2px; font-size: 12px;/);
+});
+
+test('Trong lúc tải lại quyền, nút thao tác dòng bị khóa cho tới khi có kết quả', async () => {
+  let visit, answer;
+  const rowButtons = Array.from({ length: 6 }, (_, i) => makeElement(`row-action-${i}`));
+  const { ctx } = await managerContext(undefined, document => {
+    const pane = { id: 'tab-khach_thue', hidden: true, parentElement: { scrollTop: 0 }, querySelector: () => null };
+    document.els[pane.id] = pane;
+    const button = { getAttribute: () => pane.id, classList: { toggle() {} }, setAttribute() {}, removeAttribute() {},
+      addEventListener(event, fn) { visit = fn; } };
+    const query = document.querySelectorAll;
+    document.querySelectorAll = selector => selector === '.nav-btn[data-manager-pane]' ? [button]
+      : selector === '.manager-pane' ? [pane]
+      : selector === '[data-tenant-action], [data-residence-action]' ? rowButtons : query(selector);
+  });
+  ctx.window.bridge.call = async action => action === 'PHAN_QUYEN_CUA_TOI'
+    ? new Promise(done => { answer = done; }) : [];
+  const visiting = visit();
+  await new Promise(done => setImmediate(done));
+  assert.equal(rowButtons.every(btn => btn.disabled), true, 'đang tải quyền thì khóa mọi nút dòng');
+  answer(managerPermissions);
+  await visiting;
+  assert.equal(rowButtons.every(btn => btn.disabled), false, 'có quyền rồi thì mở lại');
 });
 
 test('Chuyển phòng chỉ chọn phòng trong khu, không bảo trì/cùng phòng/đầy; trả phòng và tạm trú đúng action', async () => {
@@ -588,18 +639,16 @@ test('Chuyển phòng chỉ chọn phòng trong khu, không bảo trì/cùng ph�
     { id: 9, khuTroId: 1, soPhong: 'A9', soNguoiToiDa: 2, soNguoiHienTai: 0, trangThai: 'BaoTri' },
     { id: 10, khuTroId: 1, soPhong: 'A10', soNguoiToiDa: 2, soNguoiHienTai: 2, trangThai: 'DaThue' }] : original(action, data);
   await ctx.window.renderManagerTenants();
-  ctx.window.selectManagerTenant(70);
-  await ctx.window.moveSelectedManagerTenant();
+  await ctx.window.moveSelectedManagerTenant(70);
   assert.deepEqual(Array.from(modals[0].fields[0].options, o => o.value), ['6']);
   await assert.rejects(modals[0].onSubmit({ phongId: '8' }));
   await modals[0].onSubmit({ phongId: '6' });
   assert.deepEqual(calls.find(c => c.action === 'KHACH_THUE_CHUYEN_PHONG').data, { taiKhoanId: 70, phongIdMoi: 6 });
-  ctx.window.selectManagerTenant(70);
   ctx.confirmDialog = async () => false;
-  await ctx.window.checkoutSelectedManagerTenant();
+  await ctx.window.checkoutSelectedManagerTenant(70);
   assert.ok(!calls.some(c => c.action === 'KHACH_THUE_TRA_PHONG'));
   ctx.confirmDialog = async () => true;
-  await ctx.window.checkoutSelectedManagerTenant();
+  await ctx.window.checkoutSelectedManagerTenant(70);
   assert.deepEqual(calls.find(c => c.action === 'KHACH_THUE_TRA_PHONG').data, { taiKhoanId: 70 });
   await ctx.window.updateManagerTenantTamTru(70);
   assert.deepEqual(calls.find(c => c.action === 'KHACH_THUE_CAP_NHAT_TAM_TRU').data, { taiKhoanId: 70, daDangKyTamTru: false });
@@ -617,8 +666,41 @@ test('Không quyền tạm trú thì không có nút hoặc gửi cờ; không c
   assert.ok(!calls.some(c => c.action === 'KHACH_THUE_CAP_NHAT_TAM_TRU'));
 });
 
-test('Quyền thao tác được làm mới khi mở lại tab: cấp, thu hồi, lỗi tạm thời và thử lại', async () => {
-  let visit, retry;
+test('Mở lại tab sau khi mất quyền gỡ ngay thao tác cũ và handler từ chối', async () => {
+  let visit;
+  let response = { ...managerPermissions, quyen: [...managerPermissions.quyen, 'TAM_TRU_FILE_DANH_SACH'] };
+  const { ctx, document, calls } = await managerContext(undefined, document => {
+    const pane = { id: 'tab-khach_thue', hidden: true, parentElement: { scrollTop: 0 }, querySelector: () => null };
+    document.els[pane.id] = pane;
+    const button = { getAttribute: () => pane.id, classList: { toggle() {} }, setAttribute() {}, removeAttribute() {},
+      addEventListener(event, fn) { visit = fn; } };
+    const query = document.querySelectorAll;
+    document.querySelectorAll = selector => selector === '.nav-btn[data-manager-pane]' ? [button]
+      : selector === '.manager-pane' ? [pane] : query(selector);
+  }, { ...managerPermissions, quyen: [...managerPermissions.quyen, 'TAM_TRU_FILE_DANH_SACH'] });
+  const original = ctx.window.bridge.call;
+  ctx.window.bridge.call = async (action, data) => {
+    calls.push({ action, data: structuredClone(data) });
+    if (action === 'PHAN_QUYEN_CUA_TOI') return response;
+    return original(action, data);
+  };
+  await visit();
+  await new Promise(done => setImmediate(done));
+  assert.match(document.els['khach_thue-body'].innerHTML, /data-tenant-action="edit"/);
+  response = { ...response, quyen: ['TAM_TRU_FILE_DANH_SACH'] };
+  await visit();
+  await new Promise(done => setImmediate(done));
+  const html = document.els['khach_thue-body'].innerHTML;
+  assert.doesNotMatch(html, /data-tenant-action|resetTenantPasswordUI/);
+  assert.match(html, /data-residence-action="docs"/, 'quyền xem hồ sơ còn hiệu lực vẫn hiện');
+  ctx.window.editSelectedManagerTenant(70);
+  ctx.window.resetTenantPasswordUI(70);
+  await ctx.window.checkoutSelectedManagerTenant(70);
+  assert.ok(!calls.some(c => ['KHACH_THUE_CAP_NHAT', 'KHACH_THUE_TRA_PHONG', 'TAI_KHOAN_DAT_LAI_MAT_KHAU'].includes(c.action)));
+});
+
+test('Quyền thao tác được làm mới khi mở lại tab: cấp, thu hồi, lỗi tạm thời và mở lại', async () => {
+  let visit;
   const { ctx, document, calls } = await managerContext(undefined, document => {
     const pane = { id: 'tab-phong', hidden: true, parentElement: { scrollTop: 0 }, querySelector: () => null };
     document.els['tab-phong'] = pane;
@@ -627,10 +709,8 @@ test('Quyền thao tác được làm mới khi mở lại tab: cấp, thu hồi
     const query = document.querySelectorAll;
     document.querySelectorAll = selector => selector === '.nav-btn[data-manager-pane]' ? [button]
       : selector === '.manager-pane' ? [pane] : query(selector);
-    document.els['btn-permissions-retry'].addEventListener = (event, fn) => { retry = fn; };
   }, { ...managerPermissions, quyen: [] });
   assert.equal(document.els['btn-del-room'].hidden, true);
-  assert.equal(document.els['btn-permissions-retry'].hidden, true);
   let response = managerPermissions;
   ctx.window.bridge.call = async (action, data) => {
     calls.push({ action, data });
@@ -651,39 +731,45 @@ test('Quyền thao tác được làm mới khi mở lại tab: cấp, thu hồi
   await visit();
   assert.equal(document.els['btn-del-room'].hidden, true, 'lỗi làm mới phải bỏ quyền cũ trước khi ẩn');
   assert.match(document.els['manager-permissions-status'].textContent, /Chưa tải được quyền thao tác/);
-  assert.equal(document.els['btn-permissions-retry'].hidden, false);
   response = managerPermissions;
-  await retry();
+  await visit();
   assert.equal(document.els['btn-del-room'].hidden, false);
-  assert.equal(document.els['btn-permissions-retry'].hidden, true);
+  assert.equal(document.els['manager-permissions-status'].hidden, true);
 });
 
-test('Thao tác xóa/trả phòng chỉ gửi một lần khi đang chờ; lỗi tải tắt thao tác người thuê cũ', async () => {
-  for (const [load, select, action, bridgeAction, button] of [
-    ['renderManagerRooms', 'selectManagerRoom', 'deleteSelectedManagerRoom', 'PHONG_XOA', 'btn-del-room'],
-    ['renderManagerTenants', 'selectManagerTenant', 'checkoutSelectedManagerTenant', 'KHACH_THUE_TRA_PHONG', 'btn-checkout-tenant'],
+test('Thao tác xóa/trả phòng chỉ gửi một lần khi đang chờ; lỗi tải gỡ thao tác người thuê cũ', async () => {
+  for (const [load, select, action, bridgeAction, button, id] of [
+    ['renderManagerRooms', 'selectManagerRoom', 'deleteSelectedManagerRoom', 'PHONG_XOA', 'btn-del-room', 6],
+    ['renderManagerTenants', 'selectManagerTenant', 'checkoutSelectedManagerTenant', 'KHACH_THUE_TRA_PHONG', null, 70],
   ]) {
-    const { ctx, document } = await managerContext();
+    let rowButtons;
+    const { ctx, document } = await managerContext(undefined, document => {
+      if (button) return;
+      rowButtons = [makeElement('row-action')];
+      const query = document.querySelectorAll;
+      document.querySelectorAll = selector =>
+        selector === '[data-tenant-action], [data-residence-action]' ? rowButtons : query(selector);
+    });
     await ctx.window[load]();
-    ctx.window[select](bridgeAction === 'PHONG_XOA' ? 6 : 70);
+    ctx.window[select](id);
     let resolve, writes = 0;
     ctx.confirmDialog = async () => true;
     ctx.window.bridge.call = async requested => {
       if (requested === bridgeAction) { writes++; return new Promise(done => { resolve = done; }); }
       return requested === 'PHONG_LAY_TAT_CA' ? rooms : [];
     };
-    const first = ctx.window[action]();
+    const first = button ? ctx.window[action]() : ctx.window[action](id);
     await new Promise(done => setImmediate(done));
-    assert.equal(document.els[button].disabled, true);
-    await ctx.window[action]();
+    if (button) assert.equal(document.els[button].disabled, true);
+    else assert.equal(rowButtons[0].disabled, true);
+    button ? await ctx.window[action]() : await ctx.window[action](id);
     assert.equal(writes, 1);
     resolve({ ok: true });
     await first;
+    if (button) continue;
     ctx.window.bridge.call = async () => { throw Error('Mất kết nối'); };
     await ctx.window.renderManagerTenants();
-    assert.equal(document.els['btn-edit-tenant'].disabled, true);
-    assert.equal(document.els['btn-move-tenant'].disabled, true);
-    assert.equal(document.els['btn-checkout-tenant'].disabled, true);
+    assert.doesNotMatch(document.els['khach_thue-body'].innerHTML, /data-tenant-action|data-residence-action/);
   }
 });
 

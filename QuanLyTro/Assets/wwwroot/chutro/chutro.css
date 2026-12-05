@@ -597,3 +597,21 @@ body:has(> .screen-view) {
 .perm-item-blocked:hover { background: var(--base); }
 .perm-item-blocked input[type="checkbox"] { cursor: not-allowed; }
 .perm-item-blocked .perm-desc { color: var(--muted); }
+
+/* Trang Tài khoản: ba mục riêng, tiêu đề mục + bộ đếm, bảng người thuê gọn cho cửa sổ 1280px. */
+.account-section { margin-bottom: 16px; }
+.account-section .card-title { margin: 0 4px 0 0; white-space: nowrap; font-size: 14px; }
+.count-chip {
+  font-family: 'JetBrains Mono', Consolas, monospace; font-size: 11px; font-weight: 700;
+  background: var(--card); border: 1px solid var(--hairline); border-radius: 999px; padding: 1px 8px;
+  color: var(--cream); white-space: nowrap;
+}
+.toolbar-note { font-size: 11px; color: var(--dim); white-space: nowrap; }
+#tab-tai_khoan .tenant-profile b { display: block; }
+#tab-tai_khoan .tenant-meta { margin-top: 2px; font-size: 12px; color: var(--dim); }
+#tab-tai_khoan .tenant-room-status { display: flex; flex-wrap: wrap; gap: 4px; }
+#tab-tai_khoan .tenant-residence { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+#tab-tai_khoan .account-actions { white-space: nowrap; }
+#tab-tai_khoan .tenant-actions { white-space: nowrap; }
+#tab-tai_khoan .tenant-actions .btn { min-width: 32px; min-height: 32px; padding: 5px 6px; justify-content: center; }
+#tab-tai_khoan .tenant-actions .btn + .btn { margin-left: 4px; }

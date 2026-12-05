@@ -94,6 +94,18 @@ public sealed class SchemaInitializer
     CONSTRAINT CK_hs_cccd CHECK (CHAR_LENGTH(cccd) = 12 AND cccd REGEXP '^[0-9]+$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
+        await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS ho_so_tam_tru_file (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    tai_khoan_id INT NOT NULL,
+    ten_file VARCHAR(160) NOT NULL,
+    loai_file VARCHAR(40) NOT NULL,
+    kich_thuoc INT NOT NULL,
+    noi_dung LONGBLOB NOT NULL,
+    ngay_tao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT FK_hsttf_tk FOREIGN KEY (tai_khoan_id) REFERENCES tai_khoan(id) ON DELETE CASCADE,
+    INDEX idx_hsttf_tk (tai_khoan_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
         await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS lich_su_cu_tru (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     tai_khoan_khach_id INT NOT NULL,

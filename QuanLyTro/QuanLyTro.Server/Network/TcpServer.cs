@@ -95,6 +95,8 @@ public sealed class ClientConnection : IDisposable
     private readonly SessionStore? _sessions;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly string _remoteAddress;
+    private readonly string _remoteEndpoint;
+    private readonly string _listenerEndpoint;
     private NetworkStream? _stream;
     private string? _sessionToken;
 
@@ -108,6 +110,8 @@ public sealed class ClientConnection : IDisposable
         _sessions = sessions;
         _stream = tcp.GetStream();
         _remoteAddress = SafeAddress(tcp.Client.RemoteEndPoint);
+        _remoteEndpoint = SafeEndpoint(tcp.Client.RemoteEndPoint);
+        _listenerEndpoint = SafeEndpoint(tcp.Client.LocalEndPoint);
         if (sessions is not null) sessions.SessionReplaced += OnSessionReplaced;
         ServerLog.Write("INFO", $"{_ctx.ConnectionId} | Client kết nối | {_remoteAddress}");
     }
@@ -115,10 +119,10 @@ public sealed class ClientConnection : IDisposable
     private void OnSessionReplaced(SessionInfo session)
     {
         if (session.Token == Volatile.Read(ref _sessionToken))
-            _ = NotifySessionReplacedAsync(session.Token, SessionWho(session));
+            _ = NotifySessionReplacedAsync(session.Token);
     }
 
-    private async Task NotifySessionReplacedAsync(string token, string who)
+    private async Task NotifySessionReplacedAsync(string token)
     {
         var stream = _stream;
         if (stream is null) return;
@@ -126,7 +130,7 @@ public sealed class ClientConnection : IDisposable
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             await WriteResponseAsync(stream, ResponsePacket.InvalidSession("") with { Data = token }, timeout.Token);
-            ServerLog.Write("WARN", $"{_ctx.ConnectionId} | Phiên bị thay | Tài khoản: {who} | Lý do: tài khoản đăng nhập lại");
+            ServerLog.Write("WARN", $"{_ctx.ConnectionId} | Phiên bị thay | Lý do: tài khoản đăng nhập lại");
         }
         catch (IOException) { }
         catch (ObjectDisposedException) { }
@@ -149,6 +153,7 @@ public sealed class ClientConnection : IDisposable
                 buffer.Write(readBuf, 0, n);
                 buffer.Position = 0;
                 await ProcessBufferedLines(buffer, stream, ct);
+                if (_stream is null) return; // lỗi giao thức: đã từ chối và đóng kết nối
             }
         }
         catch (IOException) { /* disconnect giữa chừng */ }
@@ -174,25 +179,42 @@ public sealed class ClientConnection : IDisposable
                 await HandleFrame(bytes, start, lineLen, stream);
             else
                 await RejectProtocolError(stream, "Empty line.");
+            if (_stream is null) return;
             start = i + 1;
         }
-        buffer.Write(bytes, start, bytes.Length - start); // phần nửa gói còn lại
+        // Phần chưa kết thúc đã vượt giới hạn: từ chối ngay, không chờ \n (chặn gói tin vô hạn).
+        var pending = bytes.Length - start;
+        if (pending > _opts.MaxPacketBytes)
+        {
+            await RejectProtocolError(stream, $"Packet vượt giới hạn {_opts.MaxPacketBytes} bytes.", pending);
+            CloseConnection();
+            return;
+        }
+        buffer.Write(bytes, start, pending); // phần nửa gói còn lại
         buffer.Position = buffer.Length;
     }
 
-    private async Task RejectProtocolError(NetworkStream stream, string message)
+    private async Task RejectProtocolError(NetworkStream stream, string message, long receivedBytes = 0)
     {
         await WriteResponseAsync(stream, ResponsePacket.Fail(Guid.NewGuid().ToString("N"), message), CancellationToken.None);
-        ServerLog.Write("WARN", $"{_ctx.ConnectionId} | {SafeAction(null)} | Thất bại");
+        ServerLog.Write("WARN", $"{_ctx.ConnectionId} | {SafeAction(null)} | Thất bại | bytes={receivedBytes} | {Link()}");
     }
+
+    private void CloseConnection()
+    {
+        _stream = null;
+        try { _tcp.Close(); } catch { }
+    }
+
+    // Chỉ metadata socket do server quan sát; không lấy gì từ gói tin trừ action trong danh mục.
+    private string Link() => $"client={_remoteEndpoint} | server={_listenerEndpoint}";
 
     private async Task HandleFrame(byte[] bytes, int offset, int length, NetworkStream stream)
     {
         if (length > _opts.MaxPacketBytes)
         {
-            await RejectProtocolError(stream, $"Packet vượt giới hạn {_opts.MaxPacketBytes} bytes.");
-            _stream = null;
-            try { _tcp.Close(); } catch { }
+            await RejectProtocolError(stream, $"Packet vượt giới hạn {_opts.MaxPacketBytes} bytes.", length);
+            CloseConnection();
             return;
         }
 
@@ -205,9 +227,8 @@ public sealed class ClientConnection : IDisposable
         }
         catch
         {
-            await RejectProtocolError(stream, "Packet không phải JSON hợp lệ.");
-            _stream = null;
-            try { _tcp.Close(); } catch { }
+            await RejectProtocolError(stream, "Packet không phải JSON hợp lệ.", length);
+            CloseConnection();
             return;
         }
         var action = SafeAction(packet.Action);
@@ -217,7 +238,6 @@ public sealed class ClientConnection : IDisposable
         _ = Task.Run(async () =>
         {
             ResponsePacket resp;
-            string? loginWho = null;
             try
             {
                 if (_sessions is not null && packet.Token is not null &&
@@ -228,7 +248,6 @@ public sealed class ClientConnection : IDisposable
                 {
                     var data = System.Text.Json.JsonSerializer.SerializeToElement(resp.Data, JsonDefaults.Options);
                     Volatile.Write(ref _sessionToken, data.GetProperty("token").GetString());
-                    loginWho = LoginWho(data);
                 }
                 else if (packet.Action == ActionNames.DANG_XUAT && resp.Success)
                     Interlocked.CompareExchange(ref _sessionToken, null, packet.Token);
@@ -239,12 +258,12 @@ public sealed class ClientConnection : IDisposable
             {
                 await WriteResponseAsync(s, resp, CancellationToken.None);
                 ServerLog.Write(resp.Success ? "INFO" : "WARN",
-                    $"{_ctx.ConnectionId} | {action} | {Outcome(resp)} | {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms | {await Who(packet.Token)}");
+                    $"{_ctx.ConnectionId} | {action} | {Outcome(resp)} | {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms | request={SafeRequestId(packet.RequestId)} | bytes={length} | {Link()}");
             }
             // A concurrent login can replace this session before its response is sent.
             if (_sessions is not null && packet.Action == ActionNames.DANG_NHAP && resp.Success &&
                 Volatile.Read(ref _sessionToken) is { } token && await _sessions.GetAsync(token) is null)
-                await NotifySessionReplacedAsync(token, loginWho ?? "(không xác định)");
+                await NotifySessionReplacedAsync(token);
         });
     }
 
@@ -263,25 +282,6 @@ public sealed class ClientConnection : IDisposable
     private static string Outcome(ResponsePacket resp) =>
         resp.Success ? "OK" : resp.SessionInvalid ? "Phiên không hợp lệ" : "Thất bại";
 
-    // Tên lấy từ phiên server đã xác thực, không lấy từ gói tin; ký tự điều khiển → thay thế để không chèn được dòng log.
-    private async Task<string> Who(string? token)
-    {
-        var session = token is null || _sessions is null ? null : await _sessions.GetAsync(token);
-        return session is null ? "(chưa đăng nhập)" : SessionWho(session);
-    }
-
-    private static string SessionWho(SessionInfo session) =>
-        $"{SafeText(session.TenDangNhap)} [{session.VaiTro}]";
-
-    // Nhánh đăng nhập bị thay trước khi kịp trả response: danh tính chỉ có trong response của handler thật.
-    private static string LoginWho(JsonElement data) =>
-        data.TryGetProperty("tenDangNhap", out var u) && data.TryGetProperty("vaiTro", out var v)
-            ? $"{SafeText(u.GetString() ?? "")} [{SafeText(v.GetString() ?? "")}]"
-            : "(không xác định)";
-
-    private static string SafeText(string value) =>
-        new string(value.Select(c => char.IsControl(c) ? '?' : c).ToArray());
-
     private static string SafeRequestId(string? value) =>
         Guid.TryParse(value, out var id) ? id.ToString("N") : "(invalid)";
 
@@ -289,6 +289,8 @@ public sealed class ClientConnection : IDisposable
         value is not null && DefaultPermissions.AllActionNames.Contains(value) ? value : "(không xác định)";
 
     private static string SafeAddress(EndPoint? endpoint) => endpoint is IPEndPoint ip ? ip.Address.ToString() : "(không xác định)";
+
+    private static string SafeEndpoint(EndPoint? endpoint) => endpoint is IPEndPoint ip ? ip.ToString() : "(không xác định)";
 
     public void Dispose()
     {

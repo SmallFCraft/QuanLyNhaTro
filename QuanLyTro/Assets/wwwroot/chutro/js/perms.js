@@ -60,7 +60,9 @@ const PERMISSION_GROUPS = [
     LICH_KIEM_TRA_CUA_TOI: 'Xem công việc của mình', LICH_KIEM_TRA_NHAN_VIEC: 'Nhận công việc', LICH_KIEM_TRA_HOAN_THANH: 'Hoàn thành công việc'
   }, 'M3 5h18v16H3V5ZM16 3v4M8 3v4M3 11h18M8 15l3 3 5-5'],
   ['Tạm trú & lịch sử cư trú', {
-    KHACH_THUE_CAP_NHAT_TAM_TRU: 'Cập nhật tình trạng tạm trú', XUAT_HO_SO_TAM_TRU: 'Xuất hồ sơ tạm trú', LICH_SU_CU_TRU_LAY: 'Xem lịch sử cư trú'
+    KHACH_THUE_CAP_NHAT_TAM_TRU: 'Cập nhật tình trạng tạm trú', XUAT_HO_SO_TAM_TRU: 'Xuất hồ sơ tạm trú', LICH_SU_CU_TRU_LAY: 'Xem lịch sử cư trú',
+    TAM_TRU_FILE_NOP: 'Nộp tệp hồ sơ tạm trú', TAM_TRU_FILE_DANH_SACH: 'Xem danh sách tệp hồ sơ tạm trú',
+    TAM_TRU_FILE_LAY: 'Xem nội dung tệp hồ sơ tạm trú', TAM_TRU_FILE_XOA: 'Xóa tệp hồ sơ tạm trú'
   }, 'M3 4h18v16H3V4ZM10 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 16v-1a3 3 0 0 1 6 0v1M14 8h4M14 12h4M14 16h2'],
   ['Đề xuất', { DE_XUAT_TAO: 'Tạo đề xuất', DE_XUAT_LAY_TAT_CA: 'Xem danh sách đề xuất', DE_XUAT_DUYET: 'Duyệt đề xuất', DE_XUAT_TU_CHOI: 'Từ chối đề xuất' }, 'M9 18h6M9 21h6M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 4H9c0-2 0-3-1-4Z'],
   ['Sự cố', { SU_CO_TAO: 'Báo sự cố', SU_CO_LAY_THEO_KHU: 'Xem sự cố theo khu trọ', SU_CO_CAP_NHAT_TRANG_THAI: 'Cập nhật trạng thái sự cố' }, 'm12 3 10 18H2L12 3ZM12 9v5M12 17h.01'],

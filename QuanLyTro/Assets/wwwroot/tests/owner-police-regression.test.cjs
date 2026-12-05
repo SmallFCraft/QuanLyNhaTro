@@ -11,12 +11,12 @@ const residenceJs = readFileSync(join(wwwroot, 'congan', 'js', 'residence.js'), 
 const policeHtml = readFileSync(join(wwwroot, 'congan', 'index.html'), 'utf8');
 const tagOf = (html, id) => [...html.matchAll(/<(\w+)\b[^>]*>/g)].map(([t]) => t).find(t => t.includes(`id="${id}"`)) || '';
 
-test('Sidebar chủ trọ có lối vào Người thuê dùng data-tab của bảng có thật', () => {
-  const link = [...ownerHtml.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map(([t]) => t).find(t => t.includes('data-tab="khach_thue"'));
-  assert.ok(link, 'Thiếu mục Người thuê trong sidebar chủ trọ');
-  assert.match(link, /<span>Người thuê<\/span>/);
-  assert.equal(tagOf(ownerHtml, 'tab-khach_thue'), '<div id="tab-khach_thue" hidden>');
-  assert.match(ownerJs, /khach_thue:\s*\(\)\s*=>\s*loadTenants\(\)/);
+test('Chủ trọ quản lý nhân viên và người thuê chung một trang Tài khoản, không còn tab Người thuê', () => {
+  assert.doesNotMatch(ownerHtml, /data-tab="khach_thue"/, 'Không giữ mục Người thuê riêng');
+  assert.doesNotMatch(ownerHtml, /id="tab-khach_thue"/, 'Không giữ pane Người thuê riêng');
+  assert.match(ownerHtml, /data-tab="tai_khoan"/);
+  assert.match(ownerJs, /tai_khoan:\s*\(\)\s*=>\s*refreshAccountsPane\(\)/);
+  assert.doesNotMatch(ownerJs, /khach_thue:/);
 });
 
 test('Kỳ cước dùng input tháng gốc và mặc định là tháng hiện tại của máy', () => {

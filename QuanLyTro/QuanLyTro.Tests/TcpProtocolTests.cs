@@ -201,18 +201,15 @@ public class TcpProtocolTests
             StringAssert.Contains(log, "WARN  conn-1 | (không xác định) | Thất bại |");
             StringAssert.Contains(log, "WARN  conn-1 | DAT_LICH_LAY | Phiên không hợp lệ |");
             StringAssert.Contains(log, "WARN  conn-1 | HOP_DONG_LAY_TAT_CA | Thất bại |");
-            StringAssert.Contains(log, "WARN  conn-1 | Phiên bị thay | Tài khoản: private-user [QuanLy] | Lý do: tài khoản đăng nhập lại");
+            Assert.IsTrue(lines.Any(line => Regex.IsMatch(line,
+                @"\| DANG_NHAP \| OK \| \d+ ms \| request=[0-9a-f]{32} \| bytes=\d+ \| client=127\.0\.0\.1:\d+ \| server=127\.0\.0\.1:\d+$")),
+                "Log phải có request ID, kích thước và socket nhưng không có nội dung.");
+            StringAssert.Contains(log, "WARN  conn-1 | Phiên bị thay | Lý do: tài khoản đăng nhập lại");
             StringAssert.Contains(log, "conn-1 | Client ngắt kết nối | 127.0.0.1");
-            // Ai thực hiện: tên lấy từ phiên server đã xác thực (không phải từ gói tin), token lạ → ẩn danh.
-            Assert.IsTrue(lines.Count(line => line.EndsWith("| (chưa đăng nhập)")) >= 3,
-                "Gói tin không có phiên hợp lệ phải ghi (chưa đăng nhập).");
-            StringAssert.Contains(log, "HOP_DONG_LAY_TAT_CA | Thất bại |");
-            Assert.IsTrue(lines.Single(line => line.Contains("HOP_DONG_LAY_TAT_CA")).EndsWith("| private-user [QuanLy]"));
-            // Tên có ký tự điều khiển phải bị vô hiệu: không sinh ra dòng log giả.
-            var forged = lines.Single(line => line.Contains("KHU_TRO_LAY_TAT_CA"));
-            Assert.IsTrue(forged.Contains("evil??FAKE-ROW [QuanLy]"), forged);
-            Assert.IsFalse(lines.Any(line => line.Contains("FAKE-ROW") && !line.Contains("KHU_TRO_LAY_TAT_CA")),
-                "Ký tự điều khiển trong tên tài khoản không được tạo dòng log mới.");
+            foreach (var personal in new[] { "private-user", "evil", "FAKE-ROW", "QuanLy" })
+                Assert.IsFalse(log.Contains(personal), "Log không được ghi danh tính người dùng.");
+            StringAssert.Contains(log, "request=(invalid)");
+            StringAssert.Contains(log, $"server=127.0.0.1:{port}");
             var requests = lines.Where(line => Regex.IsMatch(line, @"\| \d+ ms \|")).ToArray();
             Assert.AreEqual(5, requests.Length, "Một dòng có thời gian cho mỗi request đã điều phối; lỗi giao thức và push không tính.");
             var login = requests.Single(line => line.Contains("| DANG_NHAP |"));
@@ -220,8 +217,7 @@ public class TcpProtocolTests
             Assert.IsTrue(elapsed >= 30, "Thời gian phải bao gồm handler, không chỉ thời gian ghi socket.");
             foreach (var secret in new[] { "session-secret", "password-secret", "response-secret", "new-secret", "private-error-detail", "private-exception-detail", "private-malformed-payload", "LOG-INJECTION" })
                 Assert.IsFalse(log.Contains(secret), $"Log không được chứa {secret}.");
-            foreach (var detail in new[] { "Đang xử lý", "Kết quả:", "LISTEN", "request=", "bytes=", "client=", "server=", "status=" })
-                Assert.IsFalse(log.Contains(detail), $"Log không nên chứa metadata chi tiết {detail}.");
+            Assert.IsFalse(log.Contains("password\"") || log.Contains("noiDungBase64"), "Log không được chứa payload JSON.");
         }
         finally
         {
@@ -278,6 +274,53 @@ public class TcpProtocolTests
             var buf = new byte[64];
             var n = await stream.ReadAsync(buf, 0, 64); // ReadAsync trả 0 khi server close
             Assert.AreEqual(0, n, "server phải đóng kết nối sau lỗi giao thức");
+        }
+        finally { await server.StopAsync(); }
+    }
+
+    [TestMethod]
+    public void DefaultPacketLimit_AllowsAOneAndAHalfMegabyteFileInBase64()
+    {
+        Assert.AreEqual(3_145_728, new ServerOptions().MaxPacketBytes);
+    }
+
+    [TestMethod]
+    public async Task OversizeFrameWithoutNewline_IsRejectedAsSoonAsLimitIsExceeded()
+    {
+        var (server, port) = StartServer(maxPacketBytes: 1024);
+        try
+        {
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, port);
+            var stream = client.GetStream();
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(new string('x', 2048))); // không có \n
+            await stream.FlushAsync();
+
+            var resp = await ReadLineAsync(stream).WaitAsync(TimeSpan.FromSeconds(3));
+            StringAssert.Contains(resp, "\"success\":false");
+            var buf = new byte[64];
+            Assert.AreEqual(0, await stream.ReadAsync(buf, 0, 64), "Server phải đóng kết nối ngay khi vượt giới hạn.");
+        }
+        finally { await server.StopAsync(); }
+    }
+
+    [TestMethod]
+    public async Task FrameAtExactLimit_StillReachesHandler_AndServerLogContainsOnlyOperationalMetadata()
+    {
+        var (server, port) = StartServer(maxPacketBytes: 4096);
+        try
+        {
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, port);
+            var stream = client.GetStream();
+            var line = JsonDefaults.Serialize(RequestPacket.Create("BIG", null, new { pad = new string('y', 3200) }));
+            var bytes = Encoding.UTF8.GetBytes(line + "\n");
+            Assert.IsTrue(bytes.Length <= 4096);
+            // Gói lớn gửi từng mảnh nhỏ để kiểm tra việc tích lũy đúng cách.
+            for (var offset = 0; offset < bytes.Length; offset += 100)
+                await stream.WriteAsync(bytes, offset, Math.Min(100, bytes.Length - offset));
+            var resp = await ReadLineAsync(stream).WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.IsTrue(JsonDefaults.Deserialize<ResponsePacket>(resp)!.Success);
         }
         finally { await server.StopAsync(); }
     }

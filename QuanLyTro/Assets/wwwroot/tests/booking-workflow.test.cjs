@@ -148,7 +148,7 @@ test('Chủ trọ thêm hồ sơ không gửi phòng hoặc công khai mật kh�
   const ctx = { document: { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null },
     window: { bridge: { call: async (action, data) => { calls.push({ action, data }); return []; } } },
     openModal: value => { modal = value; }, toast: text => notices.push(text) };
-  runInNewContext(read('chutro/js/khach_thue.js'), ctx);
+  runInNewContext(read('chutro/js/tai_khoan.js'), ctx);
   ctx.loadTenants = async () => {};
   await ctx.addTenant();
   assert.ok(modal);

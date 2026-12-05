@@ -1,0 +1,23 @@
+/* Hồ sơ tạm trú — chỉ áp dụng cho hộp thoại tệp. */
+body:has(> .screen-view) #modal-root .modal.tam-tru-modal { width: min(100%, 760px); }
+.tam-tru-modal .helper-text, .tam-tru-meta span { color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.tam-tru-list { margin: 16px 0; padding: 0; list-style: none; }
+.tam-tru-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.tam-tru-meta { display: grid; gap: 4px; min-width: 0; }
+.tam-tru-meta strong { overflow-wrap: anywhere; }
+.tam-tru-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.tam-tru-empty { padding: 16px 0; color: var(--text-secondary); }
+.tam-tru-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+.tam-tru-upload label { flex-basis: 100%; font-weight: 600; }
+.tam-tru-upload input { min-width: 0; max-width: 100%; flex: 1 1 220px; }
+.tam-tru-error { color: var(--red-text); padding: 10px 0; line-height: 1.5; }
+.tam-tru-viewer { margin-top: 16px; }
+.tam-tru-viewer img { display: block; width: auto; max-width: 100%; max-height: 55vh; margin: 12px auto 0; object-fit: contain; }
+.tam-tru-viewer iframe { width: 100%; height: 55vh; border: 1px solid var(--border); margin-top: 12px; background: #fff; }
+.tam-tru-modal button { min-height: 36px; }
+.tam-tru-modal button:focus-visible, .tam-tru-modal input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 480px) {
+  .tam-tru-item { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .tam-tru-actions { width: 100%; }
+  .tam-tru-actions button { flex: 1; min-height: 44px; }
+}

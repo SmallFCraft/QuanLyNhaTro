@@ -24,7 +24,6 @@ body.glass-role-compat .legacy-panes .tblfoot { background: var(--glass-bg-pure)
 body.glass-role-compat .legacy-panes .toolbar { padding: 12px; }
 body.glass-role-compat .legacy-panes .toolbar .spacer { flex: 1; }
 body.glass-role-compat .legacy-panes .tblfoot { padding: 8px 12px; font-size: 12px; }
-body.glass-role-compat .legacy-panes .rowbn { display: flex; gap: 8px; flex-wrap: wrap; }
 body.glass-role-compat .legacy-panes .tblwrap { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow-x: auto; margin-bottom: 12px; }
 body.glass-role-compat .legacy-panes .tbl { width: 100%; border-collapse: collapse; color: var(--text); font-size: 13px; }
 body.glass-role-compat .legacy-panes .tbl th {
@@ -67,6 +66,18 @@ body.glass-role-compat .legacy-panes .btn-danger {
 body.glass-role-compat .legacy-panes .btn-outline:hover { background: #fff; }
 body.glass-role-compat .legacy-panes .btn-danger { background: var(--red-bg); color: var(--red-text); border-color: var(--red-border); }
 body.glass-role-compat .legacy-panes .btn:disabled { opacity: .45; cursor: not-allowed; }
+body.glass-role-compat .legacy-panes .tenant-residence {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+body.glass-role-compat .legacy-panes .tenant-actions { white-space: nowrap; }
+body.glass-role-compat .legacy-panes .tenant-actions .btn,
+body.glass-role-compat .legacy-panes .tenant-residence .btn {
+  min-height: 32px; min-width: 32px; padding: 5px 6px; justify-content: center;
+}
+body.glass-role-compat .legacy-panes .tenant-actions .btn + .btn { margin-left: 6px; }
+body.glass-role-compat .legacy-panes .tenant-meta { margin-top: 2px; font-size: 12px; color: var(--text-secondary); }
+/* Cột Thao tác cuộn cùng bảng để không che nội dung hoặc tiêu điểm bàn phím. */
+#tab-khach_thue .tbl tbody tr[data-id] td:first-child { white-space: nowrap; }
 .manager-pane .btn[hidden] { display: none; }
 .manager-pane .btn svg { flex: none; }
 #manager-permissions-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
@@ -74,6 +85,7 @@ body.glass-role-compat .legacy-panes .btn:disabled { opacity: .45; cursor: not-a
 .manager-row-choice {
   min-height: 32px; border: 0; border-radius: 4px; background: transparent; color: inherit;
   font: inherit; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer;
+  white-space: nowrap;
 }
 .manager-row-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 body.glass-role-compat .legacy-panes .fas { display: inline-block; width: 1.1em; text-align: center; font-style: normal; font-family: var(--font-sans); }

@@ -60,6 +60,7 @@ public static class DefaultPermissions
             ActionNames.KHACH_THUE_CAP_NHAT_TAM_TRU, ActionNames.KHACH_THUE_CHUYEN_PHONG,
             ActionNames.KHACH_THUE_TRA_PHONG, ActionNames.KHACH_THUE_TIM_KIEM,
             ActionNames.KHACH_THUE_LAY_THEO_PHONG,
+            ActionNames.TamTruFileDanhSach, ActionNames.TamTruFileLay,
             // M3: hop dong trong khu duoc gan
             ActionNames.DatLichLay, ActionNames.DatLichChuyenThue, ActionNames.DatLichXacNhan,
             ActionNames.HopDongTao, ActionNames.HopDongGiaHan,
@@ -105,6 +106,7 @@ public static class DefaultPermissions
             ActionNames.CAU_HINH_LAY, // đọc cấu hình SePay để vẽ QR thanh toán cho khách
             ActionNames.KHACH_THUE_HO_SO_CUA_TOI, ActionNames.KHACH_THUE_CAP_NHAT_LIEN_HE,
             ActionNames.KHACH_THUE_LAY_THEO_PHONG,
+            ActionNames.TamTruFileNop, ActionNames.TamTruFileDanhSach, ActionNames.TamTruFileLay, ActionNames.TamTruFileXoa,
             // M3: nhan phong bang QR/PIN (BR-19) — duy nhat action hop dong cua KhachThue
             ActionNames.KhachThueDatLich, ActionNames.DatLichNhan, ActionNames.DatLichCuaToi,
             ActionNames.HopDongCuaToi, ActionNames.HopDongDongY, ActionNames.HopDongTuChoi, ActionNames.KhachThueNhanPhongQr,

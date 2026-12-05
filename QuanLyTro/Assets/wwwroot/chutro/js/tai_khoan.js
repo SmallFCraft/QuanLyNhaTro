@@ -1,37 +1,45 @@
-// Standalone functions and cache for the owner account pane.
+// Trang Tài khoản của Chủ trọ: một mô-đun cho ba bảng Staff, Đã thuê và Chưa thuê.
 let _accounts = [];
 let _sites = [];
+let _accountLoadVersion = 0;
 const ACCOUNT_ROLE_LABELS = { ChuTro: 'Chủ trọ', QuanLy: 'Quản lý', LeTan: 'Lễ tân', NhanVien: 'Nhân viên', KhachThue: 'Khách thuê', CongAn: 'Công an' };
 
 async function loadAccounts() {
+  const version = ++_accountLoadVersion;
   const [accounts, sites] = await Promise.all([
     window.bridge.call('TAI_KHOAN_LAY_TAT_CA', {}),
     window.bridge.call('KHU_TRO_LAY_TAT_CA', {})
   ]);
+  if (version !== _accountLoadVersion) return;
   _accounts = accounts || [];
   _sites = sites || [];
   renderAccounts();
+  renderTenantRows();
 }
 
 function renderAccounts() {
   const body = document.getElementById('account-body');
   if (!body) return;
   const q = (document.getElementById('account-search')?.value || '').trim().toLowerCase();
-  const rows = _accounts.filter(a => !q || `${a.tenDangNhap} ${a.hoTen} ${a.vaiTro}`.toLowerCase().includes(q));
+  // Khách thuê nằm ở hai bảng người thuê bên dưới — không lặp trong Staff.
+  const staff = _accounts.filter(a => a.vaiTro !== 'KhachThue');
+  const rows = staff.filter(a => !q || `${a.tenDangNhap} ${a.hoTen} ${ACCOUNT_ROLE_LABELS[a.vaiTro] || ''}`.toLowerCase().includes(q));
+  const count = document.getElementById('account-count');
+  if (count) count.textContent = q ? `${rows.length}/${staff.length}` : staff.length;
   body.innerHTML = rows.map(a => `<tr>
     <td>${escapeHtml(a.tenDangNhap)}</td><td>${escapeHtml(a.hoTen)}</td><td>${escapeHtml(ACCOUNT_ROLE_LABELS[a.vaiTro] || 'Chưa xác định')}</td>
     <td>${a.khuTroId ? escapeHtml(_sites.find(s => s.id === a.khuTroId)?.tenKhuTro || '') : '—'}</td>
     <td>${a.biKhoa ? `Đã khóa${a.lyDoKhoa ? `: ${escapeHtml(a.lyDoKhoa)}` : ''}` : 'Hoạt động'}</td>
-    <td><button class="btn btn-outline btn-sm" onclick="editAccount(${a.id})">Sửa</button>
+    <td class="account-actions"><button type="button" class="btn btn-outline btn-sm" onclick="editAccount(${a.id})">Sửa</button>
     <button class="btn btn-outline btn-sm" onclick="resetAccountPassword(${a.id})">Đặt lại mật khẩu</button>
     ${a.biKhoa ? `<button class="btn btn-outline btn-sm" onclick="unlockAccount(${a.id})">Mở khóa</button>` : `<button class="btn btn-danger btn-sm" onclick="lockAccount(${a.id})">Khóa</button>`}</td>
   </tr>`).join('') || '<tr><td colspan="6">Không có tài khoản.</td></tr>';
 }
 
 async function editAccount(id) {
-  const a = _accounts.find(x => x.id === id);
+  const a = _accounts.find(x => Number(x.id) === Number(id));
   if (!a) return;
-  const roleOptions = ['ChuTro','QuanLy','LeTan','NhanVien','KhachThue','CongAn'].map(x => `<option value="${x}" ${a.vaiTro === x ? 'selected' : ''}>${ACCOUNT_ROLE_LABELS[x]}</option>`).join('');
+  const roleOptions = ['ChuTro','QuanLy','LeTan','NhanVien','CongAn'].map(x => `<option value="${x}" ${a.vaiTro === x ? 'selected' : ''}>${ACCOUNT_ROLE_LABELS[x]}</option>`).join('');
   const siteOptions = `<option value="">Không gán</option>` + _sites.map(s => `<option value="${s.id}" ${a.khuTroId === s.id ? 'selected' : ''}>${escapeHtml(s.tenKhuTro)}</option>`).join('');
   const html = `<div class="field"><label for="acc-name">Tên hiển thị</label><input class="input" id="acc-name" value="${escapeHtml(a.hoTen)}"></div>
     <div class="field"><label for="acc-role">Vai trò</label><select class="select" id="acc-role">${roleOptions}</select></div>
@@ -79,22 +87,46 @@ async function editAccount(id) {
   });
 }
 
-async function lockAccount(id) {
-  const a = _accounts.find(x => x.id === id); if (!a) return;
-  const lyDo = prompt('Lý do khóa tài khoản:'); if (!lyDo?.trim()) return;
-  try { await window.bridge.call('TAI_KHOAN_KHOA', { tenDangNhap: a.tenDangNhap, lyDo: lyDo.trim() }); await loadAccounts(); }
-  catch (e) { UIChrome.showToast('Lỗi: ' + e.message); }
+// Khóa/mở khóa và đặt lại mật khẩu dùng chung cho tài khoản nhân viên và khách thuê.
+function targetAccount(id) {
+  return _accounts.find(x => x.id === Number(id)) || findTenant(id) || null;
+}
+function lockAccount(id) {
+  const a = targetAccount(id);
+  if (!a) return;
+  openModal({
+    title: `Khóa tài khoản — ${a.hoTen}`,
+    fields: [{ name: 'lyDoKhoa', label: 'Lý do khóa', required: true, placeholder: 'Ví dụ: chưa thanh toán tiền phòng' }],
+    onSubmit: async v => {
+      const lyDo = (v.lyDoKhoa || '').trim();
+      if (!lyDo) throw new Error('Vui lòng nhập lý do khóa.');
+      await window.bridge.call('TAI_KHOAN_KHOA', { tenDangNhap: a.tenDangNhap, lyDo });
+      toast('Đã khóa tài khoản.', 'ok');
+      await refreshAccountsPane();
+    }
+  });
 }
 async function unlockAccount(id) {
-  const a = _accounts.find(x => x.id === id); if (!a) return;
-  try { await window.bridge.call('TAI_KHOAN_MO_KHOA', { tenDangNhap: a.tenDangNhap }); await loadAccounts(); }
-  catch (e) { UIChrome.showToast('Lỗi: ' + e.message); }
+  const a = targetAccount(id);
+  if (!a || !await confirmDialog(`Mở khóa tài khoản của ${a.hoTen}?`)) return;
+  try {
+    await window.bridge.call('TAI_KHOAN_MO_KHOA', { tenDangNhap: a.tenDangNhap });
+    toast('Đã mở khóa tài khoản.', 'ok');
+    await refreshAccountsPane();
+  } catch (e) { toast(e.message, 'err'); }
 }
-async function resetAccountPassword(id) {
-  const a = _accounts.find(x => x.id === id); if (!a) return;
-  const matKhauMoi = prompt(`Mật khẩu mới cho ${a.tenDangNhap} (ít nhất 6 ký tự):`); if (!matKhauMoi) return;
-  try { await window.bridge.call('TAI_KHOAN_DAT_LAI_MAT_KHAU', { tenDangNhap: a.tenDangNhap, matKhauMoi }); UIChrome.showToast('Đã đặt lại mật khẩu.'); }
-  catch (e) { UIChrome.showToast('Lỗi: ' + e.message); }
+function resetAccountPassword(id) {
+  const a = targetAccount(id);
+  if (!a) return;
+  openModal({
+    title: `Đặt lại mật khẩu — ${a.hoTen}`,
+    fields: [{ name: 'matKhauMoi', label: 'Mật khẩu mới (ít nhất 6 ký tự)', type: 'password', required: true }],
+    onSubmit: async v => {
+      if (!v.matKhauMoi || v.matKhauMoi.length < 6) throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');
+      await window.bridge.call('TAI_KHOAN_DAT_LAI_MAT_KHAU', { tenDangNhap: a.tenDangNhap, matKhauMoi: v.matKhauMoi });
+      toast('Đã đặt lại mật khẩu.', 'ok');
+    }
+  });
 }
 
 let _assignmentSites = [];
@@ -195,5 +227,356 @@ function assignSiteManager(id) {
   });
 }
 
-document.addEventListener('DOMContentLoaded', () => document.getElementById('account-search')?.addEventListener('input', renderAccounts));
-window.loadAccounts = loadAccounts;
+// Hồ sơ người thuê trên trang Tài khoản: Đã thuê (có phòng) và Chưa thuê (chưa có phòng).
+
+let tenantCache = [];
+// Map phongId → trạng thái HĐ mạnh nhất của phòng đó. Dựng ở loadTenants(), đọc khi chia bảng.
+let _contractByPhong = new Map();
+// Kết quả tìm kiếm chỉ là tập id; cache đầy đủ vẫn giữ để bộ lọc tạm trú áp dụng cùng lúc.
+let _tenantSearchIds = null;
+let _timKiemTimer = null;
+let _timKiemVersion = 0;
+let _tenantLoadVersion = 0;
+let _tenantLoadFailed = false;
+
+async function loadTenants() {
+  const version = ++_tenantLoadVersion;
+  _tenantLoadFailed = false;
+  try {
+    // BR-17/BR-19: khách tự đăng ký có phong_id IS NULL — phải hỏi riêng (phongId: 0),
+    // nếu không họ vô hình dù màn lập hợp đồng vẫn thấy.
+    const [phong, pending, contracts] = await Promise.all([
+      (async () => (await window.bridge.call('PHONG_LAY_TAT_CA', {})) || [])(),
+      (async () => (await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: 0 })) || [])(),
+      (async () => (await window.bridge.call('HOP_DONG_LAY_TAT_CA', {})) || [])()
+    ]);
+    // Trạng thái thuê suy từ hợp đồng, không từ phong_id: HĐ ChoNhanPhong = chưa nhận phòng,
+    // HĐ HieuLuc = đang thuê, có phòng mà không HĐ = treo.
+    const contractMap = contractStatusByRoom(contracts);
+    // ponytail: KHACH_THUE_LAY_THEO_PHONG là hanh_dong đọc duy nhất (BR-16) nên phải hỏi từng phòng (N+1).
+    // Thêm TENANT_GET_ALL vào ma trận quyền khi số phòng lớn.
+    const lists = await Promise.all(phong.map(async r => {
+      const khach_thue = (await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: r.id })) || [];
+      // Gán phongId từ phòng đang hỏi: ta biết chắc họ thuộc phòng này, không phụ thuộc field server trả.
+      return khach_thue.map(t => ({ ...t, phongId: t.phongId ?? r.id, soPhong: r.soPhong }));
+    }));
+    if (version !== _tenantLoadVersion) return;
+    _contractByPhong = contractMap;
+    tenantCache = [
+      ...pending.map(t => ({ ...t, phongId: null, soPhong: null })),
+      ...lists.flat()
+    ];
+    const sel = document.getElementById('tenant-room');
+    if (sel) {
+      const keep = sel.value;
+      sel.innerHTML = '<option value="">Tất cả</option>' + phong.map(r =>
+        `<option value="${esc(r.id)}">${esc(r.soPhong)} (${r.soNguoiHienTai ?? 0}/${r.soNguoiToiDa})</option>`).join('')
+        + '<option value="pending">-- Chưa gán phòng --</option>';
+      sel.value = [...sel.options].some(o => o.value === keep) ? keep : '';
+    }
+    const keyword = document.getElementById('tenant-search')?.value?.trim() || '';
+    if (keyword) {
+      const token = ++_timKiemVersion;
+      try {
+        const results = await window.bridge.call('KHACH_THUE_TIM_KIEM', { keyword }) || [];
+        if (token === _timKiemVersion) _tenantSearchIds = new Set(results.map(t => t.id));
+      } catch (err) {
+        if (token === _timKiemVersion) toast(err.message, 'err');
+      }
+    }
+    renderTenantRows();
+  } catch (err) {
+    if (version !== _tenantLoadVersion) return;
+    _tenantLoadFailed = true;
+    for (const id of ['tenant-active-body', 'tenant-pending-body']) {
+      const body = document.getElementById(id);
+      if (body) body.innerHTML = '<tr><td colspan="5" role="status">Không tải được người thuê. Hãy chọn Tải lại.</td></tr>';
+    }
+    toast(err.message, 'err');
+  }
+}
+
+// SVG nội tuyến: CSS chỉ ánh xạ glyph cho một phần lớp Font Awesome, các icon hồ sơ/khóa sẽ trắng nếu dùng <i>.
+const TENANT_ICON = {
+  'fa-edit': 'm4 16 12-12 4 4L8 20H4zM13 7l4 4',
+  'fa-arrows-alt-h': 'M3 8h18m-5-5 5 5-5 5M21 16H3m5-5-5 5 5 5',
+  'fa-sign-out-alt': 'M12 4H4v16h8m-1-8h10m-4-4 4 4-4 4',
+  'fa-trash': 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6m4-6v6',
+  'fa-key': 'M8 3a5 5 0 1 1 0 10A5 5 0 0 1 8 3m4 7 9 9m-3-3 3-3m-6 0 3-3',
+  'fa-lock': 'M5 11h14v9H5zM8 11V7a4 4 0 0 1 8 0v4',
+  'fa-lock-open': 'M5 11h14v9H5zM8 11V7a4 4 0 0 1 7-2',
+  'fa-folder-open': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'
+};
+
+function tenantActionButton(fn, id, title, icon, danger = false) {
+  return `<button type="button" class="btn ${danger ? 'btn-danger' : 'btn-outline'} btn-sm" onclick="${fn}(${id})" title="${title}" aria-label="${title}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${TENANT_ICON[icon]}"/></svg></button>`;
+}
+
+function tenantRow(base) {
+  // API người thuê không trả bi_khoa; trạng thái tài khoản lấy từ danh sách tài khoản chung.
+  const account = _accounts.find(a => Number(a.id) === Number(base.id));
+  const t = account ? { ...base, biKhoa: account.biKhoa, lyDoKhoa: account.lyDoKhoa } : base;
+  const hasRoom = t.phongId != null;
+  const hd = hasRoom ? _contractByPhong.get(Number(t.phongId)) : null;
+  const roomTag = hasRoom
+    ? `<span class="tag rent">${esc(t.soPhong || ('P.' + t.phongId))}</span>`
+    : '<span class="tag warn">Chưa gán</span>';
+  // Thông tin phụ gộp một dòng dưới tên để bảng đủ hẹp cho cửa sổ 1280px.
+  const meta = [t.cccd, fmtDateOnly(t.ngaySinh), t.soDienThoai, t.queQuan]
+    .filter(v => v && v !== '—').map(esc).join(' · ');
+  // Tài khoản đăng nhập (bi_khoa) — độc lập với trạng thái thuê: khách bị khóa vẫn đang thuê.
+  const lockTag = t.biKhoa
+    ? `<span class="tag unpaid" title="${esc(t.lyDoKhoa || 'Không có lý do')}"><i class="fas fa-lock"></i> Đã khóa</span>`
+    : '<span class="tag done"><i class="fas fa-user-check"></i> Hoạt động</span>';
+  const residenceTag = `<span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span>`;
+  const actions = [
+    tenantActionButton('editTenant', t.id, 'Sửa hồ sơ', 'fa-edit'),
+    hasRoom ? tenantActionButton('moveTenant', t.id, 'Chuyển phòng', 'fa-arrows-alt-h') : '',
+    hasRoom ? tenantActionButton('checkoutTenant', t.id, 'Trả phòng', 'fa-sign-out-alt', true) : '',
+    hasRoom ? '' : tenantActionButton('deleteTenant', t.id, 'Xóa hồ sơ', 'fa-trash', true),
+    tenantActionButton('resetTenantPassword', t.id, 'Đặt lại mật khẩu', 'fa-key'),
+    tenantActionButton(t.biKhoa ? 'unlockAccount' : 'lockAccount', t.id, t.biKhoa ? 'Mở khóa tài khoản' : 'Khóa tài khoản đăng nhập', t.biKhoa ? 'fa-lock-open' : 'fa-lock'),
+  ].join('');
+
+  return `
+      <tr data-id="${t.id}">
+        <td><div class="tenant-room-status">${roomTag}${tenantStatusTag(hd, hasRoom)}</div></td>
+        <td class="tenant-profile"><b>${esc(t.hoTen)}</b>${meta ? `<div class="tenant-meta">${meta}</div>` : ''}</td>
+        <td>${lockTag}<div class="tenant-meta">${esc(t.tenDangNhap)}</div></td>
+        <td><div class="tenant-residence">${residenceTag}${tenantActionButton('openTenantDocs', t.id, 'Xem hồ sơ tạm trú', 'fa-folder-open')}</div></td>
+        <td class="tenant-actions">${actions}</td>
+      </tr>`;
+}
+
+function renderTenantRows() {
+  const activeBody = document.getElementById('tenant-active-body');
+  const pendingBody = document.getElementById('tenant-pending-body');
+  // Lần tải hỏng đã ghi thông báo lỗi; loadAccounts chạy song song không được ghi đè bằng bảng rỗng.
+  if (!activeBody || !pendingBody || _tenantLoadFailed) return;
+  const room = document.getElementById('tenant-room')?.value || '';
+  const residence = document.getElementById('tenant-residence')?.value || '';
+  const inRoom = t => !room || (room === 'pending' ? t.phongId == null : String(t.phongId) === room);
+  const matched = tenantCache.filter(t =>
+    inRoom(t) &&
+    (!residence || !!t.daDangKyTamTru === (residence === 'true')) &&
+    (_tenantSearchIds === null || _tenantSearchIds.has(t.id))
+  );
+  const active = matched.filter(t => t.phongId != null);
+  const pending = matched.filter(t => t.phongId == null);
+  const empty = colspan => `<tr><td colspan="${colspan}" style="text-align:center;color:var(--dim)">Không có người thuê phù hợp.</td></tr>`;
+
+  activeBody.innerHTML = active.map(tenantRow).join('') || empty(5);
+  pendingBody.innerHTML = pending.map(tenantRow).join('') || empty(5);
+  // Khi có bộ lọc, hiện "khớp/tổng" giống bộ đếm Staff để không tưởng là mất hồ sơ.
+  const filtered = room || residence || _tenantSearchIds !== null;
+  const allActive = tenantCache.filter(t => t.phongId != null).length;
+  const allPending = tenantCache.length - allActive;
+  const setCount = (id, n, total) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = filtered ? `${n}/${total}` : n;
+  };
+  setCount('tenant-active-count', active.length, allActive);
+  setCount('tenant-pending-count', pending.length, allPending);
+}
+
+function openTenantDocs(id) {
+  window.TamTruFiles.open({ taiKhoanId: Number(id), canEdit: false });
+}
+
+const tenantFields = (t, phong, includeAccount = false) => [
+  ...(includeAccount ? [{ name: 'tenDangNhap', label: 'Tên đăng nhập', required: true }] : []),
+  { name: 'hoTen', label: 'Họ tên', value: t?.hoTen ?? '', required: true },
+  { name: 'ngaySinh', label: 'Ngày sinh', type: 'date', value: (t?.ngaySinh ?? '').slice(0, 10), required: true },
+  { name: 'cccd', label: 'CCCD (12 số)', value: t?.cccd ?? '', required: true },
+  { name: 'matKhau', label: 'Mật khẩu', type: 'text', value: '', placeholder: t ? 'Để trống = giữ nguyên' : 'Để trống = 6 số cuối CCCD' },
+  { name: 'soDienThoai', label: 'SĐT', value: t?.soDienThoai ?? t?.so_dien_thoai ?? '', required: true },
+  { name: 'queQuan', label: 'Quê quán', value: t?.queQuan ?? t?.que_quan ?? '', required: true },
+  { name: 'noiLamViec', label: 'Nơi học/làm', value: t?.noiLamViec ?? t?.noi_lam_viec ?? '' },
+  {
+    name: 'phongId', label: 'Phòng', type: 'select', value: String(t?.phongId ?? phong[0]?.value ?? ''),
+    options: phong.map(r => ({ value: r.value, label: r.label }))
+  },
+  {
+    name: 'daDangKyTamTru', label: 'Tạm trú', type: 'select',
+    value: t?.daDangKyTamTru ? 'true' : 'false',
+    options: [{ value: 'false', label: 'Chưa nộp' }, { value: 'true', label: 'Đã nộp' }]
+  }
+];
+
+function tenantPayload(values, id) {
+  const pId = values.phongId !== undefined && values.phongId !== null && String(values.phongId).trim() !== ''
+    ? Number(values.phongId)
+    : null;
+  return {
+    id: id ?? 0,
+    phongId: Number.isFinite(pId) && pId > 0 ? pId : null,
+    hoTen: values.hoTen,
+    ngaySinh: values.ngaySinh,
+    cccd: values.cccd,
+    soDienThoai: values.soDienThoai ?? values.so_dien_thoai,
+    queQuan: values.queQuan ?? values.que_quan,
+    noiLamViec: (values.noiLamViec ?? values.noi_lam_viec) || null,
+    daDangKyTamTru: values.daDangKyTamTru === 'true'
+  };
+}
+
+async function freeRooms() {
+  const phong = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
+  return phong
+    .filter(r => r.trangThai !== 'BaoTri' && (r.soNguoiHienTai ?? 0) < r.soNguoiToiDa)
+    .map(r => ({ value: String(r.id), label: `${r.soPhong} (${r.soNguoiHienTai ?? 0}/${r.soNguoiToiDa})` }));
+}
+
+async function addTenant() {
+  try {
+    const phong = [];
+    openModal({
+      title: 'Thêm người thuê',
+      fields: tenantFields(null, phong, true).filter(f => f.name !== 'phongId'),
+      onSubmit: async v => {
+        const digits = String(v.cccd || '').replace(/\D/g, '');
+        const matKhau = (v.matKhau || '').trim() || digits.slice(-6);
+        const payload = { tenDangNhap: v.tenDangNhap, matKhau, hoTen: v.hoTen, cccd: v.cccd, ngaySinh: v.ngaySinh,
+          soDienThoai: v.soDienThoai, queQuan: v.queQuan, noiLamViec: v.noiLamViec || null,
+          daDangKyTamTru: v.daDangKyTamTru === 'true' };
+        await window.bridge.call('KHACH_THUE_THEM', payload);
+        toast(`Đã tạo hồ sơ ${v.hoTen}. Chưa bàn giao phòng; hãy xác nhận yêu cầu thuê và lập hợp đồng.`, 'ok');
+        await refreshAccountsPane();
+      }
+    });
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+function findTenant(id) {
+  return tenantCache.find(t => t.id === Number(id));
+}
+
+async function fetchTenantProfile(id) {
+  for (const room of await window.bridge.call('PHONG_LAY_TAT_CA', {}) || []) {
+    const tenants = await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: room.id }) || [];
+    const tenant = tenants.find(x => x.id === Number(id));
+    if (tenant) return { ...tenant, soPhong: room.soPhong };
+  }
+  return (await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: 0 }) || []).find(x => x.id === Number(id)) || findTenant(id);
+}
+
+async function editTenant(id) {
+  if (!findTenant(id)) { toast('Vui lòng chọn người thuê cần sửa.', 'err'); return; }
+  let t;
+  try {
+    t = await fetchTenantProfile(id);
+  } catch (err) {
+    toast(err.message, 'err');
+    return;
+  }
+  if (!t) { toast('Vui lòng chọn người thuê cần sửa.', 'err'); return; }
+  // Khách chờ gán phòng không có id phòng thật — không được build option value "null" (submit ra NaN).
+  const phongOptions = t.phongId == null
+    ? [{ value: '', label: '— Chưa có hợp đồng —' }]
+    : [{ value: String(t.phongId), label: t.soPhong || ('P.' + t.phongId) }];
+  openModal({
+    title: `Sửa — ${t.hoTen}`,
+    fields: tenantFields(t, phongOptions),
+    onSubmit: async v => {
+      const pwd = (v.matKhau || '').trim() || null;
+      if (pwd && pwd.length < 6) throw new Error('Mật khẩu mới phải có ít nhất 6 ký tự.');
+      await window.bridge.call('KHACH_THUE_CAP_NHAT', { taiKhoanId: t.id, ...tenantPayload(v, t.id), ...(pwd ? { matKhauMoi: pwd } : {}) });
+      toast('Đã lưu hồ sơ.', 'ok');
+      await refreshAccountsPane();
+    }
+  });
+}
+
+async function moveTenant(id) {
+  const t = findTenant(id);
+  if (!t) { toast('Vui lòng chọn người thuê cần chuyển phòng.', 'err'); return; }
+  if (t.phongId == null) { toast('Lần nhận phòng đầu tiên cần hợp đồng và QR/PIN.', 'warn'); return; }
+  try {
+    const phong = await freeRooms();
+    const target = phong.filter(r => r.value !== String(t.phongId));
+    if (!target.length) { toast('Không còn phòng trống để chuyển.', 'err'); return; }
+    openModal({
+      title: `Chuyển phòng — ${t.hoTen}`,
+      fields: [{ name: 'phongId', label: 'Phòng mới', type: 'select', value: target[0].value, options: target }],
+      onSubmit: async v => {
+        await window.bridge.call('KHACH_THUE_CHUYEN_PHONG', { taiKhoanId: t.id, phongIdMoi: Number(v.phongId) });
+        toast(`Đã chuyển ${t.hoTen}.`, 'ok');
+        await refreshAccountsPane();
+      }
+    });
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function checkoutTenant(id) {
+  const t = findTenant(id);
+  if (!t) { toast('Vui lòng chọn người thuê cần trả phòng.', 'err'); return; }
+  // Khách chưa được gán phòng thì không có gì để trả — server trả 0 rows và UI sẽ báo "thành công" giả.
+  if (t.phongId == null) { toast(`${t.hoTen} chưa được gán vào phòng nào.`, 'warn'); return; }
+  if (!await confirmDialog(`Cho ${t.hoTen} trả phòng?`)) return;
+  try {
+    await window.bridge.call('KHACH_THUE_TRA_PHONG', { taiKhoanId: t.id });
+    toast(`Đã cho ${t.hoTen} trả phòng.`, 'ok');
+    await refreshAccountsPane();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function deleteTenant(id) {
+  const t = findTenant(id);
+  if (!t) { toast('Vui lòng chọn hồ sơ cần xóa.', 'err'); return; }
+  if (!await confirmDialog(`Xóa hồ sơ của ${t.hoTen}? Chỉ xóa được hồ sơ đã trả phòng.`)) return;
+  try {
+    await window.bridge.call('KHACH_THUE_XOA', { taiKhoanId: t.id });
+    toast(`Đã xóa hồ sơ ${t.hoTen}.`, 'ok');
+    await refreshAccountsPane();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function resetTenantPassword(id) {
+  const t = findTenant(id);
+  if (!t || !await confirmDialog(`Đặt lại mật khẩu mặc định cho ${t.hoTen}?`)) return;
+  const digits = String(t.cccd || '').replace(/\D/g, '');
+  const pwd = digits.length > 6 ? digits.slice(-6) : digits;
+  try {
+    await window.bridge.call('TAI_KHOAN_DAT_LAI_MAT_KHAU', { tenDangNhap: t.tenDangNhap, matKhauMoi: pwd });
+    toast(`Đã đặt lại mật khẩu mặc định cho ${t.hoTen}.`, 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+// Tìm kiếm theo tên / CCCD / SĐT trên máy chủ. Chỉ lưu tập id để không thay cache đầy đủ;
+// bộ lọc tạm trú và việc chia hai bảng vẫn áp dụng được sau khi tìm. Phản hồi cũ bị bỏ qua.
+function timKiemNguoiThue(tuKhoa) {
+  clearTimeout(_timKiemTimer);
+  const token = ++_timKiemVersion;
+  _timKiemTimer = setTimeout(async () => {
+    const q = (tuKhoa || '').trim();
+    if (!q) {
+      _tenantSearchIds = null;
+      renderTenantRows();
+      return;
+    }
+    try {
+      const ket_qua = (await window.bridge.call('KHACH_THUE_TIM_KIEM', { keyword: q })) || [];
+      if (token !== _timKiemVersion) return;
+      _tenantSearchIds = new Set(ket_qua.map(t => t.id));
+      renderTenantRows();
+    } catch (err) {
+      if (token !== _timKiemVersion) return;
+      toast(err.message, 'err');
+    }
+  }, 300);
+}
+
+// Làm mới cả ba bảng của trang: nhân viên và hai danh sách người thuê.
+function refreshAccountsPane() {
+  return Promise.all([loadAccounts(), loadTenants()]);
+}

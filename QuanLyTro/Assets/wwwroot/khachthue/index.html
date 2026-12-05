@@ -6,6 +6,7 @@
   <title>Sổ phòng của tôi — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="../shared/css/base.css?v=2" />
+  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=1" />
   <link rel="stylesheet" href="khachthue.css?v=11" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
@@ -42,6 +43,7 @@
           <div class="tenant-headline-row">
             <div><h1 id="thead-title">Sổ phòng của tôi</h1><p class="tenant-intro" id="thead-badge">Xem hóa đơn, theo dõi điện nước và thông tin phòng thuê.</p></div>
             <div class="tenant-actions">
+              <button type="button" class="btn btn-secondary" id="btnTenantDocs" onclick="TamTruFiles.open({ canEdit: true })">Hồ sơ tạm trú</button>
               <button type="button" class="btn btn-secondary" id="btnTenantReportIssue"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-alert"/></svg>Báo sự cố</button>
               <button type="button" class="btn btn-secondary" id="btnShowCheckin"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-qr"/></svg>Nhận phòng QR/PIN</button>
             </div>
@@ -169,6 +171,7 @@
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=3"></script>
+  <script src="../shared/js/tam-tru-files.js?v=1"></script>
   <script src="../shared/js/chrome.js?v=4"></script>
   <script src="../shared/js/vendor/jsqr.min.js?v=2"></script>
   <script src="js/khach_thue.js?v=11"></script>

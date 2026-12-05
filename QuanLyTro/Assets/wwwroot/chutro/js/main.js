@@ -4,7 +4,6 @@ const LANDLORD_TITLES = {
   khu_tro: 'Khu trọ',
   de_xuat: 'Đề xuất chờ duyệt',
   phong: 'Danh sách phòng trọ',
-  khach_thue: 'Quản lý người dùng & khách thuê',
   hop_dong: 'Hợp đồng & khách thuê',
   hoa_don: 'Hóa đơn & thu tiền',
   reports: 'Thống kê doanh thu',
@@ -19,12 +18,11 @@ const LANDLORD_LOADERS = {
   khu_tro: () => loadSiteAssignments(),
   de_xuat: () => window.loadLandlordProposals(),
   phong: () => loadRooms(),
-  khach_thue: () => loadTenants(),
   hop_dong: () => loadContracts(),
   hoa_don: () => loadInvoices(),
   reports: () => loadReports(),
   su_co: () => loadIncidents(),
-  tai_khoan: () => loadAccounts(),
+  tai_khoan: () => refreshAccountsPane(),
   perms: () => loadPerms(),
   cai_dat: () => loadCaiDat()
 };

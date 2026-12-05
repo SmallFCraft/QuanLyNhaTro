@@ -19,6 +19,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     return managerSiteId() === null || khuTroId == null || Number(khuTroId) === managerSiteId();
   });
   const editIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg>';
+  const moveIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8h18m-5-5 5 5-5 5M21 16H3m5-5-5 5 5 5"/></svg>';
+  const checkoutIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4H4v16h8m-1-8h10m-4-4 4 4-4 4"/></svg>';
+  const keyIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="m12 12 9 9m-3-3 3-3m-6 0 3-3"/></svg>';
+  const folderIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 
   async function loadManagerPermissions() {
     managerPerms = null;
@@ -31,10 +35,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const status = document.getElementById('manager-permissions-status');
     if (status) {
       status.hidden = managerPerms !== null;
-      status.textContent = managerPerms ? '' : 'Chưa tải được quyền thao tác.';
+      status.textContent = managerPerms ? '' : 'Chưa tải được quyền thao tác. Hãy mở lại mục này để tải lại.';
     }
-    const retry = document.getElementById('btn-permissions-retry');
-    if (retry) retry.hidden = managerPerms !== null;
     const note = document.getElementById('room-delete-note');
     if (note) note.hidden = !managerSiteId() || managerCan('PHONG_XOA');
     syncManagerButtons();
@@ -44,9 +46,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     ['btn-add-room', 'PHONG_THEM'],
     ['btn-edit-room', 'PHONG_CAP_NHAT', 'room'],
     ['btn-del-room', 'PHONG_XOA', 'room'],
-    ['btn-edit-tenant', 'KHACH_THUE_CAP_NHAT', 'tenant'],
-    ['btn-move-tenant', 'KHACH_THUE_CHUYEN_PHONG', 'tenant'],
-    ['btn-checkout-tenant', 'KHACH_THUE_TRA_PHONG', 'tenant'],
   ];
   let managerWritePending = false;
   function syncManagerButtons() {
@@ -55,8 +54,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!btn) continue;
       btn.hidden = !managerCan(action);
       btn.disabled = btn.hidden || managerWritePending || deletingRoom ||
-        (selection === 'room' && selectedRoomId === null) || (selection === 'tenant' && selectedManagerTenantId === null);
+        (selection === 'room' && selectedRoomId === null);
     }
+    for (const btn of document.querySelectorAll('[data-tenant-action], [data-residence-action]'))
+      btn.disabled = managerPerms === null || managerWritePending || deletingRoom;
   }
 
   const LOAI_DX_LABEL = {
@@ -294,6 +295,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateManagerRowSelection('khach_thue-body', selectedManagerTenantId);
     syncManagerButtons();
   }
+  function openManagerTenantDocs(id) {
+    window.TamTruFiles.open({ taiKhoanId: Number(id), canEdit: false });
+  }
+
   async function renderManagerTenants() {
     const body = document.getElementById('khach_thue-body');
     if (!body) return;
@@ -303,7 +308,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     managerTenantRooms = [];
     selectManagerTenant(null);
     set('tenant-count', 'Đang tải…');
-    body.innerHTML = managerTableState(10, 'Đang tải người thuê…');
+    body.innerHTML = managerTableState(5,'Đang tải người thuê…');
     try {
       const rooms = roomsInManagerScope(await window.bridge.call('PHONG_LAY_TAT_CA', {}) || []);
       if (request !== tenantsRequest) return;
@@ -329,14 +334,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         (!tamTru || t.daDangKyTamTru === (tamTru === 'true')) &&
         (!q || [t.hoTen, t.cccd, t.soDienThoai].some(v => String(v ?? '').toLowerCase().includes(q))));
       selectedManagerTenantId = rows.some(t => Number(t.id) === selection) ? selection : null;
-      body.innerHTML = rows.map(t => `<tr data-id="${Number(t.id)}" class="${selectedManagerTenantId === Number(t.id) ? 'sel' : ''}" onclick="selectManagerTenant(${Number(t.id)})">
-        <td>${esc(t.soPhong ?? '—')}</td><td><span class="tag done">Đang thuê</span></td>
-        <td><button type="button" class="manager-row-choice" aria-pressed="${selectedManagerTenantId === Number(t.id)}" onclick="event.stopPropagation();selectManagerTenant(${Number(t.id)})">${esc(t.hoTen ?? '')}</button></td><td class="mono">${esc(t.cccd ?? '')}</td>
-        <td class="mono">${esc(fmtDateOnly(t.ngaySinh))}</td><td class="mono">${esc(t.soDienThoai ?? '')}</td>
-        <td>${esc(t.queQuan ?? '')}</td><td>${typeof t.biKhoa === 'boolean' ? `<span class="tag ${t.biKhoa ? 'bad' : 'done'}" title="${esc(t.biKhoa ? t.lyDoKhoa ?? '' : '')}">${t.biKhoa ? 'Đã khóa' : 'Hoạt động'}</span>` : '—'}</td>
-        <td><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span>${managerCan('KHACH_THUE_CAP_NHAT_TAM_TRU') ? `<button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation();updateManagerTenantTamTru(${Number(t.id)})">${editIcon} Đổi trạng thái nội bộ</button>` : ''}</td>
-        <td>${managerCan('TAI_KHOAN_DAT_LAI_MAT_KHAU') ? `<button type="button" class="btn btn-outline btn-sm" aria-label="Đặt lại mật khẩu cho ${esc(t.hoTen ?? '')}" onclick="event.stopPropagation();resetTenantPasswordUI(${Number(t.id)})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="m12 12 9 9m-3-3 3-3m-6 0 3-3"/></svg></button>` : '—'}</td>
-      </tr>`).join('') || managerTableState(10, q || roomFilter?.value || tamTru
+      body.innerHTML = rows.map(t => {
+        const id = Number(t.id);
+        const name = esc(t.hoTen ?? '');
+        const actions = [
+          managerCan('KHACH_THUE_CAP_NHAT') ? `<button type="button" class="btn btn-outline btn-sm" data-tenant-action="edit" data-tenant-id="${id}" aria-label="Sửa hồ sơ ${name}" title="Sửa hồ sơ" onclick="event.stopPropagation();editSelectedManagerTenant(${id})">${editIcon}</button>` : '',
+          managerCan('KHACH_THUE_CHUYEN_PHONG') ? `<button type="button" class="btn btn-outline btn-sm" data-tenant-action="move" data-tenant-id="${id}" aria-label="Chuyển phòng cho ${name}" title="Chuyển phòng" onclick="event.stopPropagation();moveSelectedManagerTenant(${id})">${moveIcon}</button>` : '',
+          managerCan('KHACH_THUE_TRA_PHONG') ? `<button type="button" class="btn btn-danger btn-sm" data-tenant-action="checkout" data-tenant-id="${id}" aria-label="Trả phòng cho ${name}" title="Trả phòng" onclick="event.stopPropagation();checkoutSelectedManagerTenant(${id})">${checkoutIcon}</button>` : '',
+          managerCan('TAI_KHOAN_DAT_LAI_MAT_KHAU') ? `<button type="button" class="btn btn-outline btn-sm" data-tenant-action="password" data-tenant-id="${id}" aria-label="Đặt lại mật khẩu cho ${name}" title="Đặt lại mật khẩu" onclick="event.stopPropagation();resetTenantPasswordUI(${id})">${keyIcon}</button>` : '',
+        ].join('');
+        const residence = [
+          managerCan('TAM_TRU_FILE_DANH_SACH') ? `<button type="button" class="btn btn-outline btn-sm" data-residence-action="docs" data-tenant-id="${id}" aria-label="Xem hồ sơ tạm trú của ${name}" title="Xem hồ sơ tạm trú" onclick="event.stopPropagation();openManagerTenantDocs(${id})">${folderIcon}</button>` : '',
+          managerCan('KHACH_THUE_CAP_NHAT_TAM_TRU') ? `<button type="button" class="btn btn-outline btn-sm" data-residence-action="toggle" data-tenant-id="${id}" aria-label="Đổi trạng thái tạm trú của ${name}" title="Đổi trạng thái nội bộ" onclick="event.stopPropagation();updateManagerTenantTamTru(${id})">${editIcon}</button>` : '',
+        ].join('');
+        const meta = [t.cccd, fmtDateOnly(t.ngaySinh), t.soDienThoai, t.queQuan]
+          .filter(v => v && v !== '—').map(v => esc(v)).join(' · ');
+        return `<tr data-id="${id}" class="${selectedManagerTenantId === id ? 'sel' : ''}" onclick="selectManagerTenant(${id})">
+        <td>${esc(t.soPhong ?? '—')}</td>
+        <td class="tenant-profile"><button type="button" class="manager-row-choice" aria-pressed="${selectedManagerTenantId === id}" onclick="event.stopPropagation();selectManagerTenant(${id})">${name}</button>${meta ? `<div class="tenant-meta">${meta}</div>` : ''}</td>
+        <td>${typeof t.biKhoa === 'boolean' ? `<span class="tag ${t.biKhoa ? 'bad' : 'done'}" title="${esc(t.biKhoa ? t.lyDoKhoa ?? '' : '')}">${t.biKhoa ? 'Đã khóa' : 'Hoạt động'}</span>` : '—'}</td>
+        <td><div class="tenant-residence"><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span>${residence}</div></td>
+        <td class="tenant-actions">${actions || '—'}</td>
+      </tr>`;
+      }).join('') || managerTableState(5,q || roomFilter?.value || tamTru
         ? 'Không có người thuê phù hợp với bộ lọc. Hãy đổi phòng, tạm trú hoặc từ khóa.'
         : 'Chưa có người thuê trong khu.');
       syncManagerButtons();
@@ -345,7 +365,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (e) {
       if (request !== tenantsRequest) return;
       managerTenants = [];
-      await showManagerLoadError(e, body, 10, 'tenant-count', 'renderManagerTenants', () => request === tenantsRequest);
+      await showManagerLoadError(e, body, 5, 'tenant-count', 'renderManagerTenants', () => request === tenantsRequest);
     }
   }
 
@@ -356,8 +376,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     return tenant;
   }
 
-  function editSelectedManagerTenant() {
-    const t = managerTenantForAction('KHACH_THUE_CAP_NHAT');
+  function editSelectedManagerTenant(id = selectedManagerTenantId) {
+    const t = managerTenantForAction('KHACH_THUE_CAP_NHAT', id);
     if (!t) return;
     openModal({
       title: 'Sửa hồ sơ — ' + t.hoTen,
@@ -386,8 +406,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  function moveSelectedManagerTenant() {
-    const t = managerTenantForAction('KHACH_THUE_CHUYEN_PHONG');
+  function moveSelectedManagerTenant(id = selectedManagerTenantId) {
+    const t = managerTenantForAction('KHACH_THUE_CHUYEN_PHONG', id);
     if (!t) return;
     const targets = managerTenantRooms.filter(r => Number(r.id) !== Number(t.phongId) &&
       (r.trangThai ?? r.trang_thai) !== 'BaoTri' && (r.soNguoiHienTai ?? 0) < r.soNguoiToiDa);
@@ -408,9 +428,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  async function checkoutSelectedManagerTenant() {
+  async function checkoutSelectedManagerTenant(id = selectedManagerTenantId) {
     if (managerWritePending) return;
-    const t = managerTenantForAction('KHACH_THUE_TRA_PHONG');
+    const t = managerTenantForAction('KHACH_THUE_TRA_PHONG', id);
     if (!t) return;
     managerWritePending = true;
     syncManagerButtons();
@@ -452,7 +472,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
   }
-  Object.assign(window, { renderManagerRooms, renderManagerTenants, editSelectedManagerRoom, selectManagerRoom,
+  Object.assign(window, { renderManagerRooms, renderManagerTenants, openManagerTenantDocs, editSelectedManagerRoom, selectManagerRoom,
     resetTenantPasswordUI, addManagerRoom, deleteSelectedManagerRoom, selectManagerTenant,
     editSelectedManagerTenant, moveSelectedManagerTenant, checkoutSelectedManagerTenant, updateManagerTenantTamTru });
   syncManagerButtons();
@@ -793,12 +813,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('btnManagerReportIssue')?.addEventListener('click', openReportIncidentModal);
   document.getElementById('btnManagerNewProposal')?.addEventListener('click', openNewProposalModal);
-  document.getElementById('btn-permissions-retry')?.addEventListener('click', async () => {
-    await loadManagerPermissions();
-    const active = document.querySelector('.manager-pane:not([hidden])');
-    if (active?.id === 'tab-phong') await renderManagerRooms();
-    if (active?.id === 'tab-khach_thue') await renderManagerTenants();
-  });
 
   const panes = document.querySelectorAll('.manager-pane');
   const nav = document.querySelectorAll('.nav-btn[data-manager-pane]');

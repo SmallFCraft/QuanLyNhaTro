@@ -9,7 +9,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="../shared/css/base.css?v=2" />
-  <link rel="stylesheet" href="chutro.css?v=6" />
+  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=1" />
+  <link rel="stylesheet" href="chutro.css?v=8" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
 <body class="glass-role-compat">
@@ -32,7 +33,6 @@
               <li><button type="button" class="nav-btn active" data-goto="s02"><span>Tổng quan</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="khu_tro"><span>Khu trọ</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="phong"><span>Phòng</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="khach_thue"><span>Người thuê</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="hop_dong"><span>Hợp đồng</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="hoa_don"><span>Hóa đơn</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="de_xuat"><span>Đề xuất</span></button></li>
@@ -164,46 +164,6 @@
           </tbody>
         </table>
         <div class="tblfoot"><span>Tổng: 5 bản ghi <span class="sep">|</span> <span class="sel-txt">Chọn: P101</span></span><span></span></div>
-        </div>
-      </div>
-
-      <!-- TENANTS -->
-<div id="tab-khach_thue" hidden>
-        <div class="toolbar">
-          <label for="tenant-room" style="color:var(--muted);font-size:11.5px">Phòng</label>
-          <select class="inp" id="tenant-room" style="width:170px" onchange="renderTenantRows()"></select>
-          <label for="tenant-residence" style="color:var(--muted);font-size:11.5px">Tạm trú</label>
-          <select class="inp" id="tenant-residence" onchange="renderTenantRows()"><option value="">Tất cả</option><option value="true">Đã nộp</option><option value="false">Chưa nộp</option></select>
-          <input class="inp" id="tenant-search" aria-label="Tìm người thuê theo tên, CCCD hoặc SĐT" placeholder="Tìm tên / CCCD / SĐT…" style="width:220px" oninput="timKiemNguoiThue(this.value)">
-          <button class="btn btn-primary btn-sm" onclick="addTenant()"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M15 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM6 10V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg> Thêm</button>
-          <span class="spacer"></span>
-          <span style="font-size:10.5px;color:var(--dim)"><i class="fas fa-key" style="color:var(--terracotta)"></i> Mật khẩu mặc định = 6 số cuối CCCD</span>
-        </div>
-        <div class="tblwrap">
-        <table class="tbl">
-          <thead><tr><th>Phòng</th><th>Trạng thái</th><th>Họ tên</th><th>CCCD</th><th>Ngày sinh</th><th>SĐT</th><th>Quê quán</th><th>Tài khoản</th><th>Tạm trú</th><th></th></tr></thead>
-          <tbody id="khach_thue-body">
-            <tr>
-              <td><span class="tag rent">P101</span></td><td><span class="tag done"><i class="fas fa-check-circle"></i> Đang thuê</span></td><td><b>Trần Văn B</b></td><td class="mono">0482 0301 2XXX</td><td class="mono">15/03/2004</td><td class="mono">0905 122 334</td><td>Quảng Nam</td>
-              <td><span class="tag done"><i class="fas fa-user-check"></i> Hoạt động</span></td>
-              <td><span class="tag done">Đã nộp</span></td>
-              <td><button class="btn btn-outline btn-sm" onclick="resetTenantPassword(1)"><i class="fas fa-key"></i></button></td>
-            </tr>
-            <tr>
-              <td><span class="tag rent">P102</span></td><td><span class="tag done"><i class="fas fa-check-circle"></i> Đang thuê</span></td><td><b>Ngô Thị E</b></td><td class="mono">0482 0988 7XXX</td><td class="mono">02/11/2003</td><td class="mono">0356 887 010</td><td>Quảng Ngãi</td>
-              <td><span class="tag done"><i class="fas fa-user-check"></i> Hoạt động</span></td>
-              <td><span class="tag warn">Chưa nộp</span></td>
-              <td><button class="btn btn-outline btn-sm" onclick="resetTenantPassword(2)"><i class="fas fa-key"></i></button></td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span></span></div>
-        </div>
-        <div class="rowbn">
-          <button class="btn btn-outline btn-sm" id="btn-edit-tenant" onclick="editTenant(selectedTenantId())" disabled title="Chọn một người thuê trong bảng để sửa"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg> Sửa</button>
-          <button class="btn btn-outline btn-sm" id="btn-move-tenant" onclick="moveTenant(selectedTenantId())" disabled title="Chọn một người thuê trong bảng để chuyển phòng"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M7 11l-4 4 4 4v-3h7v-2H7v-3zm14-2-4-4v3h-7v2h7v3l4-4z"/></svg> Chuyển phòng</button>
-          <button class="btn btn-outline btn-sm" id="btn-checkout-tenant" onclick="checkoutTenant(selectedTenantId())" disabled title="Chọn một người thuê trong bảng để trả phòng"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M10.09 15.59 11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67l-1.58 1.59zM19 3H5a2 2 0 0 0-2 2v4h2V5h14v14H5v-4H3v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z"/></svg> Trả phòng</button>
-          <button class="btn btn-danger btn-sm" id="btn-delete-tenant" onclick="deleteTenant(selectedTenantId())" disabled title="Chọn một người thuê trong bảng để xóa (chỉ hồ sơ đã trả phòng)"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg> Xóa hồ sơ</button>
         </div>
       </div>
 
@@ -414,16 +374,56 @@
   </div>
 </div>
 
-      <!-- ACCOUNT ADMIN -->
+      <!-- ACCOUNTS: nhân viên + người thuê gộp một trang, ba bảng riêng -->
 <div id="tab-tai_khoan" hidden>
-  <div class="toolbar">
-    <input class="inp" id="account-search" placeholder="Tìm tài khoản…" aria-label="Tìm tài khoản">
-    <span class="spacer"></span><button class="btn btn-outline btn-sm" onclick="loadAccounts()">Tải lại</button>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Tài khoản</h1>
+      <p class="page-subtitle">Staff: chủ trọ, quản lý, lễ tân, nhân viên, công an. Đã thuê: hồ sơ đã gán phòng. Chưa thuê: hồ sơ chưa có phòng hoặc đã trả phòng.</p>
+    </div>
   </div>
-  <div class="tblwrap"><table class="tbl">
-    <thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Khu trọ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-    <tbody id="account-body"><tr><td colspan="6">Đang tải tài khoản…</td></tr></tbody>
-  </table></div>
+  <section class="account-section" aria-labelledby="staff-accounts-title">
+    <div class="toolbar">
+      <h2 class="card-title" id="staff-accounts-title">Staff</h2>
+      <span class="count-chip" id="account-count">–</span>
+      <input class="inp" id="account-search" oninput="renderAccounts()" placeholder="Tìm theo tên đăng nhập, họ tên hoặc vai trò…" aria-label="Tìm tài khoản nhân viên">
+      <span class="spacer"></span><button class="btn btn-outline btn-sm" onclick="refreshAccountsPane()">Tải lại</button>
+    </div>
+    <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách tài khoản nhân viên"><table class="tbl">
+      <thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Khu trọ</th><th>Trạng thái</th><th>Thao tác</th></tr>
+      <tbody id="account-body"><tr><td colspan="6">Đang tải tài khoản…</td></tr></tbody>
+    </table></div>
+  </section>
+  <div class="toolbar" aria-label="Bộ lọc người thuê">
+    <label for="tenant-room">Phòng</label>
+    <select class="inp" id="tenant-room" style="width:170px" onchange="renderTenantRows()"><option value="">Tất cả</option></select>
+    <label for="tenant-residence">Tạm trú</label>
+    <select class="inp" id="tenant-residence" onchange="renderTenantRows()"><option value="">Tất cả</option><option value="true">Đã nộp</option><option value="false">Chưa nộp</option></select>
+    <input class="inp" id="tenant-search" aria-label="Tìm người thuê theo tên, CCCD hoặc SĐT" placeholder="Tìm tên / CCCD / SĐT…" style="width:220px" oninput="timKiemNguoiThue(this.value)">
+    <button class="btn btn-primary btn-sm" onclick="addTenant()"><i class="fas fa-plus" aria-hidden="true"></i> Thêm người thuê</button>
+    <span class="spacer"></span>
+    <span class="toolbar-note">Mật khẩu mặc định = 6 số cuối CCCD</span>
+  </div>
+  <section class="account-section" aria-labelledby="tenant-active-title">
+    <div class="toolbar">
+      <h2 class="card-title" id="tenant-active-title">Đã thuê</h2>
+      <span class="count-chip" id="tenant-active-count">–</span>
+    </div>
+    <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách người thuê đã thuê"><table class="tbl">
+      <thead><tr><th>Phòng / Trạng thái</th><th>Hồ sơ</th><th>Tài khoản</th><th>Tạm trú</th><th>Thao tác</th></tr>
+      <tbody id="tenant-active-body"><tr><td colspan="5">Đang tải người thuê…</td></tr></tbody>
+    </table></div>
+  </section>
+  <section class="account-section" aria-labelledby="tenant-pending-title">
+    <div class="toolbar">
+      <h2 class="card-title" id="tenant-pending-title">Chưa thuê</h2>
+      <span class="count-chip" id="tenant-pending-count">–</span>
+    </div>
+    <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách người thuê chưa thuê"><table class="tbl">
+      <thead><tr><th>Phòng / Trạng thái</th><th>Hồ sơ</th><th>Tài khoản</th><th>Tạm trú</th><th>Thao tác</th></tr>
+      <tbody id="tenant-pending-body"><tr><td colspan="5">Đang tải người thuê…</td></tr></tbody>
+    </table></div>
+  </section>
 </div>
 
       <!-- PERMS (RBAC) -->
@@ -517,6 +517,7 @@
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=4"></script>
+  <script src="../shared/js/tam-tru-files.js?v=1"></script>
   <script src="../shared/js/chrome.js?v=4"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script>
@@ -775,16 +776,15 @@
       });
     })();
   </script>
-  <script src="js/main.js?v=6"></script>
+  <script src="js/main.js?v=7"></script>
   <script src="js/dash.js?v=2"></script>
   <script src="js/phong.js?v=3"></script>
-  <script src="js/khach_thue.js?v=2"></script>
   <script src="js/hop_dong.js?v=4"></script>
   <script src="js/utils.js?v=3"></script>
   <script src="js/hoa_don.js?v=3"></script>
   <script src="js/reports.js?v=2"></script>
   <script src="js/su_co.js?v=1"></script>
-  <script src="js/tai_khoan.js?v=4"></script>
+  <script src="js/tai_khoan.js?v=7"></script>
   <script src="js/perms.js?v=6"></script>
   <script src="js/cai_dat.js?v=2"></script>
   <script src="../shared/js/rental-workflow.js?v=3"></script>
