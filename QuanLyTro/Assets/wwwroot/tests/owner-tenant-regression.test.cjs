@@ -49,8 +49,9 @@ async function screen({ searchFails = false, confirm = true } = {}) {
     document: { addEventListener() {}, getElementById: id => els[id] ?? null, querySelector: () => null },
     window: { bridge: { call: async (action, data) => {
       calls.push({ action, data: structuredClone(data) });
-      if (action === 'TAI_KHOAN_LAY_TAT_CA') return [{ id: 1, tenDangNhap: 'u1', hoTen: 'An Một', vaiTro: 'KhachThue' },
-        { id: 9, tenDangNhap: 'owner', hoTen: 'Chủ trọ', vaiTro: 'ChuTro' }];
+      if (action === 'TAI_KHOAN_LAY_TAT_CA') return [
+        ...rooms.flatMap(r => r.tenants).map(t => ({ id: t.id, tenDangNhap: t.tenDangNhap, hoTen: t.hoTen, vaiTro: 'KhachThue', biKhoa: false })),
+        { id: 9, tenDangNhap: 'owner', hoTen: 'Chủ trọ', vaiTro: 'ChuTro', biKhoa: false }];
       if (action === 'KHU_TRO_LAY_TAT_CA') return [];
       if (action === 'PHONG_LAY_TAT_CA') return rooms.filter(r => r.id !== 0).map(r => ({ id: r.id, soPhong: r.soPhong }));
       if (action === 'KHACH_THUE_LAY_THEO_PHONG') return rooms.find(r => r.id === data.phongId)?.tenants ?? [];
@@ -157,13 +158,13 @@ test('Thao tác từng dòng chỉ hiện đúng khả năng của hồ sơ', as
   const s = await screen();
   const active = s.row(1);
   for (const fn of ['editTenant', 'moveTenant', 'checkoutTenant', 'resetTenantPassword', 'lockAccount', 'openTenantDocs']) {
-    assert.ok(active.includes(`${fn}(1)`), fn);
+    assert.ok(active.includes(`onclick="${fn}(1)"`), fn);
   }
   assert.doesNotMatch(active, /deleteTenant\(1\)/);
 
   const pendingNoRoom = s.row(5);
   for (const fn of ['editTenant', 'deleteTenant', 'resetTenantPassword', 'lockAccount', 'openTenantDocs']) {
-    assert.ok(pendingNoRoom.includes(`${fn}(5)`), fn);
+    assert.ok(pendingNoRoom.includes(`onclick="${fn}(5)"`), fn);
   }
   assert.doesNotMatch(pendingNoRoom, /moveTenant\(5\)|checkoutTenant\(5\)/);
 
@@ -229,6 +230,25 @@ test('Nút hồ sơ và mở khóa có SVG hiển thị độc lập với font 
     assert.match(button, /<svg[^>]*aria-hidden="true"/);
     assert.ok(button.includes(`aria-label="${label}"`));
   }
+});
+
+test('Tải tài khoản lỗi thì báo lỗi ở bảng Staff và không đoán trạng thái khóa của người thuê', async () => {
+  const s = await screen();
+  const call = s.ctx.window.bridge.call;
+  s.ctx.window.bridge.call = async (action, data) => {
+    if (action === 'TAI_KHOAN_LAY_TAT_CA') throw Error('Mất kết nối');
+    return call(action, data);
+  };
+  await s.ctx.loadAccounts();
+  assert.match(s.els['account-body'].innerHTML, /Không tải được tài khoản/);
+  assert.deepEqual(s.shown(), { active: [1, 2, 4, 6, 7], pending: [5] }, 'bảng người thuê giữ nguyên khi tài khoản lỗi');
+  const row = s.row(1);
+  assert.doesNotMatch(row, /Hoạt động|Đã khóa/);
+  assert.doesNotMatch(row, /aria-label="Khóa tài khoản đăng nhập"|aria-label="Mở khóa tài khoản"/);
+  s.ctx.window.bridge.call = call;
+  await s.ctx.loadAccounts();
+  assert.match(s.els['account-body'].innerHTML, /Chủ trọ/);
+  assert.match(s.row(1), /Hoạt động/);
 });
 
 test('Tải người thuê lỗi thì báo lỗi và không bị ghi đè thành bảng rỗng', async () => {

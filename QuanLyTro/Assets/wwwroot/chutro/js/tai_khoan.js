@@ -2,17 +2,25 @@
 let _accounts = [];
 let _sites = [];
 let _accountLoadVersion = 0;
+let _accountLoadFailed = false;
 const ACCOUNT_ROLE_LABELS = { ChuTro: 'Chủ trọ', QuanLy: 'Quản lý', LeTan: 'Lễ tân', NhanVien: 'Nhân viên', KhachThue: 'Khách thuê', CongAn: 'Công an' };
 
 async function loadAccounts() {
   const version = ++_accountLoadVersion;
-  const [accounts, sites] = await Promise.all([
-    window.bridge.call('TAI_KHOAN_LAY_TAT_CA', {}),
-    window.bridge.call('KHU_TRO_LAY_TAT_CA', {})
-  ]);
-  if (version !== _accountLoadVersion) return;
-  _accounts = accounts || [];
-  _sites = sites || [];
+  try {
+    const [accounts, sites] = await Promise.all([
+      window.bridge.call('TAI_KHOAN_LAY_TAT_CA', {}),
+      window.bridge.call('KHU_TRO_LAY_TAT_CA', {})
+    ]);
+    if (version !== _accountLoadVersion) return;
+    _accounts = accounts || [];
+    _sites = sites || [];
+    _accountLoadFailed = false;
+  } catch (err) {
+    if (version !== _accountLoadVersion) return;
+    _accountLoadFailed = true;
+    toast(err.message, 'err');
+  }
   renderAccounts();
   renderTenantRows();
 }
@@ -20,6 +28,12 @@ async function loadAccounts() {
 function renderAccounts() {
   const body = document.getElementById('account-body');
   if (!body) return;
+  if (_accountLoadFailed) {
+    body.innerHTML = '<tr><td colspan="6" role="status">Không tải được tài khoản. Hãy chọn Tải lại.</td></tr>';
+    const count = document.getElementById('account-count');
+    if (count) count.textContent = '—';
+    return;
+  }
   const q = (document.getElementById('account-search')?.value || '').trim().toLowerCase();
   // Khách thuê nằm ở hai bảng người thuê bên dưới — không lặp trong Staff.
   const staff = _accounts.filter(a => a.vaiTro !== 'KhachThue');
@@ -325,7 +339,8 @@ function tenantRow(base) {
   const meta = [t.cccd, fmtDateOnly(t.ngaySinh), t.soDienThoai, t.queQuan]
     .filter(v => v && v !== '—').map(esc).join(' · ');
   // Tài khoản đăng nhập (bi_khoa) — độc lập với trạng thái thuê: khách bị khóa vẫn đang thuê.
-  const lockTag = t.biKhoa
+  const lockKnown = !_accountLoadFailed && typeof account?.biKhoa === 'boolean';
+  const lockTag = !lockKnown ? '—' : t.biKhoa
     ? `<span class="tag unpaid" title="${esc(t.lyDoKhoa || 'Không có lý do')}"><i class="fas fa-lock"></i> Đã khóa</span>`
     : '<span class="tag done"><i class="fas fa-user-check"></i> Hoạt động</span>';
   const residenceTag = `<span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span>`;
@@ -335,7 +350,7 @@ function tenantRow(base) {
     hasRoom ? tenantActionButton('checkoutTenant', t.id, 'Trả phòng', 'fa-sign-out-alt', true) : '',
     hasRoom ? '' : tenantActionButton('deleteTenant', t.id, 'Xóa hồ sơ', 'fa-trash', true),
     tenantActionButton('resetTenantPassword', t.id, 'Đặt lại mật khẩu', 'fa-key'),
-    tenantActionButton(t.biKhoa ? 'unlockAccount' : 'lockAccount', t.id, t.biKhoa ? 'Mở khóa tài khoản' : 'Khóa tài khoản đăng nhập', t.biKhoa ? 'fa-lock-open' : 'fa-lock'),
+    lockKnown ? tenantActionButton(t.biKhoa ? 'unlockAccount' : 'lockAccount', t.id, t.biKhoa ? 'Mở khóa tài khoản' : 'Khóa tài khoản đăng nhập', t.biKhoa ? 'fa-lock-open' : 'fa-lock') : '',
   ].join('');
 
   return `

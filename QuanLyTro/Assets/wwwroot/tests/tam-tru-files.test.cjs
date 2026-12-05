@@ -30,4 +30,3 @@ test('giải mã tệp chỉ cho kiểu nội dung được hỗ trợ, không t
   assert.throws(() => api.fileBlob({ loaiFile: 'image/png', noiDungBase64: '%%%', kichThuoc: 3 }));
   assert.throws(() => api.fileBlob({ loaiFile: 'image/png', noiDungBase64: 'YQ==', kichThuoc: 200 }), /không đầy đủ/);
 });
-
