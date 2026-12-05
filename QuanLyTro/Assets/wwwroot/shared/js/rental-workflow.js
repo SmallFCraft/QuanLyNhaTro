@@ -31,7 +31,8 @@
         rows.map(row => {
           const id = Number(row.datLichId);
           let actions = '';
-          if (!row.daChuyenThue && ['DangLam', 'HoanThanh'].includes(row.trangThai)) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${manager ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
+          // Chỉ chuyển thuê sau khi nhân viên ghi nhận khách đã xem phòng xong.
+          if (!row.daChuyenThue && row.trangThai === 'HoanThanh' && row.datLichId) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${manager ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
           if (manager && row.daChuyenThue && !row.daXacNhan && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="confirm" data-id="${id}">Đối chiếu CCCD / tài khoản</button>`;
           if (manager && row.daXacNhan && !row.hopDongId && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="create" data-id="${id}">Lập hợp đồng</button>`;
           const contract = contracts.find(c => Number(c.id) === Number(row.hopDongId));
@@ -42,7 +43,7 @@
             if (Number(contract?.tienCoc) > 0 && !contract.cocDaThu) actions += `<button type="button" class="btn btn-secondary" data-rental="deposit" data-id="${cid}">Ghi nhận cọc đã thu</button>`;
             actions += `<button type="button" class="btn btn-secondary" data-rental="code" data-id="${cid}"${contract?.tinhTrangDongThuan === 'SanSangCapMa' ? '' : ' disabled'}>Cấp QR / PIN</button>`;
           }
-          return `<tr><td>${esc(row.hoTen)}<br>${esc(row.soDienThoai)} · ${esc(row.tenKhu)} / ${esc(row.soPhong)}</td><td>${esc(fmtDate(row.thoiGian))}</td><td>${esc(consent || stage(row))}${contract?.phienBanDieuKhoan ? `<br>Điều khoản v${esc(contract.phienBanDieuKhoan)}` : ''}</td><td>${actions || '—'}</td></tr>`;
+          return `<tr><td>${esc(row.hoTen)}<br>${esc(row.soDienThoai)}${row.email ? `<br><span style="overflow-wrap:anywhere">${esc(row.email)}</span>` : ''} · ${esc(row.tenKhu)} / ${esc(row.soPhong)}</td><td>${esc(fmtDate(row.thoiGian))}</td><td>${esc(consent || stage(row))}${contract?.phienBanDieuKhoan ? `<br>Điều khoản v${esc(contract.phienBanDieuKhoan)}` : ''}</td><td>${actions || '—'}</td></tr>`;
         }).join('') + (rows.length ? '' : '<tr><td colspan="4">Chưa có yêu cầu thuê.</td></tr>') + '</tbody></table></div>';
     } catch (error) {
       let message = error.message;

@@ -6,6 +6,9 @@ obj/
 .vs/
 output/
 docs/
+# Local environment (SMTP credentials)
+.env
+
 # Local QA / scratch (khong track)
 .qa/
 .scratch/

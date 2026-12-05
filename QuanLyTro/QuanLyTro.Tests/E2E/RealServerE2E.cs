@@ -42,6 +42,11 @@ public class RealServerE2E
     [TestMethod]
     public async Task E2E_Login_Chutro_TaoKhuPhong_DangKyKhach()
     {
+        var email = Environment.GetEnvironmentVariable("QUANLYTRO_E2E_EMAIL");
+        var requestId = Environment.GetEnvironmentVariable("QUANLYTRO_E2E_EMAIL_REQUEST_ID");
+        var verificationCode = Environment.GetEnvironmentVariable("QUANLYTRO_E2E_EMAIL_CODE");
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(requestId) || string.IsNullOrWhiteSpace(verificationCode))
+            Assert.Inconclusive("Cần email và mã xác minh thực còn hiệu lực từ server; không bỏ qua OTP.");
         var login = await SendAsync(ActionNames.DANG_NHAP, null, new { tenDangNhap = "chutro", matKhau = "chutro" });
         Assert.IsTrue(login.Success, "login: " + login.Message);
         var token = JsonDefaults.Deserialize<JsonElement>(Raw(login)).GetProperty("token").GetString()!;
@@ -51,8 +56,11 @@ public class RealServerE2E
         var phong = await SendAsync(ActionNames.PHONG_THEM, token, new { khuTroId = khuId, soPhong = "X1", giaThue = 2, soNguoiToiDa = 2 });
         Assert.IsTrue(phong.Success, "phong: " + phong.Message);
         var stamp = DateTime.Now.ToString("ffffff");
+        // Public registration now requires email + a one-time code. This ignored E2E cannot read a real mailbox,
+        // so it must stay opt-in until an operator supplies SMTP and the received code.
         var dk = await SendAsync(ActionNames.KHACH_THUE_DANG_KY, null, new
         {
+            email, yeuCauId = requestId, maXacMinh = verificationCode,
             tenDangNhap = $"e2e{stamp}",
             matKhau = "mk123456",
             hoTen = "Khach E2E",

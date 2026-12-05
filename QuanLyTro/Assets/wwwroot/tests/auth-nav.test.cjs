@@ -23,18 +23,19 @@ function authEnv() {
   const els = {};
   const el = id => els[id] ||= {
     value: '', textContent: '', listeners: {},
-    classList: { toggle() {} }, setAttribute() {},
+    before() {}, closest() { return { append() {} }; },
+    classList: { toggle() {} }, setAttribute() {}, focus() {},
     setSelectionRange(start) { this.selectionStart = start; },
     addEventListener(event, fn) { this.listeners[event] = fn; },
   };
   let ready, modal;
   const calls = [];
-  const ctx = {
+  const ctx = { setInterval() {}, clearInterval() {},
     document: {
       addEventListener: (event, fn) => { if (event === 'DOMContentLoaded') ready = fn; },
       getElementById: el,
     },
-    window: { bridge: { call: async (action, data) => { calls.push({ action, data }); return {}; } } },
+    window: { bridge: { call: async (action, data) => { calls.push({ action, data }); return action === 'KHACH_THUE_GUI_MA_EMAIL' ? { yeuCauId: 'test-challenge', hetHanSauGiay: 600, guiLaiSauGiay: 60 } : { soLichDaGan: 2 }; } } },
     UIChrome: { openModal: (title, body) => { modal = { title, body }; } },
   };
   runInNewContext(readFileSync(join(root, 'auth/auth.js'), 'utf8'), ctx);
@@ -45,6 +46,7 @@ function authEnv() {
   el('regSdt').value = '0912345678';
   el('regQueQuan').value = 'Đà Nẵng';
   el('regMatKhau').value = 'fixture-only';
+  el('regEmail').value = 'guest@example.test';
   return { el, calls, register: ctx.doRegister, get modal() { return modal; } };
 }
 
@@ -71,9 +73,37 @@ test('Không gửi yêu cầu đăng ký nếu số điện thoại không hợp
 test('Đăng ký giữ số 0 đầu và không nhắc tới mã QR/PIN khi thành công', async () => {
   const auth = authEnv();
   await auth.register();
-  assert.equal(auth.calls[0]?.data.SoDienThoai, '0912345678');
+  auth.el('regMaXacMinh').value = ' 001234 ';
+  await auth.register();
+  assert.equal(auth.calls[1]?.data.SoDienThoai, '0912345678');
   assert.equal(auth.el('loginUsername').value, '012345678901');
   assert.equal(auth.modal?.title, 'Thành công');
   assert.match(auth.modal.body, /Đăng ký thành công/);
   assert.doesNotMatch(auth.modal.body, /QR|PIN|nhận phòng/i);
+});
+
+ test('Gửi mã trước đăng ký, giữ số 0 đầu và báo lịch đã gắn', async () => {
+  const auth = authEnv();
+  await auth.register();
+  assert.equal(auth.calls[0].action, 'KHACH_THUE_GUI_MA_EMAIL');
+  assert.equal(auth.calls.length, 1);
+  assert.equal(auth.el('regVerification').hidden, false);
+  auth.el('regMaXacMinh').value = '00a123';
+  await auth.register();
+  assert.equal(auth.calls.length, 1);
+  auth.el('regMaXacMinh').value = ' 001234 ';
+  await auth.register();
+  assert.equal(auth.calls[1].data.maXacMinh, '001234');
+  assert.equal(auth.calls[1].data.email, 'guest@example.test');
+  assert.match(auth.modal.body, /2 lịch/);
+});
+ test('Đổi email hủy yêu cầu xác minh mà giữ thông tin đã nhập', async () => {
+  const auth = authEnv();
+  await auth.register();
+  auth.el('regEmail').value = 'other@example.test';
+  auth.el('regEmail').listeners.input();
+  assert.equal(auth.el('regVerification').hidden, true);
+  assert.equal(auth.el('regMatKhau').value, 'fixture-only');
+  await auth.register();
+  assert.equal(auth.calls[1].action, 'KHACH_THUE_GUI_MA_EMAIL');
 });

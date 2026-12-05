@@ -51,11 +51,12 @@ test('Bảng thuê gửi đúng lịch đã xác nhận vào hợp đồng chờ
 function tenant(contract, bookings = [], rooms = []) {
   const els = {};
   const element = id => els[id] ||= { style: {}, hidden: false, textContent: '', innerHTML: '',
-    classList: { contains: () => false, toggle() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+    setAttribute() {}, closest: () => null, classList: { contains: () => false, toggle() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
   const calls = [];
   const ctx = { document: { addEventListener() {}, getElementById: element, querySelector: () => null, querySelectorAll: () => [] },
     window: { bridge: { call: async action => { calls.push(action); if (action === 'HOP_DONG_CUA_TOI') return contract;
       if (action === 'DAT_LICH_CUA_TOI') return bookings;
+      if (action === 'KHACH_THUE_HO_SO_CUA_TOI') return { email: 'own@example.test' };
       if (action === 'PHONG_LAY_TRONG_PUBLIC') return rooms; throw Error(action); } } },
     esc: s => String(s ?? ''), fmtMoney: String, fmtDate: String, toast() {},
   };
@@ -173,7 +174,9 @@ test('Đặt lịch mở modal chọn phòng và hẹn giờ, không gửi danh 
   assert.equal(room.type, 'select');
   assert.match(room.options[0].label, /Khu A.*A101/);
   assert.ok(form.fields.some(f => f.name === 'thoiGian' && f.type === 'datetime-local'));
-  await form.onSubmit({ phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
+  assert.equal(form.fields.find(f => f.name === 'email').value, 'own@example.test');
+  await form.onSubmit({ email: 'book@example.test', phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
+  assert.equal(payload.email, 'book@example.test');
   assert.equal(payload.phongId, 5);
   assert.equal(payload.taiKhoanId, undefined);
 });
@@ -251,12 +254,16 @@ test('Ghi nhận khách đồng ý thuê dùng đúng nhãn và hộp xác nhậ
     const ctx = {
       document: { getElementById: id => id === 'rental-workflow' ? host : null, addEventListener(type, fn) { if (type === 'click') handler = fn; } },
       window: { bridge: { call: async action => action === 'DAT_LICH_LAY'
-        ? [{ datLichId: 9, soPhong: '101', tenKhu: 'B', trangThai: 'HoanThanh', daChuyenThue: false }] : [] } },
+        ? [
+            { datLichId: 8, soPhong: '102', tenKhu: 'B', trangThai: 'DangLam', daChuyenThue: false },
+            { datLichId: 9, soPhong: '101', tenKhu: 'B', trangThai: 'HoanThanh', daChuyenThue: false }
+          ] : [] } },
       esc: String, fmtDate: String, toast() {},
       confirmDialog: async (message, title) => { dialog = { message, title }; return false; }
     };
     runInNewContext(read('shared/js/rental-workflow.js'), ctx);
     await ctx.window.RentalWorkflow.load();
+    assert.doesNotMatch(host.innerHTML, /data-rental="forward" data-id="8"/, role);
     assert.match(host.innerHTML, new RegExp(`data-rental="forward"[^>]*>${label}<`), role);
     await handler({ target: { closest: () => ({ dataset: { rental: 'forward', id: '9' }, disabled: false }) } });
     assert.equal(dialog.title, receptionist ? 'Chuyển yêu cầu thuê' : label, role);

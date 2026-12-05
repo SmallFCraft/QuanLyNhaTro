@@ -15,6 +15,7 @@ public class DeXuatSuCoTests
     private Database _db = null!;
     private SessionStore _sessions = null!;
     private RequestRouter _router = null!;
+    private EmailFixture _email = null!;
 
     private string _chuTroToken = null!;
     private string _nhanVienToken = null!;
@@ -40,7 +41,8 @@ public class DeXuatSuCoTests
         await new SchemaInitializer(_db).InitializeAsync();
         _sessions = new SessionStore();
         var auth = new AuthenticationService(_db, _sessions);
-        _router = new RequestRouter(_db, _sessions);
+        _email = new EmailFixture();
+        _router = _email.CreateRouter(_db, _sessions);
 
         // Tao tai khoan ChuTro
         _chuTroId = await _db.ExecuteAsync(
@@ -84,7 +86,7 @@ public class DeXuatSuCoTests
     }
 
     private async Task<ResponsePacket> Call(string action, string? token, object? data) =>
-        await _router.HandleAsync(RequestPacket.Create(action, token, data), new ClientContext("test"));
+        await _email.CallAsync(_router, action, token, data, "test");
 
     private static JsonElement ToJson(ResponsePacket resp) =>
         JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(resp.Data!));

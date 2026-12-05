@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using QuanLyTro.Server.Data;
+using QuanLyTro.Server.Services.Email;
 using QuanLyTro.Shared.Models;
 
 namespace QuanLyTro.Server.Security;
@@ -33,6 +34,17 @@ public sealed class AuthenticationService
         var rows = await _db.QueryAsync(
             @"SELECT id, ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id, chuyen_mon, bi_khoa
               FROM tai_khoan WHERE ten_dang_nhap = @u LIMIT 1", new { u = username });
+        if (rows.Count == 0)
+        {
+            username = username.Trim();
+            var isEmail = EmailAddress.TryNormalize(username, out var email);
+            if (isEmail || (username.Length == 12 && username.All(char.IsAsciiDigit)))
+                rows = await _db.QueryAsync(
+                    @"SELECT tk.id, tk.ten_dang_nhap, tk.mat_khau_hash, tk.ho_ten, tk.vai_tro, tk.khu_tro_id, tk.chuyen_mon, tk.bi_khoa
+                      FROM tai_khoan tk JOIN ho_so_khach_thue hs ON hs.tai_khoan_id = tk.id
+                      WHERE tk.vai_tro = 'KhachThue' AND " + (isEmail ? "hs.email" : "hs.cccd") + " = @identifier LIMIT 1",
+                    new { identifier = isEmail ? email : username });
+        }
         var row = rows.Count == 1 ? rows[0] : null;
         var failureKey = row is null ? null : (string)row["ten_dang_nhap"]!;
         var now = _clock.GetUtcNow();

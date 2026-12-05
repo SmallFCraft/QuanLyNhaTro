@@ -19,6 +19,7 @@ public class HopDongTests
     private Database _db = null!;
     private SessionStore _sessions = null!;
     private RequestRouter _router = null!;
+    private EmailFixture _email = null!;
     private AuthenticationService _auth = null!;
     private string _chuTroToken = null!;
     private string _nhanVienToken = null!;
@@ -39,7 +40,8 @@ public class HopDongTests
         await new SchemaInitializer(_db).InitializeAsync();
         _sessions = new SessionStore();
         _auth = new AuthenticationService(_db, _sessions);
-        _router = new RequestRouter(_db, _sessions);
+        _email = new EmailFixture();
+        _router = _email.CreateRouter(_db, _sessions);
 
         await _db.ExecuteAsync(
             "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) VALUES ('chutro', @h, 'Chu Tro', 'ChuTro')",
@@ -70,7 +72,7 @@ public class HopDongTests
     }
 
     private async Task<ResponsePacket> Call(string action, string? token, object? data, string ctx = "c") =>
-        await _router.HandleAsync(RequestPacket.Create(action, token, data), new ClientContext(ctx));
+        await _email.CallAsync(_router, action, token, data, ctx);
 
     private async Task DangKyKhachAsync(string cccd)
     {

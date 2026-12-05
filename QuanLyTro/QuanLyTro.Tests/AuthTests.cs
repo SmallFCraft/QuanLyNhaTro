@@ -86,6 +86,69 @@ public class AuthTests
     }
 
 
+    private async Task<int> AddEmailTenantAsync(string? email = "Guest@example.test")
+    {
+        var id = await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap,mat_khau_hash,ho_ten,vai_tro) VALUES ('tenant-login',@h,'Test','KhachThue')",
+            new { h = PasswordHasher.Hash("fixture-password") });
+        await _db.ExecuteAsync(@"INSERT INTO ho_so_khach_thue (tai_khoan_id,cccd,ngay_sinh,so_dien_thoai,que_quan,email)
+            VALUES (@id,'012345678901','2000-01-01','0900000000','Test',@email)", new { id, email });
+        return id;
+    }
+
+    [TestMethod]
+    public async Task Login_EmailAndProfileCccd_ReturnSameTenant()
+    {
+        var id = await AddEmailTenantAsync();
+        foreach (var identifier in new[] { " Guest@EXAMPLE.TEST ", "012345678901", "tenant-login" })
+        {
+            var session = await _auth.LoginAsync(identifier, "fixture-password");
+            Assert.AreEqual(id, session.TaiKhoanId);
+            Assert.AreEqual("tenant-login", session.TenDangNhap);
+            Assert.AreEqual(VaiTroNguoiDung.KhachThue, session.VaiTro);
+        }
+    }
+
+    [TestMethod]
+    public async Task Login_EmailAndCccd_ShareCooldownAndReset()
+    {
+        await AddEmailTenantAsync();
+        for (var i = 0; i < 5; i++)
+            await Assert.ThrowsExceptionAsync<AuthenticationFailedException>(() =>
+                _auth.LoginAsync(i % 2 == 0 ? "Guest@example.test" : "012345678901", "wrong"));
+        foreach (var identifier in new[] { "Guest@example.test", "012345678901", "tenant-login" })
+            await Assert.ThrowsExceptionAsync<AccountLockedException>(() => _auth.LoginAsync(identifier, "fixture-password"));
+        _clock.Advance(TimeSpan.FromMinutes(2));
+        await _auth.LoginAsync("Guest@example.test", "fixture-password");
+        for (var i = 0; i < 4; i++)
+            await Assert.ThrowsExceptionAsync<AuthenticationFailedException>(() => _auth.LoginAsync("012345678901", "wrong"));
+        await _auth.LoginAsync("Guest@example.test", "fixture-password");
+    }
+
+    [TestMethod]
+    public async Task Login_Email_RejectsWrongCaseUnknownAndLockedAccount()
+    {
+        var id = await AddEmailTenantAsync();
+        foreach (var identifier in new[] { "guest@example.test", "missing@example.test" })
+            await Assert.ThrowsExceptionAsync<AuthenticationFailedException>(() => _auth.LoginAsync(identifier, "fixture-password"));
+        await _db.ExecuteAsync("UPDATE tai_khoan SET bi_khoa=1 WHERE id=@id", new { id });
+        await Assert.ThrowsExceptionAsync<AccountLockedException>(() => _auth.LoginAsync("Guest@example.test", "fixture-password"));
+    }
+
+    [TestMethod]
+    public async Task Login_LeadingSpaceInLegacyUsername_PreservesExactLookup()
+    {
+        await _db.ExecuteAsync("UPDATE tai_khoan SET ten_dang_nhap=' nv1' WHERE ten_dang_nhap='nv1'");
+        var session = await _auth.LoginAsync(" nv1", "nv1");
+        Assert.AreEqual(" nv1", session.TenDangNhap);
+    }
+
+    [TestMethod]
+    public async Task Login_LegacyNullEmail_CccdStillWorks()
+    {
+        var id = await AddEmailTenantAsync(null);
+        Assert.AreEqual(id, (await _auth.LoginAsync("012345678901", "fixture-password")).TaiKhoanId);
+    }
+
     [TestMethod]
     public async Task Probe_NullColumns_FromDb()
     {

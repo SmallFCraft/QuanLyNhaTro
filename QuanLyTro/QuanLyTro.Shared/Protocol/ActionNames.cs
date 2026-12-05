@@ -31,6 +31,7 @@ public static class ActionNames
     public const string PHONG_THEM = "PHONG_THEM";
     public const string PHONG_CAP_NHAT = "PHONG_CAP_NHAT";
     public const string PHONG_XOA = "PHONG_XOA";
+    public const string KHACH_THUE_GUI_MA_EMAIL = "KHACH_THUE_GUI_MA_EMAIL";
     public const string KHACH_THUE_DANG_KY = "KHACH_THUE_DANG_KY";
     public const string KHACH_THUE_THEM = "KHACH_THUE_THEM";
     public const string KHACH_THUE_CAP_NHAT = "KHACH_THUE_CAP_NHAT";

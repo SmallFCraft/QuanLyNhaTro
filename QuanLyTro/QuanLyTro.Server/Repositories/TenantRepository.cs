@@ -1,5 +1,6 @@
 using MySqlConnector;
 using QuanLyTro.Server.Data;
+using QuanLyTro.Server.Services.Email;
 using QuanLyTro.Shared.Models;
 
 namespace QuanLyTro.Server.Repositories;
@@ -162,10 +163,10 @@ public sealed class TenantRepository
     }
 
     /// <summary>Đăng ký public: tạo tài khoản + hồ sơ trong 1 transaction, nguyên tử.</summary>
-    public async Task<int> RegisterAsync(
+    public async Task<(int TaiKhoanId, int SoLichDaGan, BookingEmailData? SoleBooking)> RegisterAsync(
         string tenDangNhap, string matKhauHash, string hoTen,
         string cccd, DateOnly ngaySinh, string soDienThoai, string queQuan, string? noiLamViec,
-        int? phongId = null, bool daDangKyTamTru = false, int? nguoiThucHienId = null)
+        int? phongId = null, bool daDangKyTamTru = false, int? nguoiThucHienId = null, string? email = null)
     {
         if (phongId is not null) throw new BusinessRuleException("Thêm hồ sơ không bàn giao phòng; hãy lập hợp đồng và cấp QR/PIN.");
         var (conn, tx) = await _db.BeginAsync();
@@ -186,8 +187,8 @@ public sealed class TenantRepository
             await using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = @"INSERT INTO ho_so_khach_thue (tai_khoan_id, cccd, ngay_sinh, so_dien_thoai, que_quan, noi_lam_viec, phong_id, da_dang_ky_tam_tru)
-                                    VALUES (@t, @c, @ns, @sdt, @q, @nlv, @p, @tamtru)";
+                cmd.CommandText = @"INSERT INTO ho_so_khach_thue (tai_khoan_id, cccd, ngay_sinh, so_dien_thoai, que_quan, noi_lam_viec, phong_id, da_dang_ky_tam_tru, email)
+                                    VALUES (@t, @c, @ns, @sdt, @q, @nlv, @p, @tamtru, @email)";
                 cmd.Parameters.AddWithValue("@t", tkId);
                 cmd.Parameters.AddWithValue("@c", cccd);
                 cmd.Parameters.AddWithValue("@ns", ngaySinh.ToDateTime(TimeOnly.MinValue));
@@ -196,10 +197,39 @@ public sealed class TenantRepository
                 cmd.Parameters.AddWithValue("@nlv", (object?)noiLamViec ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@p", (object?)phongId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@tamtru", daDangKyTamTru ? 1 : 0);
+                cmd.Parameters.AddWithValue("@email", (object?)email ?? DBNull.Value);
                 await cmd.ExecuteNonQueryAsync();
             }
+            // One-time link of anonymous bookings proved by the verified email; never overwrites an owner.
+            var bound = 0;
+            BookingEmailData? sole = null;
+            if (email is not null)
+            {
+                await using (var bind = conn.CreateCommand())
+                {
+                    bind.Transaction = tx;
+                    bind.CommandText = @"UPDATE dat_lich_xem_phong SET tai_khoan_id=@t
+                        WHERE email=@email AND tai_khoan_id IS NULL AND xac_nhan_boi IS NULL";
+                    bind.Parameters.AddWithValue("@t", tkId);
+                    bind.Parameters.AddWithValue("@email", email);
+                    bound = await bind.ExecuteNonQueryAsync();
+                }
+                if (bound == 1)
+                {
+                    await using var pick = conn.CreateCommand();
+                    pick.Transaction = tx;
+                    pick.CommandText = @"SELECT d.id, d.ho_ten, p.so_phong, k.ten_khu_tro, p.gia_thue, d.thoi_gian, k.dia_chi
+                        FROM dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id JOIN khu_tro k ON k.id=p.khu_tro_id
+                        WHERE d.tai_khoan_id=@t ORDER BY d.id LIMIT 1";
+                    pick.Parameters.AddWithValue("@t", tkId);
+                    await using var reader = await pick.ExecuteReaderAsync();
+                    if (await reader.ReadAsync())
+                        sole = new(reader.GetInt32(0), email, reader.GetString(1), reader.GetString(2), reader.GetString(3),
+                            reader.GetDecimal(4), reader.GetDateTime(5), reader.GetString(6));
+                }
+            }
             await tx.CommitAsync();
-            return tkId;
+            return (tkId, bound, sole);
         }
         catch
         {

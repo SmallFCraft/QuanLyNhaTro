@@ -36,6 +36,7 @@ async function openPage(initial) {
     },
   };
   doc.getElementById('bookSdt');
+  doc.getElementById('bookEmail').value = 'guest@example.test';
   const page = { read: () => success(initial), book: () => success({}), lookup: () => success({}), lookups: [], loads: 0, elements, doc, listeners, timers, bookings };
   const ctx = { document: doc, requestAnimationFrame: setImmediate, setInterval: (tick, ms) => timers.push({ tick, ms }),
     Option: class { constructor(text, value) { this.text = text; this.value = String(value); } },
@@ -62,7 +63,7 @@ test('Khách giữ mã riêng và tra cứu đúng trạng thái kể cả từ 
   assert.equal(e.bookingReceipt.hidden, false);
   assert.ok(e.bookingReceipt.textContent.includes(code));
   assert.match(e.bookingReceipt.textContent, /không phải mã nhận phòng/);
-  assert.deepEqual(Object.keys(p.bookings[0]).sort(), ['hoTen', 'phongId', 'soDienThoai', 'thoiGian']);
+  assert.deepEqual(Object.keys(p.bookings[0]).sort(), ['email', 'hoTen', 'phongId', 'soDienThoai', 'thoiGian']);
   e.bookingLookupCode.value = '  ' + code + '  ';
   for (const [data, expected] of [
     [{ trangThai: 'ChoDuyet' }, /Chờ duyệt lịch/],

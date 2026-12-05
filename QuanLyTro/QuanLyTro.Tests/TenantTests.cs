@@ -15,6 +15,7 @@ public class TenantTests
     private Database _db = null!;
     private SessionStore _sessions = null!;
     private RequestRouter _router = null!;
+    private EmailFixture _email = null!;
     private string _chuTroToken = null!;
     private int _khuId;
     private int _phong1Id;
@@ -31,7 +32,8 @@ public class TenantTests
         await new SchemaInitializer(_db).InitializeAsync();
         _sessions = new SessionStore();
         var auth = new AuthenticationService(_db, _sessions);
-        _router = new RequestRouter(_db, _sessions);
+        _email = new EmailFixture();
+        _router = _email.CreateRouter(_db, _sessions);
 
         await _db.ExecuteAsync(
             "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) VALUES ('chutro', @h, 'Chu Tro', 'ChuTro')",
@@ -50,7 +52,7 @@ public class TenantTests
     }
 
     private async Task<ResponsePacket> Call(string action, string? token, object? data, string ctx = "c") =>
-        await _router.HandleAsync(RequestPacket.Create(action, token, data), new ClientContext(ctx));
+        await _email.CallAsync(_router, action, token, data, ctx);
 
     private static string Raw(ResponsePacket r) => JsonDefaults.Serialize(r.Data!);
 
@@ -528,5 +530,48 @@ public class TenantTests
         Assert.IsTrue(resp.Success, resp.Message);
         var json = Raw(resp);
         StringAssert.Contains(json, "Khach Test");
+    }
+    [TestMethod]
+    public async Task Registration_ExplicitEmailWithoutOtp_CreatesNothing()
+    {
+        var response = await Call(ActionNames.KHACH_THUE_DANG_KY, null, new
+        {
+            tenDangNhap = "no-otp", matKhau = "mk123456", hoTen = "Test", cccd = "100000000090",
+            ngaySinh = "2000-01-01", soDienThoai = "0901234567", queQuan = "Test", email = "no-otp@example.com"
+        });
+        Assert.IsFalse(response.Success);
+        Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM tai_khoan WHERE ten_dang_nhap='no-otp'"));
+    }
+
+    [TestMethod]
+    public async Task Registration_VerifiedEmail_BindsOnlyMatchingUnownedUnconfirmedBookings()
+    {
+        var repo = new QuanLyTro.Server.Repositories.DatLichRepository(_db);
+        var matching = await repo.CreateBookingAsync(_phong1Id, "Test", "0901000001", DateTime.Now.AddDays(1), email: "Bind@example.com");
+        var rejected = await repo.CreateBookingAsync(_phong1Id, "Test", "0901000002", DateTime.Now.AddDays(2), email: "Bind@example.com");
+        await _db.ExecuteAsync("UPDATE dat_lich_xem_phong SET trang_thai='TuChoi' WHERE id=@id", new { id = rejected.DatLichId });
+        var differentCase = await repo.CreateBookingAsync(_phong1Id, "Test", "0901000003", DateTime.Now.AddDays(3), email: "bind@example.com");
+        var owner = await DangKyAsync("100000000091");
+        var owned = await repo.CreateBookingAsync(_phong1Id, "Test", "0901000004", DateTime.Now.AddDays(4), owner, email: "Bind@example.com");
+        var confirmed = await repo.CreateBookingAsync(_phong1Id, "Test", "0901000005", DateTime.Now.AddDays(5), email: "other@example.com");
+        await _db.ExecuteAsync("UPDATE dat_lich_xem_phong SET email='Bind@example.com', xac_nhan_boi=(SELECT id FROM tai_khoan WHERE ten_dang_nhap='chutro') WHERE id=@id", new { id = confirmed.DatLichId });
+        var challenge = await Call(ActionNames.KHACH_THUE_GUI_MA_EMAIL, null, new { email = " Bind@EXAMPLE.COM " });
+        Assert.IsTrue(challenge.Success, challenge.Message);
+        var response = await Call(ActionNames.KHACH_THUE_DANG_KY, null, new
+        {
+            tenDangNhap = "bound-tenant", matKhau = "mk123456", hoTen = "Test", cccd = "100000000092",
+            ngaySinh = "2000-01-01", soDienThoai = "0901000006", queQuan = "Test", email = "Bind@EXAMPLE.COM",
+            yeuCauId = JsonSerializer.SerializeToElement(challenge.Data, JsonDefaults.Options).GetProperty("yeuCauId").GetString(),
+            maXacMinh = _email.CodeFor("Bind@example.com")
+        });
+        Assert.IsTrue(response.Success, response.Message);
+        var tenant = GetInt(response, "taiKhoanId");
+        Assert.AreEqual(2, GetInt(response, "soLichDaGan"));
+        Assert.AreEqual("Bind@example.com", await _db.ScalarT<string>("SELECT email FROM ho_so_khach_thue WHERE tai_khoan_id=@tenant", new { tenant }));
+        foreach (var id in new[] { matching.DatLichId, rejected.DatLichId })
+            Assert.AreEqual(tenant, await _db.ScalarT<int>("SELECT tai_khoan_id FROM dat_lich_xem_phong WHERE id=@id", new { id }));
+        Assert.AreEqual(owner, await _db.ScalarT<int>("SELECT tai_khoan_id FROM dat_lich_xem_phong WHERE id=@id", new { id = owned.DatLichId }));
+        foreach (var id in new[] { differentCase.DatLichId, confirmed.DatLichId })
+            Assert.IsNull(await _db.ScalarT<int?>("SELECT tai_khoan_id FROM dat_lich_xem_phong WHERE id=@id", new { id }));
     }
 }
