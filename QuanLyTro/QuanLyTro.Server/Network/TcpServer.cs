@@ -236,7 +236,7 @@ public sealed class ClientConnection : IDisposable
             {
                 await WriteResponseAsync(s, resp, CancellationToken.None);
                 ServerLog.Write(resp.Success ? "INFO" : "WARN",
-                    $"{_ctx.ConnectionId} | {action} | {Outcome(resp)} | {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms");
+                    $"{_ctx.ConnectionId} | {action} | {Outcome(resp)} | {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms | {await Who(packet.Token)}");
             }
             // A concurrent login can replace this session before its response is sent.
             if (_sessions is not null && packet.Action == ActionNames.DANG_NHAP && resp.Success &&
@@ -259,6 +259,17 @@ public sealed class ClientConnection : IDisposable
 
     private static string Outcome(ResponsePacket resp) =>
         resp.Success ? "OK" : resp.SessionInvalid ? "Phiên không hợp lệ" : "Thất bại";
+
+    // Tên lấy từ phiên server đã xác thực, không lấy từ gói tin; ký tự điều khiển → thay thế để không chèn được dòng log.
+    private async Task<string> Who(string? token)
+    {
+        var session = token is null || _sessions is null ? null : await _sessions.GetAsync(token);
+        return session is null ? "(chưa đăng nhập)"
+            : $"{SafeText(session.TenDangNhap)} [{session.VaiTro}]";
+    }
+
+    private static string SafeText(string value) =>
+        new string(value.Select(c => char.IsControl(c) ? '?' : c).ToArray());
 
     private static string SafeRequestId(string? value) =>
         Guid.TryParse(value, out var id) ? id.ToString("N") : "(invalid)";

@@ -176,13 +176,16 @@ public class TcpProtocolTests
                     RequestPacket.Create(ActionNames.DatLichLay, "session-secret"))).WaitAsync(TimeSpan.FromSeconds(3));
                 Assert.IsTrue(JsonDefaults.Deserialize<ResponsePacket>(response)!.SessionInvalid);
                 response = await SendAndReceiveLine(stream, JsonDefaults.Serialize(
-                    RequestPacket.Create(ActionNames.HopDongLayTatCa, "session-secret"))).WaitAsync(TimeSpan.FromSeconds(3));
+                    RequestPacket.Create(ActionNames.HopDongLayTatCa, "response-secret"))).WaitAsync(TimeSpan.FromSeconds(3));
                 Assert.IsFalse(JsonDefaults.Deserialize<ResponsePacket>(response)!.Success);
                 response = await SendAndReceiveLine(stream, "").WaitAsync(TimeSpan.FromSeconds(3));
                 Assert.IsFalse(JsonDefaults.Deserialize<ResponsePacket>(response)!.Success);
-                await sessions.AddAsync(new SessionInfo(1, "private-user", VaiTroNguoiDung.QuanLy, null, null, "new-secret"));
+                await sessions.AddAsync(new SessionInfo(1, "evil\r\nFAKE-ROW", VaiTroNguoiDung.QuanLy, null, null, "new-secret"));
                 response = await ReadLineAsync(stream).WaitAsync(TimeSpan.FromSeconds(3));
                 Assert.IsTrue(JsonDefaults.Deserialize<ResponsePacket>(response)!.SessionInvalid);
+                // Phiên hợp lệ nhưng tên chứa ký tự điều khiển: phải vô hiệu hóa, không tạo được dòng log giả.
+                response = await SendAndReceiveLine(stream, JsonDefaults.Serialize(
+                    RequestPacket.Create(ActionNames.KHU_TRO_LAY_TAT_CA, "new-secret"))).WaitAsync(TimeSpan.FromSeconds(3));
                 response = await SendAndReceiveLine(stream, "{private-malformed-payload").WaitAsync(TimeSpan.FromSeconds(3));
                 Assert.IsFalse(JsonDefaults.Deserialize<ResponsePacket>(response)!.Success);
             }
@@ -190,7 +193,7 @@ public class TcpProtocolTests
                 "Server phải ghi nhận client ngắt kết nối.");
             var log = ReadLog();
             var lines = log.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            Assert.AreEqual(10, lines.Length, "Một dòng mỗi phản hồi, một sự kiện thay phiên và ba sự kiện TCP.");
+            Assert.AreEqual(11, lines.Length, "Một dòng mỗi phản hồi, một sự kiện thay phiên và ba sự kiện TCP.");
             foreach (var line in lines) StringAssert.Matches(line, new Regex(@"^\d{2}:\d{2}:\d{2} (INFO|WARN) +"));
             Assert.AreEqual(1, lines.Count(line => line.Contains($"TCP sẵn sàng | 0.0.0.0:{port}")));
             StringAssert.Contains(log, "conn-1 | Client kết nối | 127.0.0.1");
@@ -200,12 +203,22 @@ public class TcpProtocolTests
             StringAssert.Contains(log, "WARN  conn-1 | HOP_DONG_LAY_TAT_CA | Thất bại |");
             StringAssert.Contains(log, "WARN  conn-1 | Phiên bị thay");
             StringAssert.Contains(log, "conn-1 | Client ngắt kết nối | 127.0.0.1");
-            var requests = lines.Where(line => Regex.IsMatch(line, @"\| \d+ ms$")).ToArray();
-            Assert.AreEqual(4, requests.Length, "Một dòng có thời gian cho mỗi request đã điều phối; lỗi giao thức và push không tính.");
+            // Ai thực hiện: tên lấy từ phiên server đã xác thực (không phải từ gói tin), token lạ → ẩn danh.
+            Assert.IsTrue(lines.Count(line => line.EndsWith("| (chưa đăng nhập)")) >= 3,
+                "Gói tin không có phiên hợp lệ phải ghi (chưa đăng nhập).");
+            StringAssert.Contains(log, "HOP_DONG_LAY_TAT_CA | Thất bại |");
+            Assert.IsTrue(lines.Single(line => line.Contains("HOP_DONG_LAY_TAT_CA")).EndsWith("| private-user [QuanLy]"));
+            // Tên có ký tự điều khiển phải bị vô hiệu: không sinh ra dòng log giả.
+            var forged = lines.Single(line => line.Contains("KHU_TRO_LAY_TAT_CA"));
+            Assert.IsTrue(forged.Contains("evil??FAKE-ROW [QuanLy]"), forged);
+            Assert.IsFalse(lines.Any(line => line.Contains("FAKE-ROW") && !line.Contains("KHU_TRO_LAY_TAT_CA")),
+                "Ký tự điều khiển trong tên tài khoản không được tạo dòng log mới.");
+            var requests = lines.Where(line => Regex.IsMatch(line, @"\| \d+ ms \|")).ToArray();
+            Assert.AreEqual(5, requests.Length, "Một dòng có thời gian cho mỗi request đã điều phối; lỗi giao thức và push không tính.");
             var login = requests.Single(line => line.Contains("| DANG_NHAP |"));
-            var elapsed = long.Parse(Regex.Match(login, @"\| (\d+) ms$").Groups[1].Value);
+            var elapsed = long.Parse(Regex.Match(login, @"\| (\d+) ms \|").Groups[1].Value);
             Assert.IsTrue(elapsed >= 30, "Thời gian phải bao gồm handler, không chỉ thời gian ghi socket.");
-            foreach (var secret in new[] { "session-secret", "password-secret", "response-secret", "new-secret", "private-user", "private-error-detail", "private-exception-detail", "private-malformed-payload", "LOG-INJECTION" })
+            foreach (var secret in new[] { "session-secret", "password-secret", "response-secret", "new-secret", "private-error-detail", "private-exception-detail", "private-malformed-payload", "LOG-INJECTION" })
                 Assert.IsFalse(log.Contains(secret), $"Log không được chứa {secret}.");
             foreach (var detail in new[] { "Đang xử lý", "Kết quả:", "LISTEN", "request=", "bytes=", "client=", "server=", "status=" })
                 Assert.IsFalse(log.Contains(detail), $"Log không nên chứa metadata chi tiết {detail}.");
