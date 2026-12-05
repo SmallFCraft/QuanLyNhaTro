@@ -33,7 +33,7 @@ const PERMISSION_GROUPS = [
     PHONG_THEM: 'Thêm phòng', PHONG_CAP_NHAT: 'Cập nhật phòng', PHONG_XOA: 'Xóa phòng'
   }, 'M4 21V3h13v18M2 21h20M13 12h.01'],
   ['Khách thuê', {
-    KHACH_THUE_DANG_KY: 'Đăng ký khách thuê', KHACH_THUE_THEM: 'Thêm khách thuê', KHACH_THUE_CAP_NHAT: 'Cập nhật khách thuê',
+    KHACH_THUE_GUI_MA_EMAIL: 'Gửi mã xác minh email', KHACH_THUE_DANG_KY: 'Đăng ký khách thuê', KHACH_THUE_THEM: 'Thêm khách thuê', KHACH_THUE_CAP_NHAT: 'Cập nhật khách thuê',
     KHACH_THUE_CHUYEN_PHONG: 'Chuyển phòng cho khách thuê', KHACH_THUE_TRA_PHONG: 'Trả phòng cho khách thuê',
     KHACH_THUE_XOA: 'Xóa khách thuê', KHACH_THUE_TIM_KIEM: 'Tìm kiếm khách thuê',
     KHACH_THUE_HO_SO_CUA_TOI: 'Xem hồ sơ của mình', KHACH_THUE_CAP_NHAT_LIEN_HE: 'Cập nhật thông tin liên hệ khách thuê',

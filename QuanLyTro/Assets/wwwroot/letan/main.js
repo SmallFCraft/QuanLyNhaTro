@@ -60,7 +60,7 @@ function renderLich() {
         : `<span class="pill ${tag}">${l.nhanVienTen ? esc(l.nhanVienTen) : '—'}</span>`;
     return `<tr>
       <td>${esc(l.tenKhu)} / <b>${esc(l.soPhong)}</b></td>
-      <td>${esc(l.hoTen)}<br><span class="mono" style="font-size:11px">${esc(l.soDienThoai)}</span></td>
+      <td>${esc(l.hoTen)}<br><span class="mono" style="font-size:11px">${esc(l.soDienThoai)}</span>${l.email ? `<br><span style="overflow-wrap:anywhere">${esc(l.email)}</span>` : ''}</td>
       <td class="mono">${esc(tg)}</td>
       <td><span class="pill ${tag}">${esc(label)}</span></td>
       <td>${l.lyDoTuChoi ? esc(l.lyDoTuChoi) : (l.ketQua ? esc(l.ketQua) : '—')}</td>

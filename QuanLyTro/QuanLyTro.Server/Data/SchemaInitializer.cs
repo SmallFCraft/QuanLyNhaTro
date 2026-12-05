@@ -291,6 +291,8 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
 
         foreach (var (table, column, definition) in new[]
         {
+            ("dat_lich_xem_phong", "email", "VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NULL"),
+            ("ho_so_khach_thue", "email", "VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NULL"),
             ("dat_lich_xem_phong", "tai_khoan_id", "INT NULL"),
             ("dat_lich_xem_phong", "ma_tra_cuu_hash", "CHAR(64) NULL"),
             ("dat_lich_xem_phong", "chuyen_thue_luc", "DATETIME NULL"),
@@ -302,6 +304,18 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
                 WHERE table_schema=DATABASE() AND table_name=@table AND column_name=@column", new { table, column });
             if (exists == 0)
                 await _db.ExecuteAsync($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
+        }
+
+        foreach (var (table, index, definition) in new[]
+        {
+            ("ho_so_khach_thue", "uk_hs_email", "UNIQUE INDEX uk_hs_email (email)"),
+            ("dat_lich_xem_phong", "idx_dl_email_ngay", "INDEX idx_dl_email_ngay (email, tao_luc)")
+        })
+        {
+            var exists = await _db.ScalarT<int>(@"SELECT COUNT(*) FROM information_schema.statistics
+                WHERE table_schema=DATABASE() AND table_name=@table AND index_name=@index", new { table, index });
+            if (exists == 0)
+                await _db.ExecuteAsync($"ALTER TABLE {table} ADD {definition}");
         }
 
         foreach (var (table, column, target, constraint) in new[]

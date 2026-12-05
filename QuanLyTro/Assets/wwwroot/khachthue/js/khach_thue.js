@@ -104,19 +104,31 @@ async function openTenantBooking() {
   try {
     const rooms = await window.bridge.call('PHONG_LAY_TRONG_PUBLIC', {});
     if (!rooms.length) return alertDialog('Hiện chưa có phòng trống. Bạn hãy quay lại sau.', 'Chưa có phòng phù hợp', 'info');
-    openModal({ title: 'Đặt lịch xem phòng', submitLabel: 'Gửi yêu cầu', fields: [
+    const profile = await window.bridge.call('KHACH_THUE_HO_SO_CUA_TOI', {});
+    openModal({ title: 'Đặt lịch xem phòng', description: 'Email dùng để nhận xác nhận và kết quả duyệt lịch; chỉ áp dụng cho lịch này.', submitLabel: 'Gửi yêu cầu', fields: [
       { name: 'phongId', label: 'Phòng muốn xem', type: 'select', required: true,
         options: rooms.map(room => ({ value: room.phongId, label: `${room.tenKhu} / ${room.soPhong} · ${fmtMoney(room.giaThue)} đ/tháng` })) },
       { name: 'hoTen', label: 'Họ tên liên hệ', required: true },
       { name: 'soDienThoai', label: 'Số điện thoại liên hệ', type: 'tel', required: true },
+      { name: 'email', label: 'Email *', type: 'email', required: true, value: profile?.email || '' },
       { name: 'thoiGian', label: 'Thời gian hẹn xem', type: 'datetime-local', required: true }
     ], onSubmit: async values => {
       const phongId = Number(values.phongId);
       if (!rooms.some(room => room.phongId === phongId)) throw new Error('Vui lòng chọn phòng trong danh sách.');
-      await window.bridge.call('KHACH_THUE_DAT_LICH', { phongId, hoTen: values.hoTen, soDienThoai: values.soDienThoai, thoiGian: values.thoiGian });
+      const email = (values.email || '').trim();
+      if (!email || email.length > 254 || !/^[^\s@<>;,]+@[^\s@<>;,]+$/.test(email) || /[^\x21-\x7e]/.test(email)) throw new Error('Vui lòng nhập một địa chỉ email hợp lệ.');
+      await window.bridge.call('KHACH_THUE_DAT_LICH', { email, phongId, hoTen: values.hoTen, soDienThoai: values.soDienThoai, thoiGian: values.thoiGian });
       toast('Đã gửi lịch xem phòng. Bạn có thể theo dõi lịch ngay bên dưới.', 'ok');
       await loadTenantOnboarding();
     } });
+    const emailInput = document.getElementById('mf_email');
+    emailInput?.setAttribute('autocomplete', 'email');
+    emailInput?.setAttribute('maxlength', '254');
+    const description = emailInput?.closest('form')?.querySelector('.helper-text');
+    if (description) {
+      description.id = 'tenantBookingEmailHint';
+      emailInput.setAttribute('aria-describedby', description.id);
+    }
   } catch (error) { toast(error.message, 'err'); }
   finally { if (button) button.disabled = false; }
 }

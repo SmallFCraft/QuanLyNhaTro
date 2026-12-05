@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using QuanLyTro.Server.Security;
 using QuanLyTro.Server.Repositories;
+using QuanLyTro.Server.Services.Email;
 using QuanLyTro.Shared.Models;
 
 namespace QuanLyTro.Server.Services;
@@ -11,11 +12,13 @@ public sealed class DatLichService
 {
     private readonly DatLichRepository _repo;
     private readonly RoomRepository _rooms;
+    private readonly EmailQueue? _mail;
 
-    public DatLichService(DatLichRepository repo, RoomRepository rooms)
+    public DatLichService(DatLichRepository repo, RoomRepository rooms, EmailQueue? mail = null)
     {
         _repo = repo;
         _rooms = rooms;
+        _mail = mail;
     }
 
     public async Task<object> GetVacantRoomsPublicAsync()
@@ -48,11 +51,13 @@ public sealed class DatLichService
             throw new ValidationException("Thời gian xem phòng không đúng định dạng.");
         if (thoiGian <= DateTime.Now)
             throw new ValidationException("Thời gian hẹn xem phòng phải ở tương lai.");
+        var email = Email.EmailAddress.Normalize(AccountService.GetString(data, "email"));
         var phong = await _rooms.RoomByIdAsync(phongId) ?? throw new NotFoundOrDeniedException();
         if ((string)phong["trang_thai"]! != "Trong")
             throw new BusinessRuleException("Phòng không còn trống để đặt lịch xem.");
         var receipt = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
-        var (datLichId, lichKiemTraId) = await _repo.CreateBookingAsync(phongId, hoTen, soDienThoai, thoiGian, session?.TaiKhoanId, HashReceipt(receipt));
+        var (datLichId, lichKiemTraId, mail) = await _repo.CreateBookingAsync(phongId, hoTen, soDienThoai, thoiGian, session?.TaiKhoanId, HashReceipt(receipt), email);
+        if (mail is not null) _mail?.TryEnqueue(EmailTemplates.Received(mail, receipt));
         return new { id = lichKiemTraId, datLichId, lichId = lichKiemTraId, phongId, trangThai = "ChoDuyet", maTraCuu = receipt };
     }
 
@@ -67,7 +72,7 @@ public sealed class DatLichService
 
     private const string BookingSelect = @"SELECT d.id AS dat_lich_id, d.phong_id, p.so_phong, k.ten_khu_tro AS ten_khu,
         d.thoi_gian, l.trang_thai, d.tai_khoan_id, d.chuyen_thue_luc, d.xac_nhan_boi,
-        d.ho_ten, d.so_dien_thoai, h.id AS hop_dong_id, h.trang_thai AS hop_dong_trang_thai
+        d.ho_ten, d.so_dien_thoai, d.email, h.id AS hop_dong_id, h.trang_thai AS hop_dong_trang_thai
         FROM dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id JOIN khu_tro k ON k.id=p.khu_tro_id
         JOIN lich_kiem_tra l ON l.dat_lich_id=d.id LEFT JOIN hop_dong h ON h.dat_lich_id=d.id ";
 
@@ -76,7 +81,7 @@ public sealed class DatLichService
         datLichId = Convert.ToInt32(r["dat_lich_id"]), phongId = Convert.ToInt32(r["phong_id"]),
         soPhong = (string)r["so_phong"]!, tenKhu = (string)r["ten_khu"]!,
         thoiGian = Convert.ToDateTime(r["thoi_gian"]).ToString("yyyy-MM-ddTHH:mm"),
-        trangThai = (string)r["trang_thai"]!, hoTen = r["ho_ten"], soDienThoai = r["so_dien_thoai"],
+        trangThai = (string)r["trang_thai"]!, hoTen = r["ho_ten"], soDienThoai = r["so_dien_thoai"], email = r["email"] as string,
         taiKhoanId = r["tai_khoan_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["tai_khoan_id"]),
         daChuyenThue = r["chuyen_thue_luc"] is not (null or DBNull),
         daXacNhan = r["xac_nhan_boi"] is not (null or DBNull),

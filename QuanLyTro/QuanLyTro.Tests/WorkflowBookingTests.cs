@@ -16,6 +16,7 @@ public class WorkflowBookingTests
     private readonly string _databaseName = "quanly_nhatro_test_flow_" + Guid.NewGuid().ToString("N");
     private Database _db = null!;
     private RequestRouter _router = null!;
+    private EmailFixture _email = null!;
     private SessionStore _sessions = null!;
     private int _room, _site, _tenant, _other, _owner, _reception, _staff;
 
@@ -33,7 +34,8 @@ public class WorkflowBookingTests
         await new SchemaInitializer(_db).InitializeAsync();
         await new SchemaInitializer(_db).InitializeAsync();
         _sessions = new SessionStore();
-        _router = new RequestRouter(_db, _sessions);
+        _email = new EmailFixture();
+        _router = _email.CreateRouter(_db, _sessions);
         _owner = await User("owner", "ChuTro");
         _reception = await User("reception", "LeTan");
         _staff = await User("staff", "NhanVien");
@@ -69,7 +71,7 @@ public class WorkflowBookingTests
     }
 
     private Task<ResponsePacket> Call(string action, string? token, object data) =>
-        _router.HandleAsync(RequestPacket.Create(action, token, data), new ClientContext("workflow-test"));
+        _email.CallAsync(_router, action, token, data, "workflow-test");
     private Task<ResponsePacket> Book(string? token = null) => Call(ActionNames.KhachThueDatLich, token,
         new { phongId = _room, hoTen = "Test", soDienThoai = "0900000000", thoiGian = DateTime.Now.AddDays(1), taiKhoanId = _other });
     private static JsonElement Data(ResponsePacket response)

@@ -15,6 +15,7 @@ public class RoleAuditRegressionTests
     private Database _db = null!;
     private SessionStore _sessions = null!;
     private RequestRouter _router = null!;
+    private EmailFixture _email = null!;
     private int _site, _otherSite, _room, _otherRoom, _manager, _staff, _tenant, _pending, _otherPending;
 
     [TestInitialize]
@@ -24,7 +25,8 @@ public class RoleAuditRegressionTests
         _db = _isolated.Db;
         await new SchemaInitializer(_db).InitializeAsync();
         _sessions = new SessionStore();
-        _router = new RequestRouter(_db, _sessions);
+        _email = new EmailFixture();
+        _router = _email.CreateRouter(_db, _sessions);
         _site = await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('A','Test')");
         _otherSite = await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('B','Test')");
         _room = await _db.ExecuteAsync("INSERT INTO phong (khu_tro_id,so_phong,gia_thue,so_nguoi_toi_da) VALUES (@k,'101',1000000,2)", new { k = _site });
@@ -58,7 +60,7 @@ public class RoleAuditRegressionTests
     }
 
     private Task<ResponsePacket> Call(string action, string token, object data) =>
-        _router.HandleAsync(RequestPacket.Create(action, token, data), new ClientContext("role-audit"));
+        _email.CallAsync(_router, action, token, data, "role-audit");
 
     private static JsonElement Data(ResponsePacket response)
     {

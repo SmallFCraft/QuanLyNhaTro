@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="../shared/css/base.css?v=2" />
-  <link rel="stylesheet" href="auth.css?v=3" />
+  <link rel="stylesheet" href="auth.css?v=4" />
 </head>
 <body>
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -73,7 +73,13 @@
               <div class="field"><label for="regQueQuan">Quê quán</label><input id="regQueQuan" class="input" placeholder="Xã/Phường, Quận/Huyện, Tỉnh" required /></div>
               <div class="field"><label for="regNoiLamViec">Nơi làm việc (không bắt buộc)</label><input id="regNoiLamViec" class="input" /></div>
               <div class="field"><label for="regMatKhau">Mật khẩu</label><input id="regMatKhau" class="input" type="password" autocomplete="new-password" placeholder="Từ 6 ký tự trở lên" required /></div>
-              <button type="submit" class="btn btn-primary auth-submit" id="btnRegister">Tạo tài khoản</button>
+              <div class="field"><label for="regEmail">Email *</label><input id="regEmail" class="input" type="email" autocomplete="email" maxlength="254" aria-describedby="regEmailHint registerError" required /><small id="regEmailHint">Dùng đúng email đã đặt lịch để tự gắn lịch.</small></div>
+              <p id="registerStatus" role="status" aria-live="polite"></p>
+              <div id="regVerification" hidden>
+                <div class="field"><label for="regMaXacMinh">Mã xác minh *</label><input id="regMaXacMinh" class="input mono" type="text" inputmode="numeric" autocomplete="one-time-code" aria-required="true" aria-describedby="registerError" /></div>
+                <div class="verification-actions"><button type="button" class="btn btn-secondary" id="btnResendCode">Gửi lại mã</button><button type="button" class="btn btn-secondary" id="btnChangeEmail">Đổi email</button></div>
+              </div>
+              <button type="submit" class="btn btn-primary auth-submit" id="btnRegister">Gửi mã xác minh</button>
               <div id="registerError" class="login-error" role="alert" aria-live="polite"></div>
             </form>
           </div>
@@ -91,6 +97,6 @@
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=3"></script>
   <script src="../shared/js/chrome.js?v=3"></script>
-  <script src="auth.js?v=4"></script>
+  <script src="auth.js?v=5"></script>
 </body>
 </html>

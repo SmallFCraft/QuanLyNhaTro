@@ -96,6 +96,27 @@ $env:QUANLYTRO_CONN = "Server=localhost;Port=3306;Database=quanly_nhatro;Uid=roo
 
 Client đọc `QUANLYTRO_HOST` (mặc định `127.0.0.1`) và `QUANLYTRO_PORT` (mặc định `8888`). Đổi cổng server thì phải đặt `QUANLYTRO_PORT` ở **cả hai** cửa sổ.
 
+### Email và xác minh tài khoản
+
+Tự đăng ký khách thuê cần SMTP hoạt động: điền đầy đủ biểu mẫu, yêu cầu mã email rồi nhập mã 6 số để tạo tài khoản. Mã có hiệu lực 10 phút; gửi lại sau ít nhất 60 giây. Dùng đúng email đã đặt lịch để tự gắn các lịch chưa thuộc tài khoản nào. Tài khoản có sẵn và thao tác thêm khách của nhân viên không cần bước này.
+
+Điền cấu hình vào `.env` ở gốc repo (tham khảo `.env.example`), hoặc biến môi trường của tiến trình server. Biến môi trường ưu tiên hơn file, kể cả giá trị rỗng. Bộ đọc `.env` chỉ đọc SMTP, **không đọc cấu hình MySQL**; `QUANLYTRO_CONN` vẫn phải đặt trong môi trường. Server tìm gốc repo từ thư mục chứa server, đi lên tối đa sáu cấp; nếu không tìm thấy thì dùng `.env` cạnh server. Khởi động lại server sau khi đổi cấu hình. Không đưa `.env` hay thông tin SMTP vào Git.
+
+| Biến | Ý nghĩa |
+| :--- | :--- |
+| `QUANLYTRO_SMTP_HOST` | Máy chủ SMTP; rỗng để tắt email |
+| `QUANLYTRO_SMTP_PORT` | Mặc định 587; 465 dùng TLS ngay, cổng khác bắt buộc STARTTLS |
+| `QUANLYTRO_SMTP_USER` | Tài khoản SMTP do người vận hành cung cấp |
+| `QUANLYTRO_SMTP_PASS` | Mật khẩu SMTP do người vận hành cung cấp |
+| `QUANLYTRO_SMTP_FROM` | Địa chỉ gửi, mặc định dùng SMTP user nếu hợp lệ |
+| `QUANLYTRO_SMTP_FROM_NAME` | Tên gửi, mặc định “Quản lý nhà trọ” |
+
+Email là bắt buộc khi đặt lịch, kể cả trong modal sau đăng nhập. Giới hạn **3 lịch/ngày/email** tính mọi trạng thái, bên cạnh giới hạn 3 lịch chờ duyệt/ngày/SĐT. Email sửa trong modal chỉ áp dụng cho lịch đó, không đổi hồ sơ.
+
+Thư xác nhận, duyệt/từ chối và gắn lịch được gửi best-effort qua hàng đợi trong tiến trình sau khi lưu thành công. SMTP lỗi, hàng đợi đầy hoặc server dừng có thể làm mất thư, nhưng không làm mất lịch. Nếu không thấy thư, kiểm tra thư rác rồi dùng **mã tra cứu lưu trên màn hình** hoặc danh sách lịch trong tài khoản; không xem email là bằng chứng duyệt lịch. SMTP lỗi khi gửi mã xác minh sẽ giữ biểu mẫu và không tạo tài khoản.
+
+Ứng dụng dành cho máy phát triển hoặc **LAN tin cậy**, không phải dịch vụ Internet công khai. Chỉ gửi thử tới địa chỉ được phép sử dụng; không dùng tài khoản demo trên môi trường thật.
+
 ## Tài khoản mẫu
 
 Server tạo sẵn **6 tài khoản** ở lần khởi động đầu tiên (khi bảng `tai_khoan` còn trống). **Mật khẩu trùng tên đăng nhập.**

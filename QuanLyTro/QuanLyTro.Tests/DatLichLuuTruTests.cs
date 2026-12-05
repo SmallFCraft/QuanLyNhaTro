@@ -1,3 +1,4 @@
+using QuanLyTro.Server.Services.Email;
 using System.Text.Json;
 using QuanLyTro.Server.Data;
 using QuanLyTro.Server.Network;
@@ -14,6 +15,7 @@ public class DatLichLuuTruTests
     private Database _db = null!;
     private SessionStore _sessions = null!;
     private RequestRouter _router = null!;
+    private EmailFixture _email = null!;
     private AuthenticationService _auth = null!;
 
     private string _chuTroToken = null!;
@@ -34,7 +36,8 @@ public class DatLichLuuTruTests
         await new SchemaInitializer(_db).InitializeAsync();
         _sessions = new SessionStore();
         _auth = new AuthenticationService(_db, _sessions);
-        _router = new RequestRouter(_db, _sessions);
+        _email = new EmailFixture();
+        _router = _email.CreateRouter(_db, _sessions);
 
         await _db.ExecuteAsync(
             "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) VALUES ('chutro', @h, 'Chu Tro', 'ChuTro')",
@@ -65,7 +68,7 @@ public class DatLichLuuTruTests
     }
 
     private async Task<ResponsePacket> Call(string action, string? token, object? data, string ctx = "c") =>
-        await _router.HandleAsync(RequestPacket.Create(action, token, data), new ClientContext(ctx));
+        await _email.CallAsync(_router, action, token, data, ctx);
 
     private static string Raw(ResponsePacket r) => JsonDefaults.Serialize(r.Data!);
 
@@ -73,6 +76,18 @@ public class DatLichLuuTruTests
     {
         var el = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(resp.Data!));
         return el.GetProperty(prop).GetInt32();
+    }
+
+    private sealed class CapturingSender : IEmailSender
+    {
+        public readonly System.Collections.Concurrent.ConcurrentQueue<EmailMessage> Messages = new();
+        public readonly TaskCompletionSource Drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
+        {
+            if (message.Type == "sentinel") Drained.TrySetResult();
+            else Messages.Enqueue(message);
+            return Task.CompletedTask;
+        }
     }
 
     [TestMethod]
@@ -332,5 +347,76 @@ public class DatLichLuuTruTests
             }
         }
         finally { await _db.ExecuteAsync("DROP TRIGGER fail_booking_update"); }
+    }
+    [TestMethod]
+    public async Task Booking_EmailStoredNormalized_LimitCountsRejectedBookings()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            var response = await Call(ActionNames.KhachThueDatLich, null, new
+            {
+                phongId = _phongTrongId, hoTen = "Email limit", soDienThoai = $"090600000{i}",
+                thoiGian = DateTime.Now.AddDays(i + 1), email = " Limit@EXAMPLE.COM "
+            });
+            Assert.IsTrue(response.Success, response.Message);
+            var id = GetInt(response, "datLichId");
+            Assert.AreEqual("Limit@example.com", await _db.ScalarT<string>("SELECT email FROM dat_lich_xem_phong WHERE id=@id", new { id }));
+            await _db.ExecuteAsync("UPDATE dat_lich_xem_phong SET trang_thai='TuChoi' WHERE id=@id", new { id });
+        }
+        var blocked = await Call(ActionNames.KhachThueDatLich, null, new
+        {
+            phongId = _phongTrongId, hoTen = "Email limit", soDienThoai = "0906000004",
+            thoiGian = DateTime.Now.AddDays(4), email = "Limit@example.com"
+        });
+        Assert.IsFalse(blocked.Success);
+        Assert.AreEqual(3, await _db.ScalarT<int>("SELECT COUNT(*) FROM dat_lich_xem_phong WHERE email='Limit@example.com'"));
+    }
+
+    [TestMethod]
+    public async Task Booking_TransitionsReturnCommittedEmailSnapshot_AndLegacyNull()
+    {
+        var bookings = new QuanLyTro.Server.Repositories.DatLichRepository(_db);
+        var transitions = new QuanLyTro.Server.Repositories.LichKiemTraRepository(_db);
+        var created = await bookings.CreateBookingAsync(_phongTrongId, "Snapshot", "0907000001", DateTime.Now.AddDays(1), email: "snapshot@example.com");
+        Assert.IsNotNull(created.Mail);
+        Assert.AreEqual("snapshot@example.com", created.Mail.Email);
+        var approved = await transitions.ApproveWithTransitionAsync(created.LichKiemTraId, created.DatLichId);
+        Assert.AreEqual(1, approved.Changed);
+        Assert.IsNotNull(approved.Booking);
+        Assert.AreEqual(created.DatLichId, approved.Booking.DatLichId);
+        var rejected = await transitions.RejectWithTransitionAsync(created.LichKiemTraId, created.DatLichId, "No longer available");
+        Assert.AreEqual(1, rejected.Changed);
+        Assert.AreEqual("No longer available", rejected.RejectReason);
+        Assert.IsNotNull(rejected.Booking);
+        var legacy = await bookings.CreateBookingAsync(_phongTrongId, "Legacy", "0907000002", DateTime.Now.AddDays(2));
+        Assert.IsNull(legacy.Mail);
+        var legacyApproved = await transitions.ApproveWithTransitionAsync(legacy.LichKiemTraId, legacy.DatLichId);
+        Assert.AreEqual(1, legacyApproved.Changed);
+        Assert.IsNull(legacyApproved.Booking);
+    }
+    [TestMethod]
+    public async Task TransitionMails_ApproveAndAssignQueueOnce_LegacyWithoutEmailQueueNothing()
+    {
+        var captured = new CapturingSender();
+        await using var queue = new EmailQueue(captured);
+        var service = new QuanLyTro.Server.Services.LichKiemTraService(
+            new QuanLyTro.Server.Repositories.LichKiemTraRepository(_db), queue);
+        var bookings = new QuanLyTro.Server.Repositories.DatLichRepository(_db);
+        var withEmail = await bookings.CreateBookingAsync(_phongTrongId, "Mail", "0908000001", DateTime.Now.AddDays(1), email: "transition@example.com");
+        var legacy = await bookings.CreateBookingAsync(_phongTrongId, "Legacy mail", "0908000002", DateTime.Now.AddDays(2));
+        var assigned = await bookings.CreateBookingAsync(_phongTrongId, "Assigned", "0908000003", DateTime.Now.AddDays(3), email: "assign@example.com");
+
+        var owner = new SessionInfo(1, "chutro", VaiTroNguoiDung.ChuTro, null, null, "mail-test");
+        await service.ApproveAsync(owner, JsonSerializer.SerializeToElement(new { lichId = withEmail.LichKiemTraId }));
+        await service.AssignEmployeeAsync(owner, JsonSerializer.SerializeToElement(new { lichId = withEmail.LichKiemTraId, nhanVienId = _nhanVienId }));
+        await service.ApproveAsync(owner, JsonSerializer.SerializeToElement(new { lichId = legacy.LichKiemTraId }));
+        await service.AssignEmployeeAsync(owner, JsonSerializer.SerializeToElement(new { lichId = assigned.LichKiemTraId, nhanVienId = _nhanVienId }));
+        Assert.IsTrue(queue.TryEnqueue(new EmailMessage("", "", "", "", "sentinel")));
+        await captured.Drained.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var sent = captured.Messages.ToArray();
+        Assert.AreEqual(2, sent.Length, "Approve once, assign after approval sends nothing, legacy NULL email sends nothing");
+        CollectionAssert.AreEqual(new[] { "assign@example.com", "transition@example.com" }, sent.Select(m => m.To).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+        Assert.IsTrue(sent.All(m => m.Type == "approved"));
+        StringAssert.Contains(sent.Single(m => m.To == "assign@example.com").TextBody, "Nhan Vien Don Phong");
     }
 }

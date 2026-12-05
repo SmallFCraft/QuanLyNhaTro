@@ -2,6 +2,7 @@ using System.Text.Json;
 using QuanLyTro.Server.Network;
 using QuanLyTro.Server.Repositories;
 using QuanLyTro.Server.Security;
+using QuanLyTro.Server.Services.Email;
 using QuanLyTro.Shared.Models;
 using QuanLyTro.Shared.Protocol;
 
@@ -16,12 +17,17 @@ public sealed class TenantService
     private readonly TenantRepository _repo;
     private readonly RoomRepository _rooms;
     private readonly SiteRepository _sites;
+    private readonly EmailVerification? _verification;
+    private readonly EmailQueue? _mail;
 
-    public TenantService(TenantRepository repo, RoomRepository rooms, SiteRepository sites)
+    public TenantService(TenantRepository repo, RoomRepository rooms, SiteRepository sites,
+        EmailVerification? verification = null, EmailQueue? mail = null)
     {
         _repo = repo;
         _rooms = rooms;
         _sites = sites;
+        _verification = verification;
+        _mail = mail;
     }
 
     public async Task<object> RegisterAsync(JsonElement data, SessionInfo? session = null)
@@ -55,16 +61,39 @@ public sealed class TenantService
         if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(c => char.IsAsciiDigit(c) || c == '+'))
             throw new ValidationException("Số điện thoại không hợp lệ.");
 
+        var email = session is null ? EmailAddress.Normalize(AccountService.GetString(data, "email")) : null;
+        if (session is null && (_verification is null || string.IsNullOrWhiteSpace(AccountService.GetString(data, "yeuCauId")) ||
+            string.IsNullOrWhiteSpace(AccountService.GetString(data, "maXacMinh"))))
+            throw new ValidationException("Vui lòng xác minh email trước khi đăng ký.");
+
         // trùng tên đăng nhập hoặc CCCD → validation rõ ràng, transaction rollback sạch
         var tk = await _repo.ScalarCountAsync("SELECT COUNT(*) FROM tai_khoan WHERE ten_dang_nhap = @u", new { u = tenDangNhap });
         if (tk > 0) throw new ValidationException("Tên đăng nhập đã tồn tại.");
         var hs = await _repo.ScalarCountAsync("SELECT COUNT(*) FROM ho_so_khach_thue WHERE cccd = @c", new { c = cccd });
         if (hs > 0) throw new ValidationException("Số CCCD đã được đăng ký.");
 
-        var id = await _repo.RegisterAsync(tenDangNhap, PasswordHasher.Hash(matKhau), hoTen.Trim(),
-            cccd, ngaySinh, soDienThoai, queQuan.Trim(), noiLamViec, phongId, daDangKyTamTru,
-            session is not null && session.VaiTro is VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy ? session.TaiKhoanId : null);
-        return new { taiKhoanId = id };
+        if (email is not null && await _repo.ScalarCountAsync("SELECT COUNT(*) FROM ho_so_khach_thue WHERE email=@email", new { email }) > 0)
+            throw new ValidationException("Email đã được đăng ký.");
+        if (session is null)
+            await _verification!.ConsumeAsync(email, AccountService.GetString(data, "yeuCauId"), AccountService.GetString(data, "maXacMinh"));
+
+        (int Id, int SoLichDaGan, BookingEmailData? Sole) registration;
+        try
+        {
+            registration = await _repo.RegisterAsync(tenDangNhap, PasswordHasher.Hash(matKhau), hoTen.Trim(),
+                cccd, ngaySinh, soDienThoai, queQuan.Trim(), noiLamViec, phongId, daDangKyTamTru,
+                session is not null && session.VaiTro is VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy ? session.TaiKhoanId : null, email);
+        }
+        catch (Exception ex) when (ex is not (ValidationException or BusinessRuleException))
+        {
+            // The one-time code is already spent, so a retry must start from a new verification.
+            throw new BusinessRuleException(session is null
+                ? "Không tạo được tài khoản. Mã xác minh đã được sử dụng, vui lòng xin mã mới rồi thử lại."
+                : "Không tạo được tài khoản lúc này. Vui lòng thử lại sau.");
+        }
+        if (registration.SoLichDaGan > 0)
+            _mail?.TryEnqueue(EmailTemplates.AccountReady(email!, registration.SoLichDaGan, registration.Sole));
+        return new { taiKhoanId = registration.Id, soLichDaGan = registration.SoLichDaGan };
     }
 
     public async Task<object> AddAsync(SessionInfo session, JsonElement data)
@@ -216,6 +245,7 @@ public sealed class TenantService
         return new
         {
             id = Convert.ToInt32(profile["id"]),
+            email = await _repo.Db.ScalarT<string?>("SELECT email FROM ho_so_khach_thue WHERE tai_khoan_id=@id", new { id = session.TaiKhoanId }),
             hoTen = (string)profile["ho_ten"]!,
             tenDangNhap = (string)profile["ten_dang_nhap"]!,
             cccd = (string)profile["cccd"]!,

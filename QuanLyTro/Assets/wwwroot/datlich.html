@@ -92,6 +92,7 @@
                 <div class="field"><label for="bookHoTen">Họ tên</label><input id="bookHoTen" class="input" autocomplete="name" required /></div>
                 <div class="field"><label for="bookSdt">SĐT</label><input id="bookSdt" class="input" type="tel" autocomplete="tel" required /></div>
               </div>
+              <div class="field"><label for="bookEmail">Email *</label><input id="bookEmail" class="input" type="email" autocomplete="email" maxlength="254" aria-describedby="bookEmailHint bookingFeedback" required /><small id="bookEmailHint">Dùng để nhận xác nhận và kết quả duyệt lịch.</small></div>
               <div class="field">
                 <label for="bookPhong">Chọn phòng</label>
                 <select id="bookPhong" class="select" required><option value="">Chưa có phòng để chọn</option></select>
@@ -100,7 +101,7 @@
               <p id="bookingFeedback" class="booking-feedback" role="status"></p>
               <button type="submit" class="booking-pill booking-submit" id="bookingSubmit">Gửi yêu cầu</button>
             </fieldset>
-            <p class="booking-limit">Tối đa 3 yêu cầu chờ duyệt mỗi ngày cho mỗi số điện thoại.</p>
+            <p class="booking-limit">Tối đa 3 yêu cầu chờ duyệt mỗi ngày cho mỗi số điện thoại và 3 lịch mỗi ngày cho mỗi email.</p>
           </form>
           <div id="bookingReceipt" class="booking-receipt" role="status" hidden></div>
           <button type="button" class="booking-pill booking-pill-outline booking-view-latest" id="bookingViewLatest" hidden>Xem lịch vừa đặt <span aria-hidden="true">→</span></button>
@@ -350,6 +351,8 @@
         if (fields.disabled || submit.disabled) return;
         const hoTen = nameInput.value.trim();
         const soDienThoai = document.getElementById("bookSdt").value.trim();
+        const emailInput = document.getElementById("bookEmail");
+        const email = emailInput.value.trim();
         const phongId = Number(select.value);
         const thoiGian = timeInput.value.trim();
         const picked = vacantRooms.find(room => room.phongId === phongId);
@@ -359,11 +362,16 @@
           return;
         }
 
+        if (!email || email.length > 254 || !/^[^\s@<>;,]+@[^\s@<>;,]+$/.test(email) || /[^\x21-\x7e]/.test(email)) {
+          feedback.textContent = "Vui lòng nhập một địa chỉ email hợp lệ.";
+          emailInput.focus();
+          return;
+        }
         submit.disabled = true;
         submit.textContent = "Đang gửi…";
         feedback.textContent = "";
         try {
-          const res = await window.QuanLyTroBridge.invoke("KHACH_THUE_DAT_LICH", { phongId, hoTen, soDienThoai, thoiGian });
+          const res = await window.QuanLyTroBridge.invoke("KHACH_THUE_DAT_LICH", { phongId, hoTen, soDienThoai, email, thoiGian });
           if (!res?.success) throw new Error(res?.message || "Không thể đặt lịch xem phòng.");
           feedback.dataset.tone = "success";
           feedback.textContent = "Đã gửi yêu cầu xem phòng " + picked.soPhong + ". Lịch đang chờ duyệt.";

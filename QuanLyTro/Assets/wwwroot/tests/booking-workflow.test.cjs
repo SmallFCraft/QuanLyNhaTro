@@ -51,11 +51,12 @@ test('Bảng thuê gửi đúng lịch đã xác nhận vào hợp đồng chờ
 function tenant(contract, bookings = [], rooms = []) {
   const els = {};
   const element = id => els[id] ||= { style: {}, hidden: false, textContent: '', innerHTML: '',
-    classList: { contains: () => false, toggle() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+    setAttribute() {}, closest: () => null, classList: { contains: () => false, toggle() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
   const calls = [];
   const ctx = { document: { addEventListener() {}, getElementById: element, querySelector: () => null, querySelectorAll: () => [] },
     window: { bridge: { call: async action => { calls.push(action); if (action === 'HOP_DONG_CUA_TOI') return contract;
       if (action === 'DAT_LICH_CUA_TOI') return bookings;
+      if (action === 'KHACH_THUE_HO_SO_CUA_TOI') return { email: 'own@example.test' };
       if (action === 'PHONG_LAY_TRONG_PUBLIC') return rooms; throw Error(action); } } },
     esc: s => String(s ?? ''), fmtMoney: String, fmtDate: String, toast() {},
   };
@@ -173,7 +174,9 @@ test('Đặt lịch mở modal chọn phòng và hẹn giờ, không gửi danh 
   assert.equal(room.type, 'select');
   assert.match(room.options[0].label, /Khu A.*A101/);
   assert.ok(form.fields.some(f => f.name === 'thoiGian' && f.type === 'datetime-local'));
-  await form.onSubmit({ phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
+  assert.equal(form.fields.find(f => f.name === 'email').value, 'own@example.test');
+  await form.onSubmit({ email: 'book@example.test', phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
+  assert.equal(payload.email, 'book@example.test');
   assert.equal(payload.phongId, 5);
   assert.equal(payload.taiKhoanId, undefined);
 });

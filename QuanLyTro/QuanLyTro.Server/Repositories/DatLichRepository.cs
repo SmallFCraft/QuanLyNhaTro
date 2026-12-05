@@ -1,5 +1,6 @@
 using MySqlConnector;
 using QuanLyTro.Server.Data;
+using QuanLyTro.Server.Services.Email;
 using QuanLyTro.Shared.Models;
 
 namespace QuanLyTro.Server.Repositories;
@@ -32,23 +33,30 @@ public sealed class DatLichRepository
     /// <summary>
     /// Tạo yêu cầu đặt lịch xem phòng và bản ghi lịch kiểm tra chờ duyệt trong 1 transaction.
     /// </summary>
-    public async Task<(int DatLichId, int LichKiemTraId)> CreateBookingAsync(
-        int phongId, string hoTen, string soDienThoai, DateTime thoiGian, int? taiKhoanId = null, string? receiptHash = null)
+    public async Task<(int DatLichId, int LichKiemTraId, BookingEmailData? Mail)> CreateBookingAsync(
+        int phongId, string hoTen, string soDienThoai, DateTime thoiGian, int? taiKhoanId = null, string? receiptHash = null,
+        string? email = null)
     {
         var (conn, tx) = await _db.BeginAsync();
-        // MySQL named lock serializes this phone across rooms and server instances.
-        var lockName = "qlt-booking-" + Convert.ToHexString(
+        var phoneLock = "qlt-booking-" + Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(soDienThoai)))[..40];
-        var locked = false;
+        var lockNames = new List<string> { phoneLock };
+        if (email is not null)
+            lockNames.Add("qlt-email-" + Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(email)))[..40]);
+        lockNames.Sort(StringComparer.Ordinal);
+        var locked = new List<string>(lockNames.Count);
         try
         {
-            await using (var cmd = conn.CreateCommand())
+            foreach (var lockName in lockNames)
             {
+                await using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
                 cmd.CommandText = "SELECT GET_LOCK(@name, 10)";
                 cmd.Parameters.AddWithValue("@name", lockName);
-                locked = Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
-                if (!locked) throw new BusinessRuleException("Đang xử lý yêu cầu cùng số điện thoại, vui lòng thử lại.");
+                if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) != 1)
+                    throw new BusinessRuleException("Đang xử lý yêu cầu cùng thông tin liên hệ, vui lòng thử lại.");
+                locked.Add(lockName);
             }
             await using (var cmd = conn.CreateCommand())
             {
@@ -84,18 +92,30 @@ public sealed class DatLichRepository
                     throw new BusinessRuleException("Mỗi số điện thoại không được quá 3 yêu cầu chờ duyệt trong một ngày.");
             }
 
+            if (email is not null)
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = @"SELECT COUNT(*) FROM dat_lich_xem_phong
+                                    WHERE email = @email AND DATE(tao_luc) = CURDATE()";
+                cmd.Parameters.AddWithValue("@email", email);
+                if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) >= 3)
+                    throw new BusinessRuleException("Mỗi email không được quá 3 lịch đặt trong một ngày.");
+            }
+
             int datLichId;
             await using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = @"INSERT INTO dat_lich_xem_phong (phong_id, ho_ten, so_dien_thoai, thoi_gian, trang_thai, tai_khoan_id, ma_tra_cuu_hash)
-                                    VALUES (@p, @ht, @sdt, @tg, 'ChoDuyet', @owner, @receipt)";
+                cmd.CommandText = @"INSERT INTO dat_lich_xem_phong (phong_id, ho_ten, so_dien_thoai, thoi_gian, trang_thai, tai_khoan_id, ma_tra_cuu_hash, email)
+                                    VALUES (@p, @ht, @sdt, @tg, 'ChoDuyet', @owner, @receipt, @email)";
                 cmd.Parameters.AddWithValue("@p", phongId);
                 cmd.Parameters.AddWithValue("@ht", hoTen);
                 cmd.Parameters.AddWithValue("@sdt", soDienThoai);
                 cmd.Parameters.AddWithValue("@tg", thoiGian);
                 cmd.Parameters.AddWithValue("@owner", (object?)taiKhoanId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@receipt", (object?)receiptHash ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@email", (object?)email ?? DBNull.Value);
                 await cmd.ExecuteNonQueryAsync();
                 datLichId = (int)cmd.LastInsertedId;
             }
@@ -115,8 +135,21 @@ public sealed class DatLichRepository
                 lichKiemTraId = (int)cmd.LastInsertedId;
             }
 
+            BookingEmailData? mail = null;
+            if (email is not null)
+            {
+                await using var snapshot = conn.CreateCommand();
+                snapshot.Transaction = tx;
+                snapshot.CommandText = @"SELECT p.so_phong, k.ten_khu_tro, p.gia_thue, k.dia_chi
+                    FROM phong p JOIN khu_tro k ON k.id=p.khu_tro_id WHERE p.id=@p";
+                snapshot.Parameters.AddWithValue("@p", phongId);
+                await using var reader = await snapshot.ExecuteReaderAsync();
+                if (await reader.ReadAsync())
+                    mail = new(datLichId, email, hoTen, reader.GetString(0), reader.GetString(1),
+                        reader.GetDecimal(2), thoiGian, reader.GetString(3));
+            }
             await tx.CommitAsync();
-            return (datLichId, lichKiemTraId);
+            return (datLichId, lichKiemTraId, mail);
         }
         catch (MySqlException ex) when (ex.ErrorCode == MySqlErrorCode.DuplicateKeyEntry)
         {
@@ -132,7 +165,7 @@ public sealed class DatLichRepository
         {
             try
             {
-                if (locked)
+                foreach (var lockName in locked.AsEnumerable().Reverse())
                 {
                     await using var release = conn.CreateCommand();
                     release.CommandText = "SELECT RELEASE_LOCK(@name)";

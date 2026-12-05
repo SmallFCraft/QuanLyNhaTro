@@ -1,6 +1,7 @@
 using QuanLyTro.Server.Data;
 using QuanLyTro.Server.Security;
 using QuanLyTro.Server.Services;
+using QuanLyTro.Server.Services.Email;
 using QuanLyTro.Shared.Models;
 using QuanLyTro.Shared.Protocol;
 
@@ -27,14 +28,16 @@ public sealed class RequestRouter
     private readonly DeXuatService _deXuat;
     private readonly SuCoService _suCo;
     private readonly BaoCaoService _baoCao;
+    private readonly EmailVerification _emailVerification;
 
     private static readonly HashSet<string> PublicActions = new(StringComparer.Ordinal)
-    { ActionNames.DANG_NHAP, ActionNames.KHACH_THUE_DANG_KY, ActionNames.PhongLayTrongPublic, ActionNames.KhachThueDatLich, ActionNames.DatLichTraCuu };
+    { ActionNames.DANG_NHAP, ActionNames.KHACH_THUE_DANG_KY, ActionNames.KHACH_THUE_GUI_MA_EMAIL, ActionNames.PhongLayTrongPublic, ActionNames.KhachThueDatLich, ActionNames.DatLichTraCuu };
 
     public RequestRouter(Database db, SessionStore sessions,
         Repositories.SiteRepository? siteRepo = null,
         Repositories.RoomRepository? roomRepo = null,
-        Repositories.TenantRepository? tenantRepo = null)
+        Repositories.TenantRepository? tenantRepo = null,
+        EmailVerification? emailVerification = null, EmailQueue? emailQueue = null)
     {
         _db = db;
         _sessions = sessions;
@@ -42,18 +45,18 @@ public sealed class RequestRouter
         siteRepo ??= new Repositories.SiteRepository(db);
         roomRepo ??= new Repositories.RoomRepository(db);
         tenantRepo ??= new Repositories.TenantRepository(db);
+        _emailVerification = emailVerification ?? new EmailVerification(new SmtpEmailSender(new()));
         _sites = new SiteService(siteRepo, roomRepo, sessions);
         _rooms = new RoomService(roomRepo, siteRepo);
-        _tenants = new TenantService(tenantRepo, roomRepo, siteRepo);
-        _datLich = new DatLichService(new Repositories.DatLichRepository(db), roomRepo);
-        _lichKiemTra = new LichKiemTraService(new Repositories.LichKiemTraRepository(db));
+        _tenants = new TenantService(tenantRepo, roomRepo, siteRepo, _emailVerification, emailQueue);
+        _datLich = new DatLichService(new Repositories.DatLichRepository(db), roomRepo, emailQueue);
+        _lichKiemTra = new LichKiemTraService(new Repositories.LichKiemTraRepository(db), emailQueue);
         _luuTru = new LuuTruService(db);
         _hopDongs = new HopDongService(new Repositories.HopDongRepository(db), roomRepo, tenantRepo);
         var dienNuocRepo = new Repositories.DienNuocRepository(db);
         var hoaDonRepo = new Repositories.HoaDonRepository(db);
         _dienNuoc = new DienNuocService(dienNuocRepo, roomRepo);
         _hoaDon = new HoaDonService(hoaDonRepo, dienNuocRepo, roomRepo);
-        // M4b
         var deXuatRepo = new Repositories.DeXuatRepository(db);
         var suCoRepo = new Repositories.SuCoRepository(db);
         _deXuat = new DeXuatService(deXuatRepo, roomRepo, tenantRepo, new Repositories.HopDongRepository(db));
@@ -139,6 +142,7 @@ public sealed class RequestRouter
                 ActionNames.PHONG_CAP_NHAT => await _rooms.UpdateAsync(session!, packet.Data),
                 ActionNames.PHONG_XOA => await _rooms.DeleteAsync(session!, packet.Data),
                 // M2: người thuê
+                ActionNames.KHACH_THUE_GUI_MA_EMAIL => await _emailVerification.RequestCodeAsync(QuanLyTro.Server.Services.Email.EmailAddress.Normalize(AccountService.GetString(packet.Data, "email"))),
                 ActionNames.KHACH_THUE_DANG_KY => await _tenants.RegisterAsync(packet.Data),
                 ActionNames.KHACH_THUE_THEM => await _tenants.AddAsync(session!, packet.Data),
                 ActionNames.KHACH_THUE_CAP_NHAT => await _tenants.UpdateAsync(session!, packet.Data),

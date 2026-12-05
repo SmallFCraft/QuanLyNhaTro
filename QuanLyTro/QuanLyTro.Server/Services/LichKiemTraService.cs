@@ -1,6 +1,7 @@
 using System.Text.Json;
 using QuanLyTro.Server.Repositories;
 using QuanLyTro.Server.Security;
+using QuanLyTro.Server.Services.Email;
 using QuanLyTro.Shared.Models;
 
 namespace QuanLyTro.Server.Services;
@@ -13,10 +14,12 @@ namespace QuanLyTro.Server.Services;
 public sealed class LichKiemTraService
 {
     private readonly LichKiemTraRepository _repo;
+    private readonly EmailQueue? _mail;
 
-    public LichKiemTraService(LichKiemTraRepository repo)
+    public LichKiemTraService(LichKiemTraRepository repo, EmailQueue? mail = null)
     {
         _repo = repo;
+        _mail = mail;
     }
 
     public async Task<object> ListAsync(SessionInfo session)
@@ -26,7 +29,7 @@ public sealed class LichKiemTraService
             throw new NotFoundOrDeniedException();
         var khuTroId = session.VaiTro == VaiTroNguoiDung.QuanLy ? session.KhuTroId : null;
         var rows = await _repo.ListAsync(khuTroId);
-        return rows.Select(MapDto).ToArray();
+        return rows.Select(r => MapDto(r, withEmail: true)).ToArray();
     }
 
     public async Task<object> ApproveAsync(SessionInfo session, JsonElement data)
@@ -41,9 +44,10 @@ public sealed class LichKiemTraService
             throw new BusinessRuleException("Chỉ có thể duyệt lịch đang ở trạng thái chờ duyệt.");
 
         var lktId = Convert.ToInt32(row["id"]);
-        var dlId = row["dat_lich_id"] is null or DBNull ? (int?)null : Convert.ToInt32(row["dat_lich_id"]);
-        var n = await _repo.ApproveAsync(lktId, dlId);
-        if (n == 0) throw new BusinessRuleException("Không thể duyệt lịch kiểm tra.");
+        var result = await _repo.ApproveWithTransitionAsync(lktId, null);
+        if (result.Changed == 0) throw new BusinessRuleException("Không thể duyệt lịch kiểm tra.");
+        if (result.PreviousStatus == "ChoDuyet" && result.Booking is not null)
+            _mail?.TryEnqueue(EmailTemplates.Approved(result.Booking));
 
         return new
         {
@@ -71,9 +75,10 @@ public sealed class LichKiemTraService
             throw new BusinessRuleException("Không thể từ chối lịch đang làm hoặc đã hoàn thành.");
 
         var lktId = Convert.ToInt32(row["id"]);
-        var dlId = row["dat_lich_id"] is null or DBNull ? (int?)null : Convert.ToInt32(row["dat_lich_id"]);
-        var n = await _repo.RejectAsync(lktId, dlId, lyDo);
-        if (n == 0) throw new BusinessRuleException("Không thể từ chối lịch kiểm tra.");
+        var result = await _repo.RejectWithTransitionAsync(lktId, null, lyDo);
+        if (result.Changed == 0) throw new BusinessRuleException("Không thể từ chối lịch kiểm tra.");
+        if (result.Booking is not null)
+            _mail?.TryEnqueue(EmailTemplates.Rejected(result.Booking, lyDo));
 
         return new
         {
@@ -114,9 +119,10 @@ public sealed class LichKiemTraService
             ?? throw new ValidationException("Nhân viên được chọn không hợp lệ.");
 
         var lktId = Convert.ToInt32(row["id"]);
-        var dlId = row["dat_lich_id"] is null or DBNull ? (int?)null : Convert.ToInt32(row["dat_lich_id"]);
-        var n = await _repo.AssignEmployeeAsync(lktId, dlId, nhanVienId);
-        if (n == 0) throw new BusinessRuleException("Không thể gán nhân viên cho lịch kiểm tra.");
+        var result = await _repo.AssignEmployeeWithTransitionAsync(lktId, null, nhanVienId);
+        if (result.Changed == 0) throw new BusinessRuleException("Không thể gán nhân viên cho lịch kiểm tra.");
+        if (result.PreviousStatus == "ChoDuyet" && result.Booking is not null)
+            _mail?.TryEnqueue(EmailTemplates.Approved(result.Booking));
 
         return new
         {
@@ -133,7 +139,8 @@ public sealed class LichKiemTraService
         if (session.VaiTro != VaiTroNguoiDung.NhanVien)
             throw new NotFoundOrDeniedException();
         var rows = await _repo.ListByEmployeeAsync(session.TaiKhoanId);
-        return rows.Select(MapDto).ToArray();
+        // Employee task list must not receive tenant email.
+        return rows.Select(r => MapDto(r, withEmail: false)).ToArray();
     }
 
     public async Task<object> AcceptTaskAsync(SessionInfo session, JsonElement data)
@@ -211,7 +218,7 @@ public sealed class LichKiemTraService
             throw new NotFoundOrDeniedException();
     }
 
-    private static object MapDto(Dictionary<string, object?> r) => new
+    private static object MapDto(Dictionary<string, object?> r, bool withEmail) => new
     {
         id = Convert.ToInt32(r["id"]),
         phongId = Convert.ToInt32(r["phong_id"]),
@@ -220,6 +227,7 @@ public sealed class LichKiemTraService
         tenKhu = r.TryGetValue("ten_khu", out var tk) && tk is string s ? s : "",
         hoTen = r["ho_ten"] as string ?? "",
         soDienThoai = r["so_dien_thoai"] as string ?? "",
+        email = withEmail && r.TryGetValue("email", out var em) ? em as string : null,
         thoiGian = Convert.ToDateTime(r["thoi_gian"]!).ToString("yyyy-MM-ddTHH:mm:ss"),
         trangThai = (string)r["trang_thai"]!,
         nhanVienId = r["nhan_vien_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["nhan_vien_id"]),

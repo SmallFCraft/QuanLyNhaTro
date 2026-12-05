@@ -25,41 +25,117 @@ function switchAuthTab(mode) {
 }
 
 let regSubmitting = false;
+let emailChallenge = null;
+let emailRevision = 0;
+let resendAt = 0;
+let resendTimer;
+
+function registrationError(id, message) {
+  showError('registerError', message);
+  $(id).setAttribute('aria-describedby', id === 'regEmail' ? 'regEmailHint registerError' : 'registerError');
+  $(id).focus();
+}
+
+function registrationData() {
+  const data = {
+    HoTen: $('regHoTen').value.trim(), NgaySinh: $('regNgaySinh').value,
+    Cccd: $('regCccd').value.trim(), SoDienThoai: $('regSdt').value.trim(),
+    QueQuan: $('regQueQuan').value.trim(), NoiLamViec: $('regNoiLamViec').value.trim() || null,
+    matKhau: $('regMatKhau').value, email: $('regEmail').value.trim()
+  };
+  const errors = [
+    [!data.HoTen, 'regHoTen', 'Vui lòng nhập họ tên.'],
+    [!/^\d{12}$/.test(data.Cccd), 'regCccd', 'Số CCCD phải gồm đúng 12 chữ số.'],
+    [!data.NgaySinh, 'regNgaySinh', 'Vui lòng chọn ngày sinh.'],
+    [!/^\d{9,15}$/.test(data.SoDienThoai), 'regSdt', 'Số điện thoại phải gồm 9–15 chữ số.'],
+    [!data.QueQuan, 'regQueQuan', 'Vui lòng nhập quê quán.'],
+    [data.matKhau.length < 6, 'regMatKhau', 'Mật khẩu phải từ 6 ký tự trở lên.'],
+    [data.email.length > 254 || !/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/.test(data.email), 'regEmail', 'Vui lòng nhập một địa chỉ email hợp lệ.']
+  ];
+  const error = errors.find(([invalid]) => invalid);
+  if (error) { registrationError(error[1], error[2]); return null; }
+  return { ...data, tenDangNhap: data.Cccd };
+}
+
+function updateRegistrationButtons() {
+  const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+  $('btnRegister').disabled = regSubmitting || (!emailChallenge && remaining > 0);
+  $('btnRegister').textContent = regSubmitting ? 'Đang xử lý…' : emailChallenge ? 'Xác nhận mã và tạo tài khoản' : remaining ? `Gửi mã sau ${remaining}s` : 'Gửi mã xác minh';
+  $('btnResendCode').disabled = regSubmitting || remaining > 0;
+  $('btnResendCode').textContent = remaining ? `Gửi lại sau ${remaining}s` : 'Gửi lại mã';
+  if (!remaining) clearInterval(resendTimer);
+}
+
+function changeRegistrationEmail() {
+  emailRevision++;
+  emailChallenge = null;
+  resendAt = 0;
+  clearInterval(resendTimer);
+  $('regMaXacMinh').value = '';
+  $('regVerification').hidden = true;
+  $('registerStatus').textContent = '';
+  showError('registerError');
+  updateRegistrationButtons();
+}
+
+async function sendRegistrationCode() {
+  if (regSubmitting || Date.now() < resendAt) return;
+  const data = registrationData();
+  if (!data) return;
+  const revision = emailRevision;
+  regSubmitting = true;
+  showError('registerError');
+  $('registerStatus').textContent = 'Đang gửi mã xác minh…';
+  updateRegistrationButtons();
+  try {
+    const result = await window.bridge.call('KHACH_THUE_GUI_MA_EMAIL', { email: data.email });
+    if (revision !== emailRevision || data.email !== $('regEmail').value.trim()) return;
+    if (!result?.yeuCauId) throw new Error('Không nhận được yêu cầu xác minh. Vui lòng thử lại.');
+    emailChallenge = { email: data.email, yeuCauId: result.yeuCauId };
+    resendAt = Date.now() + Math.max(60, Number(result.guiLaiSauGiay) || 60) * 1000;
+    clearInterval(resendTimer);
+    resendTimer = setInterval(updateRegistrationButtons, 1000);
+    $('regVerification').hidden = false;
+    $('regMaXacMinh').value = '';
+    $('registerStatus').textContent = `Kiểm tra hộp thư (kể cả thư rác). Mã có hiệu lực ${Math.ceil((Number(result.hetHanSauGiay) || 600) / 60)} phút.`;
+    // Keep the challenge even if the user switched tabs; only move focus inside the register panel.
+    if (!$('panelRegister').hidden) $('regMaXacMinh').focus();
+  } catch (err) {
+    if (revision !== emailRevision) return;
+    $('registerStatus').textContent = '';
+    showError('registerError', err.message || 'Không gửi được mã. Vui lòng thử lại.');
+  } finally {
+    regSubmitting = false;
+    updateRegistrationButtons();
+  }
+}
+
 async function doRegister() {
   if (regSubmitting) return;
   showError('registerError');
-  const cccd = $('regCccd').value.trim();
-  const matKhau = $('regMatKhau').value;
-  const ngaySinh = $('regNgaySinh').value;
-  const soDienThoai = $('regSdt').value;
-  if (!$('regHoTen').value.trim()) return showError('registerError', 'Vui lòng nhập họ tên.');
-  if (!/^\d{12}$/.test(cccd)) return showError('registerError', 'Số CCCD phải gồm đúng 12 chữ số.');
-  if (!ngaySinh) return showError('registerError', 'Vui lòng chọn ngày sinh.');
-  if (!/^\d{9,15}$/.test(soDienThoai)) return showError('registerError', 'Số điện thoại phải gồm 9–15 chữ số.');
-  if (!matKhau || matKhau.length < 6) return showError('registerError', 'Mật khẩu phải từ 6 ký tự trở lên.');
-
-  const btn = $('btnRegister');
-  regSubmitting = true; btn.disabled = true;
+  const data = registrationData();
+  if (!data) return;
+  if (emailChallenge && emailChallenge.email !== data.email) changeRegistrationEmail();
+  if (!emailChallenge) return sendRegistrationCode();
+  const maXacMinh = $('regMaXacMinh').value.trim();
+  if (!/^\d{6}$/.test(maXacMinh)) return registrationError('regMaXacMinh', 'Mã xác minh phải gồm đúng 6 chữ số.');
+  regSubmitting = true;
+  updateRegistrationButtons();
   try {
-    await window.bridge.call('KHACH_THUE_DANG_KY', {
-      HoTen: $('regHoTen').value.trim(),
-      NgaySinh: ngaySinh,
-      Cccd: cccd,
-      SoDienThoai: soDienThoai,
-      QueQuan: $('regQueQuan').value.trim(),
-      NoiLamViec: $('regNoiLamViec').value.trim() || null,
-      matKhau,
-      tenDangNhap: cccd
-    });
-    $('loginUsername').value = cccd;
+    const result = await window.bridge.call('KHACH_THUE_DANG_KY', { ...data, yeuCauId: emailChallenge.yeuCauId, maXacMinh });
+    $('loginUsername').value = data.Cccd;
     $('loginPassword').value = '';
     $('regMatKhau').value = '';
+    changeRegistrationEmail();
     switchAuthTab('login');
-    UIChrome.openModal('Thành công', '<p>Đăng ký thành công. Hãy đăng nhập để tiếp tục.</p>');
+    $('loginPassword').focus();
+    const count = Number(result?.soLichDaGan) || 0;
+    UIChrome.openModal('Thành công', '<p>Đăng ký thành công.' + (count > 0 ? ` Đã gắn ${count} lịch vào tài khoản.` : '') + ' Hãy đăng nhập để tiếp tục.</p>');
   } catch (err) {
-    showError('registerError', err.message);
+    showError('registerError', err.message || 'Không tạo được tài khoản. Vui lòng thử lại.');
   } finally {
-    regSubmitting = false; btn.disabled = false;
+    regSubmitting = false;
+    updateRegistrationButtons();
   }
 }
 
@@ -89,6 +165,9 @@ async function doLogin() {
 document.addEventListener('DOMContentLoaded', () => {
   $('loginForm').addEventListener('submit', e => { e.preventDefault(); doLogin(); });
   $('formRegister').addEventListener('submit', e => { e.preventDefault(); doRegister(); });
+  $('regEmail').addEventListener('input', changeRegistrationEmail);
+  $('btnResendCode').addEventListener('click', sendRegistrationCode);
+  $('btnChangeEmail').addEventListener('click', () => { changeRegistrationEmail(); $('regEmail').focus(); });
   // Giữ vị trí con trỏ khi loại ký tự khỏi giữa số điện thoại.
   $('regSdt').addEventListener('input', e => {
     const field = e.target;

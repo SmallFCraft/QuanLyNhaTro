@@ -1,6 +1,10 @@
 using QuanLyTro.Server.Data;
+using QuanLyTro.Server.Services.Email;
 
 namespace QuanLyTro.Server.Repositories;
+
+public sealed record LichKiemTraTransition(int Changed, string? PreviousStatus, string? NewStatus,
+    string? RejectReason, BookingEmailData? Booking);
 
 public sealed class LichKiemTraRepository
 {
@@ -11,22 +15,24 @@ public sealed class LichKiemTraRepository
     public Task<List<Dictionary<string, object?>>> ListAsync(int? khuTroId) =>
         khuTroId is null
             ? _db.QueryAsync(
-                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, l.thoi_gian,
+                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, d.email, l.thoi_gian,
                          l.trang_thai, l.nhan_vien_id, l.ket_qua, l.ly_do_tu_choi,
                          p.so_phong, p.khu_tro_id, k.ten_khu_tro AS ten_khu,
                          nv.ho_ten AS nhan_vien_ten, nv.chuyen_mon AS nhan_vien_chuyen_mon
                   FROM lich_kiem_tra l
+                  LEFT JOIN dat_lich_xem_phong d ON d.id=l.dat_lich_id
                   JOIN phong p ON p.id = l.phong_id
                   JOIN khu_tro k ON k.id = p.khu_tro_id
                   LEFT JOIN tai_khoan nv ON nv.id = l.nhan_vien_id
                   ORDER BY FIELD(l.trang_thai, 'ChoDuyet', 'DaDuyet', 'DangLam', 'HoanThanh', 'TuChoi'),
                            l.thoi_gian DESC, l.id DESC")
             : _db.QueryAsync(
-                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, l.thoi_gian,
+                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, d.email, l.thoi_gian,
                          l.trang_thai, l.nhan_vien_id, l.ket_qua, l.ly_do_tu_choi,
                          p.so_phong, p.khu_tro_id, k.ten_khu_tro AS ten_khu,
                          nv.ho_ten AS nhan_vien_ten, nv.chuyen_mon AS nhan_vien_chuyen_mon
                   FROM lich_kiem_tra l
+                  LEFT JOIN dat_lich_xem_phong d ON d.id=l.dat_lich_id
                   JOIN phong p ON p.id = l.phong_id
                   JOIN khu_tro k ON k.id = p.khu_tro_id
                   LEFT JOIN tai_khoan nv ON nv.id = l.nhan_vien_id
@@ -53,13 +59,19 @@ public sealed class LichKiemTraRepository
         return null;
     }
 
-    public Task<int> ApproveAsync(int lichKiemTraId, int? datLichId) =>
+    public async Task<int> ApproveAsync(int lichKiemTraId, int? datLichId) =>
+        (await ApproveWithTransitionAsync(lichKiemTraId, datLichId)).Changed;
+
+    public Task<LichKiemTraTransition> ApproveWithTransitionAsync(int lichKiemTraId, int? datLichId) =>
         UpdateStatusAsync(lichKiemTraId, datLichId, "DaDuyet", "ChoDuyet", null, null);
 
-    public Task<int> RejectAsync(int lichKiemTraId, int? datLichId, string? lyDoTuChoi) =>
+    public async Task<int> RejectAsync(int lichKiemTraId, int? datLichId, string? lyDoTuChoi) =>
+        (await RejectWithTransitionAsync(lichKiemTraId, datLichId, lyDoTuChoi)).Changed;
+
+    public Task<LichKiemTraTransition> RejectWithTransitionAsync(int lichKiemTraId, int? datLichId, string? lyDoTuChoi) =>
         UpdateStatusAsync(lichKiemTraId, datLichId, "TuChoi", null, lyDoTuChoi, null);
 
-    private async Task<int> UpdateStatusAsync(int id, int? datLichId, string status,
+    private async Task<LichKiemTraTransition> UpdateStatusAsync(int id, int? datLichId, string status,
         string? requiredStatus, string? reason, int? employeeId)
     {
         var (conn, tx) = await _db.BeginAsync();
@@ -67,6 +79,18 @@ public sealed class LichKiemTraRepository
         await using var transaction = tx;
         try
         {
+            string? previous;
+            await using (var locked = conn.CreateCommand())
+            {
+                locked.Transaction = tx;
+                locked.CommandText = "SELECT trang_thai, dat_lich_id FROM lich_kiem_tra WHERE id=@id FOR UPDATE";
+                locked.Parameters.AddWithValue("@id", id);
+                await using var reader = await locked.ExecuteReaderAsync();
+                if (!await reader.ReadAsync())
+                    throw new QuanLyTro.Shared.Models.NotFoundOrDeniedException();
+                previous = reader.GetString(0);
+                datLichId = reader.IsDBNull(1) ? null : reader.GetInt32(1);
+            }
             await using var cmd = conn.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = @"UPDATE lich_kiem_tra
@@ -86,8 +110,26 @@ public sealed class LichKiemTraRepository
                 cmd.Parameters.AddWithValue("@dl", datLichId.Value);
                 await cmd.ExecuteNonQueryAsync();
             }
+            // Snapshot read after the UPDATE inside the same transaction: reflects the committed transition.
+            BookingEmailData? booking = null;
+            if (n > 0 && datLichId is not null)
+            {
+                await using var snapshot = conn.CreateCommand();
+                snapshot.Transaction = tx;
+                snapshot.CommandText = @"SELECT d.id, d.email, d.ho_ten, p.so_phong, k.ten_khu_tro,
+                    p.gia_thue, l.thoi_gian, k.dia_chi, nv.ho_ten
+                    FROM lich_kiem_tra l JOIN dat_lich_xem_phong d ON d.id=l.dat_lich_id
+                    JOIN phong p ON p.id=l.phong_id JOIN khu_tro k ON k.id=p.khu_tro_id
+                    LEFT JOIN tai_khoan nv ON nv.id=l.nhan_vien_id WHERE l.id=@id";
+                snapshot.Parameters.AddWithValue("@id", id);
+                await using var reader = await snapshot.ExecuteReaderAsync();
+                if (await reader.ReadAsync() && !reader.IsDBNull(1))
+                    booking = new(reader.GetInt32(0), reader.GetString(1), reader.GetString(2),
+                        reader.GetString(3), reader.GetString(4), reader.GetDecimal(5), reader.GetDateTime(6),
+                        reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetString(8));
+            }
             await tx.CommitAsync();
-            return n;
+            return new(n, previous, status, reason, booking);
         }
         catch
         {
@@ -110,7 +152,10 @@ public sealed class LichKiemTraRepository
               WHERE id = @id AND vai_tro = 'NhanVien' AND bi_khoa = 0",
             new { id = nhanVienId })).SingleOrDefault();
 
-    public Task<int> AssignEmployeeAsync(int lichKiemTraId, int? datLichId, int nhanVienId) =>
+    public async Task<int> AssignEmployeeAsync(int lichKiemTraId, int? datLichId, int nhanVienId) =>
+        (await AssignEmployeeWithTransitionAsync(lichKiemTraId, datLichId, nhanVienId)).Changed;
+
+    public Task<LichKiemTraTransition> AssignEmployeeWithTransitionAsync(int lichKiemTraId, int? datLichId, int nhanVienId) =>
         UpdateStatusAsync(lichKiemTraId, datLichId, "DaDuyet", null, null, nhanVienId);
 
     public Task<List<Dictionary<string, object?>>> ListByEmployeeAsync(int nhanVienId) =>

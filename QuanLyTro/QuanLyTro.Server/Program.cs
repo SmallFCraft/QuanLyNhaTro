@@ -6,6 +6,7 @@ using QuanLyTro.Server.Data;
 using QuanLyTro.Server.Network;
 using QuanLyTro.Server.Repositories;
 using QuanLyTro.Server.Security;
+using QuanLyTro.Server.Services.Email;
 using QuanLyTro.Server.Services;
 using QuanLyTro.Shared.Protocol;
 
@@ -16,6 +17,7 @@ public static class Program
     public static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        var smtp = SmtpOptions.FromEnvironment(EnvFile.Load(AppContext.BaseDirectory));
         var opts = ServerOptions.FromEnvironment();
         Console.WriteLine($"Server IP LAN: {GetLocalIpv4()}");
 
@@ -53,7 +55,10 @@ public static class Program
         var siteRepo = new SiteRepository(db);
         var roomRepo = new RoomRepository(db);
         var tenantRepo = new TenantRepository(db);
-        var router = new RequestRouter(db, sessions, siteRepo, roomRepo, tenantRepo);
+        var sender = new SmtpEmailSender(smtp);
+        await using var emailQueue = new EmailQueue(sender);
+        var emailVerification = new EmailVerification(sender);
+        var router = new RequestRouter(db, sessions, siteRepo, roomRepo, tenantRepo, emailVerification, emailQueue);
 
         var server = new TcpServer(opts, router.HandleAsync, sessions);
         await server.StartAsync(CancellationToken.None);
