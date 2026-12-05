@@ -3,6 +3,10 @@
 let tenantCache = [];
 // Map phongId → trạng thái HĐ mạnh nhất của phòng đó. Dựng ở loadTenants(), đọc ở renderTenants().
 let _contractByPhong = new Map();
+// Kết quả tìm kiếm chỉ là tập id; cache đầy đủ vẫn giữ để bộ lọc phòng/tạm trú áp dụng cùng lúc.
+let _tenantSearchIds = null;
+let _timKiemTimer = null;
+let _timKiemVersion = 0;
 
 function selectedTenantId() {
   const sel = document.querySelector('#khach_thue-body tr.sel');
@@ -53,6 +57,16 @@ async function loadTenants() {
         sel.value = '';
       }
     }
+    const keyword = document.getElementById('tenant-search')?.value?.trim() || '';
+    if (keyword) {
+      const token = ++_timKiemVersion;
+      try {
+        const results = await window.bridge.call('KHACH_THUE_TIM_KIEM', { keyword }) || [];
+        if (token === _timKiemVersion) _tenantSearchIds = new Set(results.map(t => t.id));
+      } catch (err) {
+        if (token === _timKiemVersion) toast(err.message, 'err');
+      }
+    }
     renderTenantRows();
   } catch (err) {
     toast(err.message, 'err');
@@ -64,9 +78,12 @@ function renderTenantRows() {
   const body = document.getElementById('khach_thue-body');
   if (!body) return;
   const filterVal = sel && sel.value ? String(sel.value) : '';
-  const rows = filterVal === 'pending'
-    ? tenantCache.filter(t => t.phongId == null)
-    : (filterVal ? tenantCache.filter(t => String(t.phongId) === filterVal) : tenantCache);
+  const residence = document.getElementById('tenant-residence')?.value || '';
+  const rows = tenantCache.filter(t =>
+    (!filterVal || (filterVal === 'pending' ? t.phongId == null : String(t.phongId) === filterVal)) &&
+    (!residence || !!t.daDangKyTamTru === (residence === 'true')) &&
+    (_tenantSearchIds === null || _tenantSearchIds.has(t.id))
+  );
 
   body.innerHTML = rows.map(t => {
     const hasRoom = t.phongId != null;
@@ -83,7 +100,7 @@ function renderTenantRows() {
       : `<span class="tag done"><i class="fas fa-user-check"></i> Hoạt động</span>`;
 
     return `
-      <tr data-id="${t.id}" onclick="this.parentNode.querySelectorAll('tr').forEach(r=>r.classList.remove('sel'));this.classList.add('sel')">
+      <tr data-id="${t.id}" onclick="this.parentNode.querySelectorAll('tr').forEach(r=>r.classList.remove('sel'));this.classList.add('sel');updateTenantFoot()">
         <td>${roomTag}</td>
         <td>${statusTag}</td>
         <td><b>${esc(t.hoTen)}</b></td>
@@ -99,14 +116,17 @@ function renderTenantRows() {
         </td>
       </tr>`;
   }).join('') || `<tr><td colspan="10" style="text-align:center;color:var(--dim)">Không có người dùng nào</td></tr>`;
-  updateTenantFoot(rows);
+  updateTenantFoot(rows.length);
 }
 
-function updateTenantFoot(rows) {
-  const foot = document.querySelector('#tab-khach_thue .tblfoot span');
-  if (!foot) return;
+function updateTenantFoot(count = document.querySelectorAll('#khach_thue-body tr[data-id]').length) {
   const sel = tenantCache.find(t => t.id === selectedTenantId());
-  foot.innerHTML = `Tổng: ${rows.length} bản ghi <span class="sep">|</span> <span class="sel-txt">Chọn: ${sel ? esc(sel.hoTen) : '—'}</span>`;
+  for (const action of ['edit', 'move', 'checkout', 'delete']) {
+    const button = document.getElementById(`btn-${action}-tenant`);
+    if (button) button.disabled = !sel;
+  }
+  const foot = document.querySelector('#tab-khach_thue .tblfoot span');
+  if (foot) foot.innerHTML = `Tổng: ${count} bản ghi <span class="sep">|</span> <span class="sel-txt">Chọn: ${sel ? esc(sel.hoTen) : '—'}</span>`;
 }
 
 const tenantFields = (t, phong, includeAccount = false) => [
@@ -189,7 +209,14 @@ async function fetchTenantProfile(id) {
 }
 
 async function editTenant(id) {
-  const t = await fetchTenantProfile(id);
+  if (!findTenant(id)) { toast('Vui lòng chọn người thuê cần sửa.', 'err'); return; }
+  let t;
+  try {
+    t = await fetchTenantProfile(id);
+  } catch (err) {
+    toast(err.message, 'err');
+    return;
+  }
   if (!t) { toast('Vui lòng chọn người thuê cần sửa.', 'err'); return; }
   // Khách chờ gán phòng không có id phòng thật — không được build option value "null" (submit ra NaN).
   const phongOptions = t.phongId == null
@@ -301,18 +328,25 @@ async function resetTenantPassword(id) {
   }
 }
 
-// Tìm kiếm người thuê theo tên / CCCD / SĐT (KHACH_THUE_TIM_KIEM). Ô trống → nạp lại đầy đủ.
-let _timKiemTimer = null;
+// Tìm kiếm theo tên / CCCD / SĐT trên máy chủ. Chỉ lưu tập id để không thay cache đầy đủ;
+// bộ lọc phòng và tạm trú vẫn áp dụng được sau khi tìm. Phản hồi cũ bị bỏ qua.
 function timKiemNguoiThue(tuKhoa) {
   clearTimeout(_timKiemTimer);
+  const token = ++_timKiemVersion;
   _timKiemTimer = setTimeout(async () => {
     const q = (tuKhoa || '').trim();
-    if (!q) { await loadTenants(); return; }
+    if (!q) {
+      _tenantSearchIds = null;
+      renderTenantRows();
+      return;
+    }
     try {
       const ket_qua = (await window.bridge.call('KHACH_THUE_TIM_KIEM', { keyword: q })) || [];
-      tenantCache = ket_qua.map(t => ({ ...t, phongId: t.phongId ?? null }));
+      if (token !== _timKiemVersion) return;
+      _tenantSearchIds = new Set(ket_qua.map(t => t.id));
       renderTenantRows();
     } catch (err) {
+      if (token !== _timKiemVersion) return;
       toast(err.message, 'err');
     }
   }, 300);

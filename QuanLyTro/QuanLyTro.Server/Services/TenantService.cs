@@ -134,6 +134,13 @@ public sealed class TenantService
             ? roomId : null;
         var current = await _repo.ProfileAsync(id) ?? throw new NotFoundOrDeniedException();
         int? currentRoom = current["phong_id"] is null or DBNull ? null : Convert.ToInt32(current["phong_id"]);
+        if (tamTru is not null || (phongId is not null && phongId != currentRoom))
+        {
+            var permissions = await AccountService.EffectiveActionsAsync(_repo.Db, session.VaiTro);
+            if ((tamTru is not null && !permissions.Contains(ActionNames.KHACH_THUE_CAP_NHAT_TAM_TRU)) ||
+                (phongId is not null && phongId != currentRoom && !permissions.Contains(ActionNames.KHACH_THUE_CHUYEN_PHONG)))
+                throw new NotFoundOrDeniedException();
+        }
         if (phongId is not null && phongId != currentRoom)
         {
             var room = await _rooms.RoomByIdAsync(phongId.Value) ?? throw new NotFoundOrDeniedException();

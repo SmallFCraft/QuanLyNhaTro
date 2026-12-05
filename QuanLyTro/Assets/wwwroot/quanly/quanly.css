@@ -67,6 +67,15 @@ body.glass-role-compat .legacy-panes .btn-danger {
 body.glass-role-compat .legacy-panes .btn-outline:hover { background: #fff; }
 body.glass-role-compat .legacy-panes .btn-danger { background: var(--red-bg); color: var(--red-text); border-color: var(--red-border); }
 body.glass-role-compat .legacy-panes .btn:disabled { opacity: .45; cursor: not-allowed; }
+.manager-pane .btn[hidden] { display: none; }
+.manager-pane .btn svg { flex: none; }
+#manager-permissions-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+#manager-permissions-bar p { margin: 0; }
+.manager-row-choice {
+  min-height: 32px; border: 0; border-radius: 4px; background: transparent; color: inherit;
+  font: inherit; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer;
+}
+.manager-row-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 body.glass-role-compat .legacy-panes .fas { display: inline-block; width: 1.1em; text-align: center; font-style: normal; font-family: var(--font-sans); }
 body.glass-role-compat .legacy-panes .fas::before { display: inline-block; }
 body.glass-role-compat .legacy-panes .fa-plus::before,

@@ -170,10 +170,12 @@
       <!-- TENANTS -->
 <div id="tab-khach_thue" hidden>
         <div class="toolbar">
-          <label style="color:var(--muted);font-size:11.5px">Phòng</label>
-          <select class="inp" id="tenant-room" style="width:170px" onchange="loadTenants()"></select>
-          <input class="inp" id="tenant-search" placeholder="Tìm tên / CCCD / SĐT…" style="width:220px" oninput="timKiemNguoiThue(this.value)">
-          <button class="btn btn-primary btn-sm" onclick="addTenant()"><i class="fas fa-user-plus"></i> Thêm</button>
+          <label for="tenant-room" style="color:var(--muted);font-size:11.5px">Phòng</label>
+          <select class="inp" id="tenant-room" style="width:170px" onchange="renderTenantRows()"></select>
+          <label for="tenant-residence" style="color:var(--muted);font-size:11.5px">Tạm trú</label>
+          <select class="inp" id="tenant-residence" onchange="renderTenantRows()"><option value="">Tất cả</option><option value="true">Đã nộp</option><option value="false">Chưa nộp</option></select>
+          <input class="inp" id="tenant-search" aria-label="Tìm người thuê theo tên, CCCD hoặc SĐT" placeholder="Tìm tên / CCCD / SĐT…" style="width:220px" oninput="timKiemNguoiThue(this.value)">
+          <button class="btn btn-primary btn-sm" onclick="addTenant()"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M15 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM6 10V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg> Thêm</button>
           <span class="spacer"></span>
           <span style="font-size:10.5px;color:var(--dim)"><i class="fas fa-key" style="color:var(--terracotta)"></i> Mật khẩu mặc định = 6 số cuối CCCD</span>
         </div>
@@ -198,10 +200,10 @@
         <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span></span></div>
         </div>
         <div class="rowbn">
-          <button class="btn btn-outline btn-sm" onclick="editTenant(selectedTenantId())"><i class="fas fa-edit"></i> Sửa</button>
-          <button class="btn btn-outline btn-sm" onclick="moveTenant(selectedTenantId())"><i class="fas fa-arrows-alt-h"></i> Chuyển phòng</button>
-          <button class="btn btn-outline btn-sm" onclick="checkoutTenant(selectedTenantId())"><i class="fas fa-sign-out-alt"></i> Trả phòng</button>
-          <button class="btn btn-danger btn-sm" onclick="deleteTenant(selectedTenantId())"><i class="fas fa-user-slash"></i> Xóa hồ sơ</button>
+          <button class="btn btn-outline btn-sm" id="btn-edit-tenant" onclick="editTenant(selectedTenantId())" disabled title="Chọn một người thuê trong bảng để sửa"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg> Sửa</button>
+          <button class="btn btn-outline btn-sm" id="btn-move-tenant" onclick="moveTenant(selectedTenantId())" disabled title="Chọn một người thuê trong bảng để chuyển phòng"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M7 11l-4 4 4 4v-3h7v-2H7v-3zm14-2-4-4v3h-7v2h7v3l4-4z"/></svg> Chuyển phòng</button>
+          <button class="btn btn-outline btn-sm" id="btn-checkout-tenant" onclick="checkoutTenant(selectedTenantId())" disabled title="Chọn một người thuê trong bảng để trả phòng"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M10.09 15.59 11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67l-1.58 1.59zM19 3H5a2 2 0 0 0-2 2v4h2V5h14v14H5v-4H3v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z"/></svg> Trả phòng</button>
+          <button class="btn btn-danger btn-sm" id="btn-delete-tenant" onclick="deleteTenant(selectedTenantId())" disabled title="Chọn một người thuê trong bảng để xóa (chỉ hồ sơ đã trả phòng)"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg> Xóa hồ sơ</button>
         </div>
       </div>
 

@@ -13,12 +13,20 @@ public static class DefaultPermissions
     private static readonly Dictionary<VaiTroNguoiDung, HashSet<string>> Matrix = BuildMatrix();
 
     public static bool Allowed(VaiTroNguoiDung role, string action) =>
-        Matrix.TryGetValue(role, out var set) && set.Contains(action);
+        action == ActionNames.PHAN_QUYEN_CUA_TOI || Matrix.TryGetValue(role, out var set) && set.Contains(action);
 
     public static bool IsRegisteredAction(string action) => AllActions.Contains(action);
 
     public static IReadOnlyCollection<string> ActionsFor(VaiTroNguoiDung role) =>
         Matrix.TryGetValue(role, out var set) ? set.ToArray() : Array.Empty<string>();
+
+    /// <summary>Trần hành động mà chủ trọ có thể cấp cho vai trò: mặc định + quyền cộng thêm đã duyệt.</summary>
+    public static IReadOnlyCollection<string> SupportedActionsFor(VaiTroNguoiDung role)
+    {
+        var set = new HashSet<string>(ActionsFor(role), StringComparer.Ordinal);
+        if (role == VaiTroNguoiDung.QuanLy) set.Add(ActionNames.PHONG_XOA);
+        return set;
+    }
 
     public static IReadOnlyCollection<string> AllActionNames => AllActions;
 
@@ -36,7 +44,7 @@ public static class DefaultPermissions
         var m = new Dictionary<VaiTroNguoiDung, HashSet<string>>();
 
         // ChuTro: moi hanh dong dang ky trong ActionNames (bypass quan tri theo spec M1 §4).
-        m[VaiTroNguoiDung.ChuTro] = new HashSet<string>(all, StringComparer.Ordinal);
+        m[VaiTroNguoiDung.ChuTro] = new HashSet<string>(all.Where(a => a != ActionNames.PHAN_QUYEN_CUA_TOI), StringComparer.Ordinal);
 
         // QuanLy: nghiep vu khu/phong/nguoi thue + tai khoan ca nhan; KHONG quan tri tai khoan,
         // KHONG phan quyen, KHONG cau hinh day du, KHONG bat ky action doanh thu (M5 se deny o router).

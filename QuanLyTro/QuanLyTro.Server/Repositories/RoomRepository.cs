@@ -40,5 +40,7 @@ public sealed class RoomRepository
             new { s = soPhong, g = giaThue, n = soNguoiToiDa, m = moTa, tt = trangThai, id });
 
     public Task<int> DeletePhongAsync(int id) =>
-        _db.ExecuteAsync("DELETE FROM phong WHERE id = @id", new { id });
+        _db.ExecuteAsync(@"DELETE FROM phong WHERE id = @id
+            AND NOT EXISTS (SELECT 1 FROM dat_lich_xem_phong d WHERE d.phong_id = phong.id)
+            AND NOT EXISTS (SELECT 1 FROM lich_kiem_tra l WHERE l.phong_id = phong.id)", new { id });
 }

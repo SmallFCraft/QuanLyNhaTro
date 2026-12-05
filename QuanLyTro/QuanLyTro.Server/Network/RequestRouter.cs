@@ -66,12 +66,9 @@ public sealed class RequestRouter
 
     private async Task<bool> RoleAllowsAsync(VaiTroNguoiDung role, string action)
     {
-        if (!DefaultPermissions.IsRegisteredAction(action) ||
-            (role == VaiTroNguoiDung.CongAn && !DefaultPermissions.Allowed(role, action))) return false;
-        var rows = await _db.QueryAsync("SELECT hanh_dong FROM quyen_vai_tro WHERE vai_tro=@v", new { v = role.ToString() });
-        if (rows.Count > 0) return rows.Any(r => (string)r["hanh_dong"]! == action);
-        var custom = await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro_tuy_chinh WHERE vai_tro=@v", new { v = role.ToString() });
-        return custom > 0 ? false : DefaultPermissions.Allowed(role, action);
+        if (!DefaultPermissions.IsRegisteredAction(action)) return false;
+        if (action == ActionNames.PHAN_QUYEN_CUA_TOI) return true;
+        return (await AccountService.EffectiveActionsAsync(_db, role)).Contains(action);
     }
 
     public async Task<ResponsePacket> HandleAsync(RequestPacket packet, ClientContext ctx)
@@ -123,6 +120,7 @@ public sealed class RequestRouter
                 ActionNames.TAI_KHOAN_MO_KHOA => await _accounts.UnlockAsync(session!, packet.Data),
                 ActionNames.TAI_KHOAN_DAT_LAI_MAT_KHAU => await _accounts.ResetPasswordAsync(session!, packet.Data),
                 ActionNames.TAI_KHOAN_XOA => await _accounts.DeleteAsync(session!, packet.Data),
+                ActionNames.PHAN_QUYEN_CUA_TOI => await _accounts.GetMyPermissionsAsync(session!),
                 ActionNames.PHAN_QUYEN_LAY_MA_TRAN => await _accounts.GetPermissionMatrixAsync(session!),
                 ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO => await _accounts.UpdateRolePermissionsAsync(session!, packet.Data),
                 ActionNames.CAU_HINH_LAY => await _accounts.GetConfigAsync(session!, withSecret: false),

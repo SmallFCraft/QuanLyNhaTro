@@ -245,6 +245,49 @@ public sealed class AccountService
 
     // ---- Phân quyền ----
 
+    /// <summary>
+    /// Quyền hiệu lực của vai trò: dòng tùy chỉnh ∩ trần hỗ trợ; vai trò đã tùy chỉnh mà không còn
+    /// dòng nào thì rỗng; chưa tùy chỉnh thì dùng mặc định. Quyền tự xem luôn bật.
+    /// </summary>
+    public static async Task<HashSet<string>> EffectiveActionsAsync(Database db, VaiTroNguoiDung role)
+    {
+        var rows = await db.QueryAsync("SELECT hanh_dong FROM quyen_vai_tro WHERE vai_tro=@v", new { v = role.ToString() });
+        var supported = DefaultPermissions.SupportedActionsFor(role);
+        HashSet<string> result;
+        if (rows.Count > 0)
+        {
+            result = rows.Select(r => (string)r["hanh_dong"]!)
+                .Where(supported.Contains)
+                .ToHashSet(StringComparer.Ordinal);
+        }
+        else
+        {
+            var custom = await db.ScalarT<int>(
+                "SELECT COUNT(*) FROM quyen_vai_tro_tuy_chinh WHERE vai_tro=@v", new { v = role.ToString() });
+            result = custom > 0
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : new HashSet<string>(DefaultPermissions.ActionsFor(role), StringComparer.Ordinal);
+        }
+        result.Add(ActionNames.PHAN_QUYEN_CUA_TOI);
+        return result;
+    }
+
+    public async Task<object> GetMyPermissionsAsync(SessionInfo session)
+    {
+        var quyen = await EffectiveActionsAsync(_db, session.VaiTro);
+        return new MyPermissionsDto(
+            session.VaiTro.ToString(),
+            session.KhuTroId,
+            quyen.OrderBy(a => a, StringComparer.Ordinal).ToArray(),
+            DefaultPermissions.SupportedActionsFor(session.VaiTro).OrderBy(a => a, StringComparer.Ordinal).ToArray());
+    }
+
+    private sealed record MyPermissionsDto(
+        string VaiTro,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)] int? KhuTroId,
+        string[] Quyen,
+        string[] HoTro);
+
     public async Task<object> GetPermissionMatrixAsync(SessionInfo session)
     {
         var seeded = await _db.QueryAsync("SELECT vai_tro, hanh_dong FROM quyen_vai_tro");
@@ -262,7 +305,10 @@ public sealed class AccountService
             })
             .Where(x => x.hanhDong.Length > 0)
             .ToArray();
-        return new { macDinh, hieuLuc = effective, vaiTroTuyChinh = customizedRoles };
+        var hoTro = Enum.GetValues<VaiTroNguoiDung>()
+            .Select(v => new { vaiTro = v.ToString(), hanhDong = DefaultPermissions.SupportedActionsFor(v).ToArray() })
+            .ToArray();
+        return new { macDinh, hieuLuc = effective, vaiTroTuyChinh = customizedRoles, hoTro };
     }
 
     public async Task<object> UpdateRolePermissionsAsync(SessionInfo session, JsonElement data)
@@ -276,27 +322,48 @@ public sealed class AccountService
         var grants = data.TryGetProperty("capQuyen", out var grantEl) && grantEl.ValueKind == JsonValueKind.Array
             ? grantEl.EnumerateArray().Select(a => a.GetString()).OfType<string>().Where(a => a.Length > 0).ToArray()
             : Array.Empty<string>();
-        if (role == VaiTroNguoiDung.CongAn && grants.Any(action => !DefaultPermissions.Allowed(role, action)))
-            throw new BusinessRuleException("Công an chỉ được cấp quyền tra cứu, xuất báo cáo và quản lý tài khoản của mình.");
-        // Validate the protected role before persisting its customized marker.
-        if (role == VaiTroNguoiDung.ChuTro &&
-            revocations.Any(action => action == ActionNames.DANG_NHAP || action == ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO))
+        var supported = DefaultPermissions.SupportedActionsFor(role);
+        if (grants.Any(action => !supported.Contains(action)))
+            throw new BusinessRuleException("Vai trò không hỗ trợ một hoặc nhiều quyền được cấp.");
+        if (revocations.Contains(ActionNames.PHAN_QUYEN_CUA_TOI))
+            throw new BusinessRuleException("Không thể thu hồi quyền xem quyền của chính mình.");
+        if (role == VaiTroNguoiDung.ChuTro && revocations.Any(action => action is
+            ActionNames.DANG_NHAP or ActionNames.PHAN_QUYEN_LAY_MA_TRAN or ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO))
             throw new BusinessRuleException("Không thể thu hồi quyền nền của Chủ trọ.");
-        if (await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro_tuy_chinh WHERE vai_tro=@v", new { v = vaiTro }) == 0 &&
-            await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro WHERE vai_tro=@v", new { v = vaiTro }) == 0)
-            foreach (var action in DefaultPermissions.ActionsFor(role))
-                await _db.ExecuteAsync(
-                    "INSERT IGNORE INTO quyen_vai_tro (vai_tro, hanh_dong) VALUES (@v, @a)",
-                    new { v = vaiTro, a = action });
-        await _db.ExecuteAsync("INSERT INTO quyen_vai_tro_tuy_chinh (vai_tro) VALUES (@v) ON DUPLICATE KEY UPDATE ngay_cap_nhat=NOW()", new { v = vaiTro });
-        foreach (var action in revocations)
-            await _db.ExecuteAsync(
-                "DELETE FROM quyen_vai_tro WHERE vai_tro = @v AND hanh_dong = @a",
-                new { v = vaiTro, a = action });
-        foreach (var action in grants)
-            await _db.ExecuteAsync(
-                "INSERT IGNORE INTO quyen_vai_tro (vai_tro, hanh_dong) VALUES (@v, @a)",
-                new { v = vaiTro, a = action });
+
+        var (conn, tx) = await _db.BeginAsync();
+        await using (conn)
+        await using (tx)
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.Parameters.AddWithValue("@v", vaiTro);
+            cmd.Parameters.AddWithValue("@a", "");
+            cmd.CommandText = @"SELECT (SELECT COUNT(*) FROM quyen_vai_tro_tuy_chinh WHERE vai_tro=@v)
+                + (SELECT COUNT(*) FROM quyen_vai_tro WHERE vai_tro=@v)";
+            if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 0)
+                foreach (var action in DefaultPermissions.ActionsFor(role))
+                {
+                    cmd.CommandText = "INSERT IGNORE INTO quyen_vai_tro (vai_tro, hanh_dong) VALUES (@v, @a)";
+                    cmd.Parameters["@a"].Value = action;
+                    await cmd.ExecuteNonQueryAsync();
+                }
+            cmd.CommandText = "INSERT INTO quyen_vai_tro_tuy_chinh (vai_tro) VALUES (@v) ON DUPLICATE KEY UPDATE ngay_cap_nhat=NOW()";
+            await cmd.ExecuteNonQueryAsync();
+            foreach (var action in revocations)
+            {
+                cmd.CommandText = "DELETE FROM quyen_vai_tro WHERE vai_tro=@v AND hanh_dong=@a";
+                cmd.Parameters["@a"].Value = action;
+                await cmd.ExecuteNonQueryAsync();
+            }
+            foreach (var action in grants)
+            {
+                cmd.CommandText = "INSERT IGNORE INTO quyen_vai_tro (vai_tro, hanh_dong) VALUES (@v, @a)";
+                cmd.Parameters["@a"].Value = action;
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await tx.CommitAsync();
+        }
         return new { ok = true };
     }
 

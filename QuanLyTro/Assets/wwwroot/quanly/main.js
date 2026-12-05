@@ -11,6 +11,54 @@ document.addEventListener('DOMContentLoaded', async () => {
   let cachedRooms = [];
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
 
+  let managerPerms = null;
+  const managerSiteId = () => managerPerms?.khuTroId ?? null;
+  const managerCan = code => managerSiteId() !== null && managerPerms.quyen.includes(code);
+  const roomsInManagerScope = rooms => rooms.filter(r => {
+    const khuTroId = r.khuTroId ?? r.khu_tro_id;
+    return managerSiteId() === null || khuTroId == null || Number(khuTroId) === managerSiteId();
+  });
+  const editIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg>';
+
+  async function loadManagerPermissions() {
+    managerPerms = null;
+    syncManagerButtons();
+    try {
+      const res = await window.bridge.call('PHAN_QUYEN_CUA_TOI');
+      if (res?.vaiTro === 'QuanLy' && Array.isArray(res.quyen) &&
+          (res.khuTroId === null || (Number.isInteger(res.khuTroId) && res.khuTroId > 0))) managerPerms = res;
+    } catch { /* Keep permission-dependent actions hidden. */ }
+    const status = document.getElementById('manager-permissions-status');
+    if (status) {
+      status.hidden = managerPerms !== null;
+      status.textContent = managerPerms ? '' : 'Chưa tải được quyền thao tác.';
+    }
+    const retry = document.getElementById('btn-permissions-retry');
+    if (retry) retry.hidden = managerPerms !== null;
+    const note = document.getElementById('room-delete-note');
+    if (note) note.hidden = !managerSiteId() || managerCan('PHONG_XOA');
+    syncManagerButtons();
+  }
+
+  const managerButtons = [
+    ['btn-add-room', 'PHONG_THEM'],
+    ['btn-edit-room', 'PHONG_CAP_NHAT', 'room'],
+    ['btn-del-room', 'PHONG_XOA', 'room'],
+    ['btn-edit-tenant', 'KHACH_THUE_CAP_NHAT', 'tenant'],
+    ['btn-move-tenant', 'KHACH_THUE_CHUYEN_PHONG', 'tenant'],
+    ['btn-checkout-tenant', 'KHACH_THUE_TRA_PHONG', 'tenant'],
+  ];
+  let managerWritePending = false;
+  function syncManagerButtons() {
+    for (const [id, action, selection] of managerButtons) {
+      const btn = document.getElementById(id);
+      if (!btn) continue;
+      btn.hidden = !managerCan(action);
+      btn.disabled = btn.hidden || managerWritePending || deletingRoom ||
+        (selection === 'room' && selectedRoomId === null) || (selection === 'tenant' && selectedManagerTenantId === null);
+    }
+  }
+
   const LOAI_DX_LABEL = {
     ChamDutHopDong: 'Chấm dứt HĐ',
     SuaGia: 'Sửa giá',
@@ -101,10 +149,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function selectManagerRoom(id) {
     selectedRoomId = managerRooms.some(r => Number(r.id) === Number(id)) ? Number(id) : null;
-    document.getElementById('phong-body')?.querySelectorAll('tr[data-id]').forEach(tr =>
-      tr.classList.toggle('sel', Number(tr.dataset.id) === selectedRoomId));
-    const edit = document.getElementById('btn-edit-room');
-    if (edit) edit.disabled = selectedRoomId === null;
+    updateManagerRowSelection('phong-body', selectedRoomId);
+    syncManagerButtons();
+  }
+
+  function updateManagerRowSelection(bodyId, selectedId) {
+    document.getElementById(bodyId)?.querySelectorAll('tr[data-id]').forEach(tr => {
+      const selected = Number(tr.dataset.id) === selectedId;
+      tr.classList.toggle('sel', selected);
+      tr.querySelector('.manager-row-choice')?.setAttribute('aria-pressed', String(selected));
+    });
   }
 
   async function renderManagerRooms() {
@@ -119,7 +173,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const result = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
       if (request !== roomsRequest) return;
-      managerRooms = result;
+      managerRooms = roomsInManagerScope(result);
       selectedRoomId = selection;
       const q = (document.getElementById('room-search')?.value || '').toLowerCase().trim();
       const filter = document.getElementById('room-trang_thai')?.value || '';
@@ -134,13 +188,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const label = st === 'DaThue' ? 'Đang thuê' : st === 'BaoTri' ? 'Bảo trì' : 'Phòng trống';
         const cls = st === 'DaThue' ? 'rent' : st === 'BaoTri' ? 'warn' : 'avail';
         return `<tr data-id="${id}" class="${selectedRoomId === id ? 'sel' : ''}" onclick="selectManagerRoom(${id})">
-          <td><b>${esc(r.soPhong ?? r.so_phong ?? '')}</b></td>
+          <td><button type="button" class="manager-row-choice" aria-pressed="${selectedRoomId === id}" onclick="event.stopPropagation();selectManagerRoom(${id})">${esc(r.soPhong ?? r.so_phong ?? '')}</button></td>
           <td class="num">${fmtMoney(r.giaThue ?? r.gia_thue)}</td>
           <td class="num">${esc(r.soNguoiToiDa ?? r.so_nguoi_toi_da ?? '')}</td>
           <td class="num">${esc(r.soNguoiHienTai ?? 0)}/${esc(r.soNguoiToiDa ?? '')}</td>
           <td><span class="tag ${cls}">${label}</span></td>
           <td>${esc(r.moTa ?? r.mo_ta ?? '')}</td>
-          <td><button class="btn btn-outline btn-sm" aria-label="Sửa phòng ${esc(r.soPhong ?? r.so_phong ?? '')}" onclick="event.stopPropagation();editSelectedManagerRoom(${id})"><i class="fas fa-edit" aria-hidden="true"></i></button></td>
+          <td>${managerCan('PHONG_CAP_NHAT') ? `<button type="button" class="btn btn-outline btn-sm" aria-label="Sửa phòng ${esc(r.soPhong ?? r.so_phong ?? '')}" onclick="event.stopPropagation();editSelectedManagerRoom(${id})">${editIcon}</button>` : '—'}</td>
         </tr>`;
       }).join('') || managerTableState(7, q || filter
         ? 'Không có phòng phù hợp với bộ lọc. Hãy đổi từ khóa hoặc trạng thái.'
@@ -157,42 +211,101 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  function managerRoomValues(v) {
+    const soPhong = String(v.soPhong ?? '').trim();
+    const giaThue = Number(v.giaThue);
+    const soNguoiToiDa = Number(v.soNguoiToiDa);
+    if (!soPhong) throw Error('Vui lòng nhập số phòng.');
+    if (!Number.isFinite(giaThue) || giaThue <= 0) throw Error('Giá thuê phải là số lớn hơn 0.');
+    if (!Number.isInteger(soNguoiToiDa) || soNguoiToiDa <= 0 || soNguoiToiDa > 2147483647)
+      throw Error('Sức chứa phải là số nguyên dương hợp lệ.');
+    return { soPhong, giaThue, soNguoiToiDa, moTa: String(v.moTa ?? '').trim() };
+  }
+
+  function managerRoomFields(room) {
+    return [
+      { name: 'soPhong', label: 'Số phòng', value: room?.soPhong ?? room?.so_phong ?? '', required: true },
+      { name: 'giaThue', label: 'Giá thuê (đ)', type: 'number', value: room?.giaThue ?? room?.gia_thue ?? '', required: true },
+      { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: room?.soNguoiToiDa ?? room?.so_nguoi_toi_da ?? 2, required: true },
+      { name: 'moTa', label: 'Mô tả', type: 'textarea', value: room?.moTa ?? room?.mo_ta ?? '' },
+    ];
+  }
+
+  function addManagerRoom() {
+    const khuTroId = managerSiteId();
+    if (!managerCan('PHONG_THEM') || !khuTroId) { UIChrome.showToast('Cần quyền thêm phòng và khu được phân công.'); return; }
+    openModal({
+      title: 'Thêm phòng trong khu được phân công', fields: managerRoomFields(),
+      onSubmit: async v => {
+        if (!managerCan('PHONG_THEM') || managerSiteId() !== khuTroId) throw Error('Quyền thao tác hoặc khu phụ trách đã thay đổi.');
+        await window.bridge.call('PHONG_THEM', { khuTroId, ...managerRoomValues(v) });
+        UIChrome.showToast('Đã thêm phòng.');
+        selectManagerRoom(null);
+        await renderManagerRooms();
+      },
+    });
+  }
+
   function editSelectedManagerRoom(roomId) {
-    const targetId = Number.isFinite(Number(roomId)) ? Number(roomId) : selectedRoomId;
+    if (!managerCan('PHONG_CAP_NHAT')) { UIChrome.showToast('Chủ trọ chưa cấp quyền sửa phòng.'); return; }
+    const targetId = roomId == null ? selectedRoomId : Number(roomId);
     const room = managerRooms.find(r => Number(r.id) === targetId);
     if (!room) { UIChrome.showToast('Vui lòng chọn một phòng.'); return; }
     selectManagerRoom(Number(room.id));
     openModal({
       title: 'Sửa phòng ' + (room.soPhong ?? room.so_phong),
-      fields: [
-        { name: 'soPhong', label: 'Số phòng', type: 'text', value: room.soPhong ?? room.so_phong ?? '', required: true },
-        { name: 'giaThue', label: 'Giá thuê (đ)', type: 'number', value: room.giaThue ?? room.gia_thue ?? 0, required: true },
-        { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: room.soNguoiToiDa ?? room.so_nguoi_toi_da ?? 2, required: true },
+      fields: [...managerRoomFields(room),
         { name: 'trangThai', label: 'Trạng thái', type: 'select', value: room.trangThai ?? room.trang_thai ?? 'Trong', options: [
-          { value: 'Trong', label: 'Phòng trống' }, { value: 'DaThue', label: 'Đang thuê' }, { value: 'BaoTri', label: 'Bảo trì' }] }
-      ],
+          { value: 'Trong', label: 'Phòng trống' }, { value: 'DaThue', label: 'Đang thuê' }, { value: 'BaoTri', label: 'Bảo trì' }] }],
       onSubmit: async v => {
-        await window.bridge.call('PHONG_CAP_NHAT', {
-          phongId: Number(room.id), soPhong: v.soPhong, giaThue: Number(v.giaThue),
-          soNguoiToiDa: Number(v.soNguoiToiDa), trangThai: v.trangThai
-        });
+        if (!managerCan('PHONG_CAP_NHAT')) throw Error('Chủ trọ chưa cấp quyền sửa phòng.');
+        if (!['Trong', 'DaThue', 'BaoTri'].includes(v.trangThai)) throw Error('Trạng thái phòng không hợp lệ.');
+        await window.bridge.call('PHONG_CAP_NHAT', { phongId: Number(room.id), ...managerRoomValues(v), trangThai: v.trangThai });
         UIChrome.showToast('Đã cập nhật phòng.');
         await renderManagerRooms();
       }
     });
   }
 
+  let deletingRoom = false;
+  async function deleteSelectedManagerRoom() {
+    if (deletingRoom) return;
+    if (!managerCan('PHONG_XOA') || !managerSiteId()) { UIChrome.showToast('Chủ trọ phải cấp quyền xóa phòng trong khu được phân công.'); return; }
+    const room = managerRooms.find(r => Number(r.id) === selectedRoomId);
+    if (!room) { UIChrome.showToast('Vui lòng chọn một phòng.'); return; }
+    deletingRoom = true;
+    syncManagerButtons();
+    try {
+      if (!await confirmDialog(`Xóa phòng ${room.soPhong ?? room.so_phong}? Chỉ xóa được phòng không còn cư dân và hợp đồng mở.`)) return;
+      await window.bridge.call('PHONG_XOA', { phongId: Number(room.id) });
+      UIChrome.showToast('Đã xóa phòng.');
+      selectManagerRoom(null);
+      await renderManagerRooms();
+    } catch (e) { UIChrome.showToast(e.message); }
+    finally { deletingRoom = false; syncManagerButtons(); }
+  }
+
   let managerTenants = [];
+  let selectedManagerTenantId = null;
+  let managerTenantRooms = [];
   let tenantsRequest = 0;
+  function selectManagerTenant(id) {
+    selectedManagerTenantId = managerTenants.some(t => Number(t.id) === Number(id)) ? Number(id) : null;
+    updateManagerRowSelection('khach_thue-body', selectedManagerTenantId);
+    syncManagerButtons();
+  }
   async function renderManagerTenants() {
     const body = document.getElementById('khach_thue-body');
     if (!body) return;
     const request = ++tenantsRequest;
+    const selection = selectedManagerTenantId;
     managerTenants = [];
+    managerTenantRooms = [];
+    selectManagerTenant(null);
     set('tenant-count', 'Đang tải…');
     body.innerHTML = managerTableState(10, 'Đang tải người thuê…');
     try {
-      const rooms = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
+      const rooms = roomsInManagerScope(await window.bridge.call('PHONG_LAY_TAT_CA', {}) || []);
       if (request !== tenantsRequest) return;
       // ponytail: API đọc theo phòng nên dùng N+1; thêm endpoint theo khu nếu số phòng lớn.
       // Không gọi phongId=0: danh sách chưa gán phòng hiện không có ranh giới khu.
@@ -202,6 +315,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }));
       if (request !== tenantsRequest) return;
       managerTenants = lists.flat();
+      managerTenantRooms = rooms;
       const roomFilter = document.getElementById('tenant-room');
       if (roomFilter) {
         const keep = roomFilter.value;
@@ -210,18 +324,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         roomFilter.value = rooms.some(r => String(r.id) === keep) ? keep : '';
       }
       const q = (document.getElementById('tenant-search')?.value || '').toLowerCase().trim();
+      const tamTru = document.getElementById('tenant-tam-tru')?.value || '';
       const rows = managerTenants.filter(t => (!roomFilter?.value || String(t.phongId) === roomFilter.value) &&
+        (!tamTru || t.daDangKyTamTru === (tamTru === 'true')) &&
         (!q || [t.hoTen, t.cccd, t.soDienThoai].some(v => String(v ?? '').toLowerCase().includes(q))));
-      body.innerHTML = rows.map(t => `<tr data-id="${Number(t.id)}">
+      selectedManagerTenantId = rows.some(t => Number(t.id) === selection) ? selection : null;
+      body.innerHTML = rows.map(t => `<tr data-id="${Number(t.id)}" class="${selectedManagerTenantId === Number(t.id) ? 'sel' : ''}" onclick="selectManagerTenant(${Number(t.id)})">
         <td>${esc(t.soPhong ?? '—')}</td><td><span class="tag done">Đang thuê</span></td>
-        <td><b>${esc(t.hoTen ?? '')}</b></td><td class="mono">${esc(t.cccd ?? '')}</td>
-        <td class="mono">${esc(t.ngaySinh ?? '')}</td><td class="mono">${esc(t.soDienThoai ?? '')}</td>
-        <td>${esc(t.queQuan ?? '')}</td><td><span class="tag done">Hoạt động</span></td>
-        <td><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span></td>
-        <td><button class="btn btn-outline btn-sm" aria-label="Đặt lại mật khẩu cho ${esc(t.hoTen ?? '')}" onclick="resetTenantPasswordUI(${Number(t.id)})"><i class="fas fa-key" aria-hidden="true"></i></button></td>
-      </tr>`).join('') || managerTableState(10, q || roomFilter?.value
-        ? 'Không có người thuê phù hợp với bộ lọc. Hãy đổi phòng hoặc từ khóa.'
+        <td><button type="button" class="manager-row-choice" aria-pressed="${selectedManagerTenantId === Number(t.id)}" onclick="event.stopPropagation();selectManagerTenant(${Number(t.id)})">${esc(t.hoTen ?? '')}</button></td><td class="mono">${esc(t.cccd ?? '')}</td>
+        <td class="mono">${esc(fmtDateOnly(t.ngaySinh))}</td><td class="mono">${esc(t.soDienThoai ?? '')}</td>
+        <td>${esc(t.queQuan ?? '')}</td><td>${typeof t.biKhoa === 'boolean' ? `<span class="tag ${t.biKhoa ? 'bad' : 'done'}" title="${esc(t.biKhoa ? t.lyDoKhoa ?? '' : '')}">${t.biKhoa ? 'Đã khóa' : 'Hoạt động'}</span>` : '—'}</td>
+        <td><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span>${managerCan('KHACH_THUE_CAP_NHAT_TAM_TRU') ? `<button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation();updateManagerTenantTamTru(${Number(t.id)})">${editIcon} Đổi trạng thái nội bộ</button>` : ''}</td>
+        <td>${managerCan('TAI_KHOAN_DAT_LAI_MAT_KHAU') ? `<button type="button" class="btn btn-outline btn-sm" aria-label="Đặt lại mật khẩu cho ${esc(t.hoTen ?? '')}" onclick="event.stopPropagation();resetTenantPasswordUI(${Number(t.id)})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="m12 12 9 9m-3-3 3-3m-6 0 3-3"/></svg></button>` : '—'}</td>
+      </tr>`).join('') || managerTableState(10, q || roomFilter?.value || tamTru
+        ? 'Không có người thuê phù hợp với bộ lọc. Hãy đổi phòng, tạm trú hoặc từ khóa.'
         : 'Chưa có người thuê trong khu.');
+      syncManagerButtons();
       const count = document.getElementById('tenant-count');
       if (count) count.textContent = `Tổng: ${rows.length} bản ghi`;
     } catch (e) {
@@ -231,7 +349,97 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  function managerTenantForAction(action, id = selectedManagerTenantId) {
+    if (!managerCan(action)) { UIChrome.showToast('Chủ trọ chưa cấp quyền thực hiện thao tác này.'); return null; }
+    const tenant = managerTenants.find(t => Number(t.id) === Number(id));
+    if (!tenant) UIChrome.showToast('Vui lòng chọn người thuê trong bảng.');
+    return tenant;
+  }
+
+  function editSelectedManagerTenant() {
+    const t = managerTenantForAction('KHACH_THUE_CAP_NHAT');
+    if (!t) return;
+    openModal({
+      title: 'Sửa hồ sơ — ' + t.hoTen,
+      fields: [
+        { name: 'hoTen', label: 'Họ tên', value: t.hoTen ?? '', required: true },
+        { name: 'ngaySinh', label: 'Ngày sinh', type: 'date', value: (t.ngaySinh ?? '').slice(0, 10), required: true },
+        { name: 'cccd', label: 'CCCD (12 số)', value: t.cccd ?? '', required: true },
+        { name: 'soDienThoai', label: 'Số điện thoại', type: 'tel', value: t.soDienThoai ?? '', required: true },
+        { name: 'queQuan', label: 'Quê quán', value: t.queQuan ?? '', required: true },
+        { name: 'noiLamViec', label: 'Nơi học / làm', value: t.noiLamViec ?? '' },
+      ],
+      onSubmit: async v => {
+        if (!managerCan('KHACH_THUE_CAP_NHAT')) throw Error('Chủ trọ chưa cấp quyền sửa hồ sơ.');
+        const payload = { taiKhoanId: Number(t.id) };
+        for (const name of ['hoTen', 'ngaySinh', 'cccd', 'soDienThoai', 'queQuan', 'noiLamViec']) payload[name] = String(v[name] ?? '').trim();
+        if (!payload.hoTen || !payload.queQuan) throw Error('Vui lòng nhập họ tên và quê quán.');
+        if (!/^\d{12}$/.test(payload.cccd)) throw Error('CCCD phải gồm đúng 12 chữ số.');
+        if (!/^[+\d]{9,15}$/.test(payload.soDienThoai)) throw Error('Số điện thoại không hợp lệ.');
+        const birth = new Date(payload.ngaySinh + 'T00:00:00');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.ngaySinh) || !Number.isFinite(birth.getTime()) || birth >= new Date())
+          throw Error('Ngày sinh phải là ngày trong quá khứ.');
+        await window.bridge.call('KHACH_THUE_CAP_NHAT', payload);
+        UIChrome.showToast('Đã cập nhật hồ sơ.');
+        await renderManagerTenants();
+      },
+    });
+  }
+
+  function moveSelectedManagerTenant() {
+    const t = managerTenantForAction('KHACH_THUE_CHUYEN_PHONG');
+    if (!t) return;
+    const targets = managerTenantRooms.filter(r => Number(r.id) !== Number(t.phongId) &&
+      (r.trangThai ?? r.trang_thai) !== 'BaoTri' && (r.soNguoiHienTai ?? 0) < r.soNguoiToiDa);
+    if (!targets.length) { UIChrome.showToast('Không còn phòng đủ chỗ trong khu được phân công.'); return; }
+    openModal({
+      title: 'Chuyển phòng — ' + t.hoTen,
+      fields: [{ name: 'phongId', label: 'Phòng mới trong khu phụ trách', type: 'select', value: String(targets[0].id),
+        options: targets.map(r => ({ value: String(r.id), label: r.soPhong ?? r.so_phong ?? String(r.id) })) }],
+      onSubmit: async v => {
+        if (!managerCan('KHACH_THUE_CHUYEN_PHONG')) throw Error('Chủ trọ chưa cấp quyền chuyển phòng.');
+        const phongIdMoi = Number(v.phongId);
+        if (!targets.some(r => Number(r.id) === phongIdMoi)) throw Error('Vui lòng chọn phòng mới trong danh sách.');
+        await window.bridge.call('KHACH_THUE_CHUYEN_PHONG', { taiKhoanId: Number(t.id), phongIdMoi });
+        UIChrome.showToast('Đã chuyển phòng.');
+        selectManagerTenant(null);
+        await renderManagerTenants();
+      },
+    });
+  }
+
+  async function checkoutSelectedManagerTenant() {
+    if (managerWritePending) return;
+    const t = managerTenantForAction('KHACH_THUE_TRA_PHONG');
+    if (!t) return;
+    managerWritePending = true;
+    syncManagerButtons();
+    try {
+      if (!await confirmDialog(`Cho ${t.hoTen} trả phòng ${t.soPhong}? Lịch sử cư trú vẫn được giữ lại.`)) return;
+      await window.bridge.call('KHACH_THUE_TRA_PHONG', { taiKhoanId: Number(t.id) });
+      UIChrome.showToast('Đã trả phòng.');
+      selectManagerTenant(null);
+      await renderManagerTenants();
+    } catch (e) { UIChrome.showToast(e.message); }
+    finally { managerWritePending = false; syncManagerButtons(); }
+  }
+
+  async function updateManagerTenantTamTru(id) {
+    if (managerWritePending) return;
+    const t = managerTenantForAction('KHACH_THUE_CAP_NHAT_TAM_TRU', id);
+    if (!t) return;
+    managerWritePending = true;
+    syncManagerButtons();
+    try {
+      await window.bridge.call('KHACH_THUE_CAP_NHAT_TAM_TRU', { taiKhoanId: Number(t.id), daDangKyTamTru: !t.daDangKyTamTru });
+      UIChrome.showToast('Đã đổi trạng thái tạm trú nội bộ.');
+      await renderManagerTenants();
+    } catch (e) { UIChrome.showToast(e.message); }
+    finally { managerWritePending = false; syncManagerButtons(); }
+  }
+
   function resetTenantPasswordUI(id) {
+    if (!managerCan('TAI_KHOAN_DAT_LAI_MAT_KHAU')) { UIChrome.showToast('Chủ trọ chưa cấp quyền đặt lại mật khẩu.'); return; }
     const tenant = managerTenants.find(t => Number(t.id) === Number(id));
     if (!tenant?.tenDangNhap) { UIChrome.showToast('Không tìm thấy tên đăng nhập của người thuê.'); return; }
     openModal({
@@ -244,11 +452,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
   }
-  window.renderManagerRooms = renderManagerRooms;
-  window.renderManagerTenants = renderManagerTenants;
-  window.editSelectedManagerRoom = editSelectedManagerRoom;
-  window.selectManagerRoom = selectManagerRoom;
-  window.resetTenantPasswordUI = resetTenantPasswordUI;
+  Object.assign(window, { renderManagerRooms, renderManagerTenants, editSelectedManagerRoom, selectManagerRoom,
+    resetTenantPasswordUI, addManagerRoom, deleteSelectedManagerRoom, selectManagerTenant,
+    editSelectedManagerTenant, moveSelectedManagerTenant, checkoutSelectedManagerTenant, updateManagerTenantTamTru });
+  syncManagerButtons();
+  await loadManagerPermissions();
 
   // ── loadOverview ──────────────────────────────────────────────────────────
   async function loadOverview() {
@@ -585,10 +793,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('btnManagerReportIssue')?.addEventListener('click', openReportIncidentModal);
   document.getElementById('btnManagerNewProposal')?.addEventListener('click', openNewProposalModal);
+  document.getElementById('btn-permissions-retry')?.addEventListener('click', async () => {
+    await loadManagerPermissions();
+    const active = document.querySelector('.manager-pane:not([hidden])');
+    if (active?.id === 'tab-phong') await renderManagerRooms();
+    if (active?.id === 'tab-khach_thue') await renderManagerTenants();
+  });
 
   const panes = document.querySelectorAll('.manager-pane');
   const nav = document.querySelectorAll('.nav-btn[data-manager-pane]');
-  nav.forEach(btn => btn.addEventListener('click', () => {
+  nav.forEach(btn => btn.addEventListener('click', async () => {
     const pane = document.getElementById(btn.getAttribute('data-manager-pane'));
     if (!pane) return;
     panes.forEach(section => { section.hidden = section !== pane; });
@@ -600,6 +814,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.querySelectorAll('.sidebar.open, #drawerBackdrop.open').forEach(el => el.classList.remove('open'));
     pane.parentElement.scrollTop = 0;
     pane.querySelector('h1')?.focus({ preventScroll: true });
+    await loadManagerPermissions();
     if (pane.id === 'manager-overview') loadOverview();
     if (pane.id === 'manager-incidents') return loadOverview();
     if (pane.id === 'tab-phong') renderManagerRooms();

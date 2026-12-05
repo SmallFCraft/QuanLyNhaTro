@@ -48,6 +48,60 @@ public class PermissionMatrixTests
     }
 
     [TestMethod]
+    public void SupportedActions_QuanLyMayBeGrantedRoomDelete_ButNotByDefault()
+    {
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.PHONG_XOA));
+        Assert.IsFalse(DefaultPermissions.ActionsFor(VaiTroNguoiDung.QuanLy).Contains(ActionNames.PHONG_XOA));
+        Assert.IsTrue(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.QuanLy).Contains(ActionNames.PHONG_XOA));
+    }
+
+    [TestMethod]
+    public void SupportedActions_DoNotExpandAdminOrSitePowers()
+    {
+        var manager = DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.QuanLy);
+        foreach (var action in new[]
+        {
+            ActionNames.TAI_KHOAN_XOA, ActionNames.TAI_KHOAN_KHOA, ActionNames.KHU_TRO_XOA,
+            ActionNames.KHU_TRO_THEM, ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO,
+            ActionNames.CAU_HINH_CAP_NHAT, ActionNames.BaoCaoTongQuan,
+        })
+            Assert.IsFalse(manager.Contains(action), action);
+
+        var reception = DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.LeTan);
+        Assert.IsFalse(reception.Contains(ActionNames.PHONG_XOA));
+        Assert.IsFalse(reception.Contains(ActionNames.KHACH_THUE_XOA));
+        Assert.IsFalse(reception.Contains(ActionNames.KHACH_THUE_CAP_NHAT));
+
+        var police = DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.CongAn);
+        Assert.IsTrue(police.Contains(ActionNames.PHONG_LAY_TAT_CA));
+        Assert.IsFalse(police.Contains(ActionNames.PHONG_THEM));
+        Assert.IsFalse(police.Contains(ActionNames.CAU_HINH_CAP_NHAT));
+    }
+
+    [TestMethod]
+    public void EveryDefaultAction_IsInsideSupportedCeiling()
+    {
+        foreach (var role in Enum.GetValues<VaiTroNguoiDung>())
+        {
+            var ceiling = DefaultPermissions.SupportedActionsFor(role);
+            foreach (var action in DefaultPermissions.ActionsFor(role))
+                Assert.IsTrue(ceiling.Contains(action), $"{role}:{action}");
+        }
+    }
+
+    [TestMethod]
+    public void OwnPermissionsAction_IsAuthenticatedReadOnly_AndNotInEditableCatalog()
+    {
+        Assert.IsTrue(DefaultPermissions.IsRegisteredAction(ActionNames.PHAN_QUYEN_CUA_TOI));
+        foreach (var role in Enum.GetValues<VaiTroNguoiDung>())
+        {
+            Assert.IsTrue(DefaultPermissions.Allowed(role, ActionNames.PHAN_QUYEN_CUA_TOI), role.ToString());
+            Assert.IsFalse(DefaultPermissions.ActionsFor(role).Contains(ActionNames.PHAN_QUYEN_CUA_TOI), role.ToString());
+            Assert.IsFalse(DefaultPermissions.SupportedActionsFor(role).Contains(ActionNames.PHAN_QUYEN_CUA_TOI), role.ToString());
+        }
+    }
+
+    [TestMethod]
     public void RoleCallsInShells_ArePermittedByDefault()
     {
         // QuanLy reset password is exposed by its JS shell; KhachThue loads account payment config for QR.

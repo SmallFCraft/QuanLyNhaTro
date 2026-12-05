@@ -123,18 +123,30 @@ public sealed class RoomService
 
     public async Task<object> DeleteAsync(SessionInfo session, JsonElement data)
     {
-        // PHONG_XOA chỉ ChuTro, khi 0 cư dân và 0 hợp đồng mở (QuanLy đi qua đề xuất — M4)
-        if (session.VaiTro != VaiTroNguoiDung.ChuTro)
+        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy))
             throw new NotFoundOrDeniedException();
         var id = AccountService.GetInt(data, "phongId");
-        var residents = await _repo.CountResidentsAsync(id);
-        if (residents > 0)
+        var room = await _repo.RoomByIdAsync(id) ?? throw new NotFoundOrDeniedException();
+        if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId != Convert.ToInt32(room["khu_tro_id"]))
+            throw new NotFoundOrDeniedException();
+        if (await _repo.CountResidentsAsync(id) > 0)
             throw new BusinessRuleException("Phòng còn cư dân, không thể xóa.");
-        var contracts = await _repo.CountOpenContractsAsync(id);
-        if (contracts > 0)
+        if (await _repo.CountOpenContractsAsync(id) > 0)
             throw new BusinessRuleException("Phòng còn hợp đồng đang mở, không thể xóa.");
-        var n = await _repo.DeletePhongAsync(id);
-        if (n == 0) throw new NotFoundOrDeniedException();
+
+        const string historyError = "Phòng còn dữ liệu lịch sử liên quan, không thể xóa.";
+        try
+        {
+            if (await _repo.DeletePhongAsync(id) == 0)
+            {
+                if (await _repo.RoomByIdAsync(id) is null) throw new NotFoundOrDeniedException();
+                throw new BusinessRuleException(historyError);
+            }
+        }
+        catch (MySqlConnector.MySqlException ex) when (ex.Number == 1451)
+        {
+            throw new BusinessRuleException(historyError);
+        }
         return new { ok = true };
     }
 

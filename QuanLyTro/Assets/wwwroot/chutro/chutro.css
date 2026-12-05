@@ -572,3 +572,8 @@ body:has(> .screen-view) {
   font-family: 'JetBrains Mono', monospace;
   color: var(--muted);
 }
+
+.perm-item-blocked { cursor: not-allowed; }
+.perm-item-blocked:hover { background: var(--base); }
+.perm-item-blocked input[type="checkbox"] { cursor: not-allowed; }
+.perm-item-blocked .perm-desc { color: var(--muted); }
