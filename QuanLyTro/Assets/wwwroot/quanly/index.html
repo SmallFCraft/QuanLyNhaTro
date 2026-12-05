@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="../shared/css/base.css?v=2" />
-  <link rel="stylesheet" href="quanly.css?v=3" />
+  <link rel="stylesheet" href="quanly.css?v=4" />
 </head>
 <body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -54,6 +54,10 @@
             </header>
 
             <main class="content">
+              <div id="manager-permissions-bar" class="helper-text">
+                <p id="manager-permissions-status" role="status">Đang tải quyền thao tác…</p>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-permissions-retry" hidden>Thử lại quyền</button>
+              </div>
               <div class="manager-pane" id="manager-overview">
                 <div class="page-header">
                   <div>
@@ -82,10 +86,11 @@
                   <input class="inp" id="room-search" aria-label="Tìm phòng" placeholder="Tìm phòng…" style="width:170px" oninput="renderManagerRooms()">
                   <select class="inp" id="room-trang_thai" aria-label="Trạng thái phòng" onchange="renderManagerRooms()"><option value="">Tất cả trạng thái</option><option value="Trong">Trống</option><option value="DaThue">Đang thuê</option><option value="BaoTri">Bảo trì</option></select>
                   <span class="spacer"></span>
-                  <button class="btn btn-outline btn-sm" onclick="UIChrome.showToast('Chủ trọ quản lý việc thêm phòng.')"><i class="fas fa-plus" aria-hidden="true"></i> Thêm</button>
-                  <button class="btn btn-outline btn-sm" id="btn-edit-room" onclick="editSelectedManagerRoom()" disabled title="Chọn một phòng trong bảng để sửa"><i class="fas fa-edit" aria-hidden="true"></i> Sửa</button>
-                  <button class="btn btn-danger btn-sm" id="btn-del-room" disabled title="Chủ trọ quản lý việc xóa phòng"><i class="fas fa-trash" aria-hidden="true"></i> Xóa</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-add-room" onclick="addManagerRoom()" hidden disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Thêm</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-edit-room" onclick="editSelectedManagerRoom()" hidden disabled title="Chọn một phòng trong bảng để sửa"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg> Sửa</button>
+                  <button type="button" class="btn btn-danger btn-sm" id="btn-del-room" onclick="deleteSelectedManagerRoom()" hidden disabled title="Chọn một phòng trong bảng để xóa"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg> Xóa</button>
                 </div>
+                <p class="helper-text" id="room-delete-note" hidden>Chủ trọ phải cấp quyền để bạn có thể xóa phòng.</p>
                 <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách phòng">
                 <table class="tbl">
                   <thead>
@@ -98,14 +103,13 @@
               </div>
 
               <div class="manager-pane legacy-panes" id="tab-khach_thue" hidden>
-                <div class="page-header"><div><h1 class="page-title" tabindex="-1">Người thuê khu tôi</h1><p class="page-subtitle">Xem người thuê thuộc khu được phân công; Chủ trọ quản lý hồ sơ và chuyển phòng.</p></div></div>
+                <div class="page-header"><div><h1 class="page-title" tabindex="-1">Người thuê khu tôi</h1><p class="page-subtitle">Xem và cập nhật người thuê trong khu được phân công theo quyền Chủ trọ cấp.</p></div></div>
                 <div class="toolbar">
                   <label for="tenant-room">Phòng</label>
                   <select class="inp" id="tenant-room" style="width:170px" onchange="renderManagerTenants()"></select>
+                  <label for="tenant-tam-tru">Tạm trú</label>
+                  <select class="inp" id="tenant-tam-tru" onchange="renderManagerTenants()"><option value="">Tất cả</option><option value="true">Đã nộp</option><option value="false">Chưa nộp</option></select>
                   <input class="inp" id="tenant-search" aria-label="Tìm người thuê" placeholder="Tìm tên / CCCD / SĐT…" style="width:220px" oninput="renderManagerTenants()">
-                  <button class="btn btn-primary btn-sm" onclick="UIChrome.showToast('Liên hệ Chủ trọ để mở tài khoản khách thuê mới.')"><i class="fas fa-user-plus"></i> Thêm</button>
-                  <span class="spacer"></span>
-                  <span style="font-size:10.5px;color:var(--dim)"><i class="fas fa-key" style="color:var(--terracotta)"></i> Mật khẩu mặc định = 6 số cuối CCCD</span>
                 </div>
                 <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách người thuê">
                 <table class="tbl">
@@ -115,11 +119,11 @@
                 <div class="tblfoot" id="tenant-count">Đang tải…</div>
                 </div>
                 <div class="rowbn">
-                  <button class="btn btn-outline btn-sm" onclick="UIChrome.showToast('Chọn khách trong bảng để xem; chi tiết do Chủ trọ quản lý.')"><i class="fas fa-edit"></i> Sửa</button>
-                  <button class="btn btn-outline btn-sm" onclick="UIChrome.showToast('Chuyển phòng do Chủ trọ quản lý.')"><i class="fas fa-arrows-alt-h"></i> Chuyển phòng</button>
-                  <button class="btn btn-outline btn-sm" onclick="UIChrome.showToast('Trả phòng do Chủ trọ quản lý.')"><i class="fas fa-sign-out-alt"></i> Trả phòng</button>
-                  <button class="btn btn-danger btn-sm" onclick="UIChrome.showToast('Xóa hồ sơ do Chủ trọ quản lý.')"><i class="fas fa-user-slash"></i> Xóa hồ sơ</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-edit-tenant" onclick="editSelectedManagerTenant()" hidden disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg> Sửa</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-move-tenant" onclick="moveSelectedManagerTenant()" hidden disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8h18m-5-5 5 5-5 5M21 16H3m5-5-5 5 5 5"/></svg> Chuyển phòng</button>
+                  <button type="button" class="btn btn-danger btn-sm" id="btn-checkout-tenant" onclick="checkoutSelectedManagerTenant()" hidden disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4H4v16h8m-1-8h10m-4-4 4 4-4 4"/></svg> Trả phòng</button>
                 </div>
+                <p class="helper-text">Xóa hồ sơ do Chủ trọ quản lý (giữ lịch sử cư trú).</p>
               </div>
 
               <div class="manager-pane" id="manager-proposals" hidden>
@@ -155,7 +159,7 @@
   <script src="../shared/js/ui.js?v=3"></script>
   <script src="../shared/js/chrome.js?v=5"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
-  <script src="main.js?v=9"></script>
+  <script src="main.js?v=10"></script>
   <script src="../shared/js/rental-workflow.js?v=3"></script>
 </body>
 </html>

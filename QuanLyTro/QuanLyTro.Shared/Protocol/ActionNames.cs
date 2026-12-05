@@ -13,6 +13,7 @@ public static class ActionNames
     public const string TAI_KHOAN_MO_KHOA = "TAI_KHOAN_MO_KHOA";
     public const string TAI_KHOAN_DAT_LAI_MAT_KHAU = "TAI_KHOAN_DAT_LAI_MAT_KHAU";
     public const string TAI_KHOAN_XOA = "TAI_KHOAN_XOA";
+    public const string PHAN_QUYEN_CUA_TOI = "PHAN_QUYEN_CUA_TOI";
     public const string PHAN_QUYEN_LAY_MA_TRAN = "PHAN_QUYEN_LAY_MA_TRAN";
     public const string PHAN_QUYEN_CAP_NHAT_VAI_TRO = "PHAN_QUYEN_CAP_NHAT_VAI_TRO";
     public const string CAU_HINH_LAY = "CAU_HINH_LAY";

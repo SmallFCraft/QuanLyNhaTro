@@ -206,9 +206,15 @@ const tenantsByRoom = {
   6: [{ id: 71, tenDangNhap: 'khach6', hoTen: 'Trần Thị Sáu', cccd: '012345678902', ngaySinh: '1995-02-02', soDienThoai: '0900000006', queQuan: 'HP', phongId: 6, daDangKyTamTru: false }],
 };
 
-async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure = () => {}) {
+async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure = () => {}, permissions = {
+  vaiTro: 'QuanLy', khuTroId: 1, hoTro: ['PHONG_THEM', 'PHONG_CAP_NHAT', 'PHONG_XOA', 'KHACH_THUE_CAP_NHAT',
+    'KHACH_THUE_CHUYEN_PHONG', 'KHACH_THUE_TRA_PHONG', 'KHACH_THUE_CAP_NHAT_TAM_TRU', 'TAI_KHOAN_DAT_LAI_MAT_KHAU'],
+  quyen: ['PHONG_THEM', 'PHONG_CAP_NHAT', 'PHONG_XOA', 'KHACH_THUE_CAP_NHAT',
+    'KHACH_THUE_CHUYEN_PHONG', 'KHACH_THUE_TRA_PHONG', 'KHACH_THUE_CAP_NHAT_TAM_TRU', 'TAI_KHOAN_DAT_LAI_MAT_KHAU'],
+}) {
   const document = makeDocument(['phong-body', 'phong-count', 'room-search', 'room-trang_thai',
-    'btn-edit-room', 'khach_thue-body', 'tenant-count', 'tenant-search', 'mgKpiKhu',
+    'btn-add-room', 'btn-del-room', 'btn-edit-room', 'btn-edit-tenant', 'btn-move-tenant', 'btn-checkout-tenant',
+    'btn-permissions-retry', 'manager-permissions-status', 'khach_thue-body', 'tenant-count', 'tenant-search', 'mgKpiKhu',
     'mgKpiPhong', 'mgKpiDangThue', 'mgKpiTrong', 'managerRoomGrid', 'btnManagerReportIssue']);
   const modals = [];
   const calls = [];
@@ -220,6 +226,10 @@ async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure 
     document,
     window: { bridge: { call: async (action, data) => {
       calls.push({ action, data: structuredClone(data) });
+      if (action === 'PHAN_QUYEN_CUA_TOI') {
+        if (permissions instanceof Error) throw permissions;
+        return permissions;
+      }
       if (action === 'PHONG_LAY_TAT_CA') return rooms;
       if (action === 'KHACH_THUE_LAY_THEO_PHONG') return tenantsByRoom[data.phongId] || [];
       if (action === 'KHU_TRO_LAY_TAT_CA') return khus;
@@ -228,13 +238,14 @@ async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure 
     openModal: options => { modals.push(options); return () => {}; },
     UIChrome: { showToast: msg => toasts.push(msg), openModal() {}, closeModal() {} },
     toast: (msg, kind) => toasts.push({ msg, kind }),
-    esc: s => String(s ?? ''),
-    fmtMoney: n => String(Number(n) || 0),
     startAutoRefresh() {},
     setInterval: () => 0,
     setTimeout,
     console,
   };
+  const utilities = { window: {} };
+  runInNewContext(readFileSync(join(root, 'shared/js/ui.js'), 'utf8'), utilities);
+  Object.assign(ctx, { esc: utilities.esc, fmtMoney: utilities.fmtMoney, fmtDateOnly: utilities.fmtDateOnly });
   let ready, refresh;
   ctx.startAutoRefresh = fn => { refresh = fn; };
   document.addEventListener = (event, fn) => { if (event === 'DOMContentLoaded') ready = fn; };
@@ -453,4 +464,233 @@ test('Nút Sửa trên thanh công cụ tắt khi chưa chọn phòng và khi ph
   document.els['room-search'].value = 'A6';
   await ctx.window.renderManagerRooms();
   assert.equal(document.els['btn-edit-room'].disabled, true);
+});
+
+test('Bộ lọc tạm trú kết hợp phòng và tìm kiếm; tài khoản khóa không hiện Hoạt động', async () => {
+  const { ctx, document } = await managerContext(undefined, document => {
+    for (const id of ['tenant-room', 'tenant-tam-tru']) document.els[id] = makeElement(id);
+  });
+  ctx.window.bridge.call = async (action, data) => action === 'PHONG_LAY_TAT_CA' ? rooms
+    : action === 'KHACH_THUE_LAY_THEO_PHONG' ? (tenantsByRoom[data.phongId] || []).map(t => ({ ...t, biKhoa: t.id === 70, lyDoKhoa: '<b>Nợ</b>' })) : [];
+  document.els['tenant-tam-tru'].value = 'true';
+  document.els['tenant-search'].value = 'Năm';
+  document.els['tenant-room'].value = '5';
+  await ctx.window.renderManagerTenants();
+  const html = document.els['khach_thue-body'].innerHTML;
+  assert.match(html, /Lê Văn Năm/);
+  assert.doesNotMatch(html, /Trần Thị Sáu|Hoạt động/);
+  assert.match(html, /Đã khóa/);
+  assert.doesNotMatch(html, /<b>Nợ<\/b>/);
+  document.els['tenant-tam-tru'].value = 'false';
+  await ctx.window.renderManagerTenants();
+  assert.equal(document.els['tenant-count'].textContent, 'Tổng: 0 bản ghi');
+  assert.match(document.els['khach_thue-body'].innerHTML, /bộ lọc/);
+  document.els['tenant-room'].value = '';
+  document.els['tenant-search'].value = '';
+  await ctx.window.renderManagerTenants();
+  assert.match(document.els['khach_thue-body'].innerHTML, /Trần Thị Sáu/);
+  assert.doesNotMatch(document.els['khach_thue-body'].innerHTML, /Lê Văn Năm/);
+});
+
+const managerPermissions = { vaiTro: 'QuanLy', khuTroId: 1,
+  quyen: ['PHONG_THEM', 'PHONG_CAP_NHAT', 'PHONG_XOA', 'KHACH_THUE_CAP_NHAT', 'KHACH_THUE_CHUYEN_PHONG', 'KHACH_THUE_TRA_PHONG', 'KHACH_THUE_CAP_NHAT_TAM_TRU', 'TAI_KHOAN_DAT_LAI_MAT_KHAU'], hoTro: [] };
+
+test('Quyền lỗi hoặc rỗng đóng mọi thao tác ghi, không suy quyền từ vai trò', async () => {
+  for (const permission of [new Error('Mất kết nối'), { ...managerPermissions, quyen: [] }, { hanhDong: managerPermissions.quyen, khuTroId: 1 }]) {
+    const { ctx, document, modals, calls } = await managerContext(undefined, () => {}, permission);
+    await ctx.window.renderManagerRooms();
+    await ctx.window.renderManagerTenants();
+    ctx.window.selectManagerRoom(5);
+    ctx.window.editSelectedManagerRoom(5);
+    ctx.window.resetTenantPasswordUI(70);
+    assert.equal(modals.length, 0);
+    assert.equal(document.els['btn-edit-room'].hidden, true);
+    assert.equal(document.els['btn-add-room'].hidden, true);
+    assert.doesNotMatch(document.els['phong-body'].innerHTML, /onclick="[^"]*editSelectedManagerRoom/);
+    assert.doesNotMatch(document.els['khach_thue-body'].innerHTML, /onclick="[^"]*resetTenantPasswordUI/);
+    if (permission instanceof Error || !permission.quyen) assert.match(document.els['manager-permissions-status'].textContent, /Chưa tải được quyền thao tác/);
+    assert.ok(calls.some(c => c.action === 'PHAN_QUYEN_CUA_TOI' && c.data === undefined));
+  }
+});
+
+test('Thêm phòng dùng khu phiên và chặn giá/sức chứa sai trước khi gửi; sửa giữ mô tả', async () => {
+  const { ctx, modals, calls } = await managerContext();
+  ctx.window.addManagerRoom();
+  assert.equal(modals.length, 1);
+  assert.ok(!modals[0].fields.some(f => f.name === 'khuTroId'));
+  for (const value of [{ giaThue: 'NaN', soNguoiToiDa: '2' }, { giaThue: '0', soNguoiToiDa: '2' }, { giaThue: '10', soNguoiToiDa: '2.5' }, { giaThue: '10', soNguoiToiDa: '-1' }]) {
+    await assert.rejects(modals[0].onSubmit({ soPhong: 'A9', ...value }));
+  }
+  assert.ok(!calls.some(c => c.action === 'PHONG_THEM'));
+  await modals[0].onSubmit({ khuTroId: '99', soPhong: ' A9 ', giaThue: '3000000', soNguoiToiDa: '3', moTa: 'Ban công' });
+  assert.deepEqual(calls.find(c => c.action === 'PHONG_THEM').data, { khuTroId: 1, soPhong: 'A9', giaThue: 3000000, soNguoiToiDa: 3, moTa: 'Ban công' });
+  ctx.window.editSelectedManagerRoom(6);
+  await modals[1].onSubmit({ soPhong: 'A6', giaThue: '2000000', soNguoiToiDa: '2', moTa: 'Cửa sổ', trangThai: 'Trong' });
+  assert.deepEqual(calls.find(c => c.action === 'PHONG_CAP_NHAT').data, { phongId: 6, soPhong: 'A6', giaThue: 2000000, soNguoiToiDa: 2, moTa: 'Cửa sổ', trangThai: 'Trong' });
+});
+
+test('Thêm phòng không có khu phiên hoặc quyền không mở form', async () => {
+  for (const permission of [{ ...managerPermissions, khuTroId: null }, { ...managerPermissions, quyen: [] }]) {
+    const { ctx, modals } = await managerContext(undefined, () => {}, permission);
+    ctx.window.addManagerRoom();
+    assert.equal(modals.length, 0);
+  }
+});
+
+test('Xóa phòng cần quyền riêng và xác nhận, giữ lỗi nghiệp vụ, tải lại và bỏ chọn', async () => {
+  const { ctx, document, calls, toasts } = await managerContext();
+  await ctx.window.renderManagerRooms();
+  ctx.window.selectManagerRoom(6);
+  ctx.confirmDialog = async () => false;
+  await ctx.window.deleteSelectedManagerRoom();
+  assert.ok(!calls.some(c => c.action === 'PHONG_XOA'));
+  ctx.confirmDialog = async () => true;
+  const original = ctx.window.bridge.call;
+  ctx.window.bridge.call = async (action, data) => {
+    if (action === 'PHONG_XOA') throw Error('Phòng còn hợp đồng đang mở, không thể xóa.');
+    return original(action, data);
+  };
+  await ctx.window.deleteSelectedManagerRoom();
+  assert.match(toasts.at(-1), /Phòng còn hợp đồng/);
+  assert.match(document.els['phong-body'].innerHTML, /A6/);
+  ctx.window.bridge.call = original;
+  await ctx.window.deleteSelectedManagerRoom();
+  assert.deepEqual(calls.find(c => c.action === 'PHONG_XOA').data, { phongId: 6 });
+  assert.equal(document.els['btn-del-room'].disabled, true);
+  assert.equal(document.els['btn-edit-room'].disabled, true);
+  const denied = await managerContext(undefined, () => {}, { ...managerPermissions, quyen: ['PHONG_CAP_NHAT'] });
+  await denied.ctx.window.renderManagerRooms();
+  denied.ctx.window.selectManagerRoom(6);
+  await denied.ctx.window.deleteSelectedManagerRoom();
+  assert.ok(!denied.calls.some(c => c.action === 'PHONG_XOA'));
+});
+
+test('Sửa người thuê gửi hồ sơ tối thiểu, không mật khẩu/phòng/tạm trú; lọc mất lựa chọn thì tắt nút', async () => {
+  const { ctx, document, modals, calls } = await managerContext();
+  await ctx.window.renderManagerTenants();
+  ctx.window.selectManagerTenant(70);
+  assert.equal(document.els['btn-edit-tenant'].disabled, false);
+  ctx.window.editSelectedManagerTenant();
+  assert.deepEqual(Array.from(modals[0].fields, f => f.name), ['hoTen', 'ngaySinh', 'cccd', 'soDienThoai', 'queQuan', 'noiLamViec']);
+  await modals[0].onSubmit({ hoTen: 'Lê Năm', ngaySinh: '1990-01-01', cccd: '012345678901', soDienThoai: '0900000005', queQuan: 'HN', noiLamViec: 'X', matKhauMoi: 'forbidden', phongId: '99', daDangKyTamTru: 'false' });
+  assert.deepEqual(calls.find(c => c.action === 'KHACH_THUE_CAP_NHAT').data, { taiKhoanId: 70, hoTen: 'Lê Năm', ngaySinh: '1990-01-01', cccd: '012345678901', soDienThoai: '0900000005', queQuan: 'HN', noiLamViec: 'X' });
+  ctx.window.selectManagerTenant(70);
+  document.els['tenant-search'].value = 'Sáu';
+  await ctx.window.renderManagerTenants();
+  assert.equal(document.els['btn-edit-tenant'].disabled, true);
+});
+
+test('Chuyển phòng chỉ chọn phòng trong khu, không bảo trì/cùng phòng/đầy; trả phòng và tạm trú đúng action', async () => {
+  const { ctx, modals, calls } = await managerContext();
+  const original = ctx.window.bridge.call;
+  ctx.window.bridge.call = async (action, data) => action === 'PHONG_LAY_TAT_CA' ? [...rooms,
+    { id: 8, khuTroId: 2, soPhong: 'B8', soNguoiToiDa: 2, soNguoiHienTai: 0, trangThai: 'Trong' },
+    { id: 9, khuTroId: 1, soPhong: 'A9', soNguoiToiDa: 2, soNguoiHienTai: 0, trangThai: 'BaoTri' },
+    { id: 10, khuTroId: 1, soPhong: 'A10', soNguoiToiDa: 2, soNguoiHienTai: 2, trangThai: 'DaThue' }] : original(action, data);
+  await ctx.window.renderManagerTenants();
+  ctx.window.selectManagerTenant(70);
+  await ctx.window.moveSelectedManagerTenant();
+  assert.deepEqual(Array.from(modals[0].fields[0].options, o => o.value), ['6']);
+  await assert.rejects(modals[0].onSubmit({ phongId: '8' }));
+  await modals[0].onSubmit({ phongId: '6' });
+  assert.deepEqual(calls.find(c => c.action === 'KHACH_THUE_CHUYEN_PHONG').data, { taiKhoanId: 70, phongIdMoi: 6 });
+  ctx.window.selectManagerTenant(70);
+  ctx.confirmDialog = async () => false;
+  await ctx.window.checkoutSelectedManagerTenant();
+  assert.ok(!calls.some(c => c.action === 'KHACH_THUE_TRA_PHONG'));
+  ctx.confirmDialog = async () => true;
+  await ctx.window.checkoutSelectedManagerTenant();
+  assert.deepEqual(calls.find(c => c.action === 'KHACH_THUE_TRA_PHONG').data, { taiKhoanId: 70 });
+  await ctx.window.updateManagerTenantTamTru(70);
+  assert.deepEqual(calls.find(c => c.action === 'KHACH_THUE_CAP_NHAT_TAM_TRU').data, { taiKhoanId: 70, daDangKyTamTru: false });
+  assert.ok(!calls.some(c => c.action === 'KHACH_THUE_XOA'));
+});
+
+test('Không quyền tạm trú thì không có nút hoặc gửi cờ; không có biKhoa thì hiện gạch ngang, ngày Việt Nam', async () => {
+  const { ctx, document, calls } = await managerContext(undefined, () => {}, { ...managerPermissions, quyen: ['KHACH_THUE_CAP_NHAT'] });
+  await ctx.window.renderManagerTenants();
+  const html = document.els['khach_thue-body'].innerHTML;
+  assert.doesNotMatch(html, /Hoạt động|updateManagerTenantTamTru\(/);
+  assert.match(html, /01\/01\/1990/);
+  assert.match(html, /<td>—<\/td>/);
+  await ctx.window.updateManagerTenantTamTru(70);
+  assert.ok(!calls.some(c => c.action === 'KHACH_THUE_CAP_NHAT_TAM_TRU'));
+});
+
+test('Quyền thao tác được làm mới khi mở lại tab: cấp, thu hồi, lỗi tạm thời và thử lại', async () => {
+  let visit, retry;
+  const { ctx, document, calls } = await managerContext(undefined, document => {
+    const pane = { id: 'tab-phong', hidden: true, parentElement: { scrollTop: 0 }, querySelector: () => null };
+    document.els['tab-phong'] = pane;
+    const button = { getAttribute: () => pane.id, classList: { toggle() {} }, setAttribute() {}, removeAttribute() {},
+      addEventListener(event, fn) { visit = fn; } };
+    const query = document.querySelectorAll;
+    document.querySelectorAll = selector => selector === '.nav-btn[data-manager-pane]' ? [button]
+      : selector === '.manager-pane' ? [pane] : query(selector);
+    document.els['btn-permissions-retry'].addEventListener = (event, fn) => { retry = fn; };
+  }, { ...managerPermissions, quyen: [] });
+  assert.equal(document.els['btn-del-room'].hidden, true);
+  assert.equal(document.els['btn-permissions-retry'].hidden, true);
+  let response = managerPermissions;
+  ctx.window.bridge.call = async (action, data) => {
+    calls.push({ action, data });
+    if (action === 'PHAN_QUYEN_CUA_TOI') { if (response instanceof Error) throw response; return response; }
+    return action === 'PHONG_LAY_TAT_CA' ? rooms : [];
+  };
+  await visit();
+  assert.equal(document.els['btn-del-room'].hidden, false);
+  const permissionCalls = calls.filter(c => c.action === 'PHAN_QUYEN_CUA_TOI').length;
+  await ctx.window.renderManagerRooms();
+  document.els['room-search'].value = 'A';
+  await ctx.window.renderManagerRooms();
+  assert.equal(calls.filter(c => c.action === 'PHAN_QUYEN_CUA_TOI').length, permissionCalls, 'tải/lọc bảng không hỏi lại quyền');
+  response = { ...managerPermissions, quyen: managerPermissions.quyen.filter(code => code !== 'PHONG_XOA') };
+  await visit();
+  assert.equal(document.els['btn-del-room'].hidden, true);
+  response = new Error('Mất kết nối');
+  await visit();
+  assert.equal(document.els['btn-del-room'].hidden, true, 'lỗi làm mới phải bỏ quyền cũ trước khi ẩn');
+  assert.match(document.els['manager-permissions-status'].textContent, /Chưa tải được quyền thao tác/);
+  assert.equal(document.els['btn-permissions-retry'].hidden, false);
+  response = managerPermissions;
+  await retry();
+  assert.equal(document.els['btn-del-room'].hidden, false);
+  assert.equal(document.els['btn-permissions-retry'].hidden, true);
+});
+
+test('Thao tác xóa/trả phòng chỉ gửi một lần khi đang chờ; lỗi tải tắt thao tác người thuê cũ', async () => {
+  for (const [load, select, action, bridgeAction, button] of [
+    ['renderManagerRooms', 'selectManagerRoom', 'deleteSelectedManagerRoom', 'PHONG_XOA', 'btn-del-room'],
+    ['renderManagerTenants', 'selectManagerTenant', 'checkoutSelectedManagerTenant', 'KHACH_THUE_TRA_PHONG', 'btn-checkout-tenant'],
+  ]) {
+    const { ctx, document } = await managerContext();
+    await ctx.window[load]();
+    ctx.window[select](bridgeAction === 'PHONG_XOA' ? 6 : 70);
+    let resolve, writes = 0;
+    ctx.confirmDialog = async () => true;
+    ctx.window.bridge.call = async requested => {
+      if (requested === bridgeAction) { writes++; return new Promise(done => { resolve = done; }); }
+      return requested === 'PHONG_LAY_TAT_CA' ? rooms : [];
+    };
+    const first = ctx.window[action]();
+    await new Promise(done => setImmediate(done));
+    assert.equal(document.els[button].disabled, true);
+    await ctx.window[action]();
+    assert.equal(writes, 1);
+    resolve({ ok: true });
+    await first;
+    ctx.window.bridge.call = async () => { throw Error('Mất kết nối'); };
+    await ctx.window.renderManagerTenants();
+    assert.equal(document.els['btn-edit-tenant'].disabled, true);
+    assert.equal(document.els['btn-move-tenant'].disabled, true);
+    assert.equal(document.els['btn-checkout-tenant'].disabled, true);
+  }
+});
+
+test('Quản lý xóa mô tả phòng gửi chuỗi rỗng thay vì null giữ giá trị cũ', async () => {
+  const { ctx, modals, calls } = await managerContext();
+  await ctx.window.renderManagerRooms();
+  ctx.window.editSelectedManagerRoom(5);
+  await modals.at(-1).onSubmit({ soPhong: 'A5', giaThue: '2500000', soNguoiToiDa: '2', moTa: '  ', trangThai: 'DaThue' });
+  assert.equal(calls.find(c => c.action === 'PHONG_CAP_NHAT').data.moTa, '');
 });

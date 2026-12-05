@@ -588,3 +588,7 @@ body:has(> .screen-view) {
 .inv-reading-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 24px; margin: 20px 0; }
 .inv-reading-grid legend { font-weight: 600; }
 .inv-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.perm-item-blocked { cursor: not-allowed; }
+.perm-item-blocked:hover { background: var(--base); }
+.perm-item-blocked input[type="checkbox"] { cursor: not-allowed; }
+.perm-item-blocked .perm-desc { color: var(--muted); }
