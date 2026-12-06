@@ -420,6 +420,101 @@ public class TenantTests
     }
 
     [TestMethod]
+    public async Task LayTrangKhachThue_PhanTrangTheoBoLocVaKemTrangThaiTaiKhoan()
+    {
+        var a = await DangKyAsync("012345678921", "An A");
+        var b = await DangKyAsync("012345678922", "Binh B");
+        var c = await DangKyAsync("012345678923", "Chi C");
+        var cho = await DangKyAsync("012345678924", "Cho D");
+        await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id IN (@a,@b)", new { p = _phong1Id, a, b });
+        await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@c", new { p = _phong2Id, c });
+        await _db.ExecuteAsync("UPDATE tai_khoan SET bi_khoa=1, ly_do_khoa='No tien' WHERE id=@id", new { id = b });
+        await _db.ExecuteAsync("INSERT INTO hop_dong (phong_id, nguoi_dai_dien_id, ngay_bat_dau, ngay_ket_thuc, gia_thue, trang_thai) VALUES (@p,@t,'2026-12-01','2027-12-01',2000000,'HieuLuc')",
+            new { p = _phong1Id, t = a });
+
+        var page1 = await Call(ActionNames.KHACH_THUE_LAY_TRANG, _chuTroToken, new { loai = "daThue", page = 1, pageSize = 2 });
+        Assert.IsTrue(page1.Success, page1.Message);
+        var d1 = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(page1.Data!));
+        Assert.AreEqual(3, d1.GetProperty("total").GetInt32());
+        var rows1 = d1.GetProperty("rows").EnumerateArray().ToList();
+        Assert.AreEqual(2, rows1.Count, "pageSize=2 phải cắt đúng một trang");
+        Assert.AreEqual(a, rows1[0].GetProperty("id").GetInt32(), "Sắp theo họ tên");
+        Assert.AreEqual("101", rows1[0].GetProperty("soPhong").GetString());
+        Assert.AreEqual("HieuLuc", rows1[0].GetProperty("trangThaiHopDong").GetString());
+        var locked = rows1.Single(x => x.GetProperty("id").GetInt32() == b);
+        Assert.IsTrue(locked.GetProperty("biKhoa").GetBoolean());
+        Assert.AreEqual("No tien", locked.GetProperty("lyDoKhoa").GetString());
+
+        var page2 = await Call(ActionNames.KHACH_THUE_LAY_TRANG, _chuTroToken, new { loai = "daThue", page = 2, pageSize = 2 });
+        var d2 = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(page2.Data!));
+        Assert.AreEqual(3, d2.GetProperty("total").GetInt32());
+        var rows2 = d2.GetProperty("rows").EnumerateArray().ToList();
+        Assert.AreEqual(1, rows2.Count);
+        Assert.AreEqual(c, rows2[0].GetProperty("id").GetInt32());
+        Assert.IsFalse(rows2[0].TryGetProperty("trangThaiHopDong", out _), "Phòng không có HĐ hiệu lực không trả trạng thái");
+
+        var pending = await Call(ActionNames.KHACH_THUE_LAY_TRANG, _chuTroToken, new { loai = "chuaThue", page = 1, pageSize = 100 });
+        var dp = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(pending.Data!));
+        Assert.AreEqual(1, dp.GetProperty("total").GetInt32());
+        Assert.AreEqual(cho, dp.GetProperty("rows").EnumerateArray().Single().GetProperty("id").GetInt32());
+
+        var byKeyword = await Call(ActionNames.KHACH_THUE_LAY_TRANG, _chuTroToken, new { loai = "daThue", page = 1, pageSize = 100, keyword = "Chi" });
+        var dk = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(byKeyword.Data!));
+        Assert.AreEqual(1, dk.GetProperty("total").GetInt32());
+        Assert.AreEqual(c, dk.GetProperty("rows").EnumerateArray().Single().GetProperty("id").GetInt32());
+
+        var byRoom = await Call(ActionNames.KHACH_THUE_LAY_TRANG, _chuTroToken, new { loai = "daThue", page = 1, pageSize = 100, phongId = _phong1Id });
+        Assert.AreEqual(2, JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(byRoom.Data!)).GetProperty("total").GetInt32());
+
+        var byResidence = await Call(ActionNames.KHACH_THUE_LAY_TRANG, _chuTroToken, new { loai = "daThue", page = 1, pageSize = 100, tamTru = true });
+        Assert.AreEqual(0, JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(byResidence.Data!)).GetProperty("total").GetInt32());
+
+        var badLoai = await Call(ActionNames.KHACH_THUE_LAY_TRANG, _chuTroToken, new { loai = "tatCa", page = 1, pageSize = 10 });
+        Assert.IsFalse(badLoai.Success);
+    }
+
+    [TestMethod]
+    public async Task LayTrangTaiKhoan_GiuApiCu_LocStaffVaGioiHanDauVao()
+    {
+        await DangKyAsync("012345678941", "Khach Mot");
+        await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) SELECT 'staff1', mat_khau_hash, 'Quan Ly Mot', 'QuanLy' FROM tai_khoan WHERE vai_tro='ChuTro'");
+        var legacy = await Call(ActionNames.TAI_KHOAN_LAY_TAT_CA, _chuTroToken, new { });
+        var all = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(legacy.Data!));
+        Assert.AreEqual(3, all.GetArrayLength(), "Không đổi dữ liệu của API cũ");
+        var response = await Call(ActionNames.TAI_KHOAN_LAY_TAT_CA, _chuTroToken, new { page = 99, pageSize = 1, keyword = "quản lý" });
+        Assert.IsTrue(response.Success, response.Message);
+        var data = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(response.Data!));
+        Assert.AreEqual(1, data.GetProperty("total").GetInt32());
+        Assert.AreEqual(2, data.GetProperty("unfilteredTotal").GetInt32());
+        Assert.AreEqual(1, data.GetProperty("page").GetInt32(), "Trang quá cuối phải về trang cuối hợp lệ");
+        Assert.AreEqual("QuanLy", data.GetProperty("rows").EnumerateArray().Single().GetProperty("vaiTro").GetString());
+        foreach (var size in new[] { 0, -1, 101, int.MaxValue })
+        {
+            Assert.IsFalse((await Call(ActionNames.TAI_KHOAN_LAY_TAT_CA, _chuTroToken, new { page = 1, pageSize = size })).Success);
+            Assert.IsFalse((await Call(ActionNames.KHACH_THUE_LAY_TRANG, _chuTroToken, new { loai = "chuaThue", page = 1, pageSize = size })).Success);
+        }
+        var wildcard = await Call(ActionNames.KHACH_THUE_LAY_TRANG, _chuTroToken, new { loai = "chuaThue", page = 1, pageSize = 100, keyword = "%" });
+        Assert.AreEqual(0, JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(wildcard.Data!)).GetProperty("total").GetInt32(), "Wildcard là ký tự thường, không mở rộng kết quả");
+    }
+
+    [TestMethod]
+    public async Task LayTrangKhachThue_ChiChuTroDuocGoi()
+    {
+        var khach = await DangKyAsync("012345678931", "Khach Mot");
+        await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('quanly9', @h, 'Quan Ly', 'QuanLy', @k)",
+            new { h = PasswordHasher.Hash("ql123456"), k = _khuId });
+        var auth = new AuthenticationService(_db, _sessions);
+        var qlToken = (await auth.LoginAsync("quanly9", "ql123456")).Token;
+        var denyQl = await _email.CallAsync(_router, ActionNames.KHACH_THUE_LAY_TRANG, qlToken, new { loai = "daThue", page = 1, pageSize = 10 }, "ql");
+        Assert.IsFalse(denyQl.Success, "Quản lý không dùng trang Tài khoản của chủ trọ.");
+
+        var khachToken = (await auth.LoginAsync("012345678931", "mk123456")).Token;
+        var denyKhach = await _email.CallAsync(_router, ActionNames.KHACH_THUE_LAY_TRANG, khachToken, new { loai = "chuaThue", page = 1, pageSize = 10 }, "kh");
+        Assert.IsFalse(denyKhach.Success, "Khách thuê không được đọc danh sách hồ sơ.");
+        Assert.AreNotEqual(0, khach);
+    }
+
+    [TestMethod]
     public async Task ChuyenPhong_NguyenTu_GhiLichSu_2BienDong()
     {
         var tk = await DangKyAsync("012345678901");

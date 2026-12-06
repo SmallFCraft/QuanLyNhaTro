@@ -173,6 +173,7 @@ public sealed class RequestRouter
                 ActionNames.KHACH_THUE_HO_SO_CUA_TOI => await _tenants.GetMyProfileAsync(session!),
                 ActionNames.KHACH_THUE_CAP_NHAT_LIEN_HE => await _tenants.UpdateLienHeAsync(session!, packet.Data),
                 ActionNames.KHACH_THUE_LAY_THEO_PHONG => await _tenants.GetByPhongAsync(session!, packet.Data),
+                ActionNames.KHACH_THUE_LAY_TRANG => await _tenants.ListPageAsync(session!, packet.Data),
                 // M6: hồ sơ tạm trú dạng tệp (nội dung tệp đi qua TCP JSON)
                 ActionNames.TamTruFileNop => await _tamTruFiles.UploadAsync(session!, packet.Data),
                 ActionNames.TamTruFileDanhSach => await _tamTruFiles.ListAsync(session!, packet.Data),

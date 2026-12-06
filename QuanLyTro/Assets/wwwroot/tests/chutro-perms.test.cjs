@@ -164,7 +164,7 @@ function roomResetButton() {
 test('Reset một nhóm có xác nhận, giữ nhóm khác và chỉ ghi khi bấm Lưu', async () => {
   const { ctx, calls, groups } = await openPerms();
   const button = roomResetButton();
-  assert.match(roomSection(groups.innerHTML), /onclick="resetPermsGroup\(this\)"[^>]*>Reset mặc định/);
+  assert.match(roomSection(groups.innerHTML), /<summary class="perm-group-header">[\s\S]*?onclick="event\.preventDefault\(\);event\.stopPropagation\(\);resetPermsGroup\(this\)"[^>]*>Reset mặc định[\s\S]*?<\/summary>/);
   runInNewContext('_permsDraft.delete("PHONG_THEM"); _permsDraft.add("PHONG_XOA"); _permsDraft.add("SU_CO_TAO");', ctx);
   ctx.confirmDialog = async () => false;
   await ctx.resetPermsGroup(button);

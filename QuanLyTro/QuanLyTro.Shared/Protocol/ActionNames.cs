@@ -44,6 +44,7 @@ public static class ActionNames
     public const string KHACH_THUE_HO_SO_CUA_TOI = "KHACH_THUE_HO_SO_CUA_TOI";
     public const string KHACH_THUE_CAP_NHAT_LIEN_HE = "KHACH_THUE_CAP_NHAT_LIEN_HE";
     public const string KHACH_THUE_LAY_THEO_PHONG = "KHACH_THUE_LAY_THEO_PHONG";
+    public const string KHACH_THUE_LAY_TRANG = "KHACH_THUE_LAY_TRANG";
     public const string TamTruFileNop = "TAM_TRU_FILE_NOP";
     public const string TamTruFileDanhSach = "TAM_TRU_FILE_DANH_SACH";
     public const string TamTruFileLay = "TAM_TRU_FILE_LAY";

@@ -6,16 +6,31 @@ const { runInNewContext } = require('node:vm');
 const root = join(__dirname, '..');
 const source = readFileSync(join(root, 'chutro/js/tai_khoan.js'), 'utf8');
 
-function screen() {
+const ROLE_LABELS = { ChuTro: 'Chủ trọ', QuanLy: 'Quản lý', LeTan: 'Lễ tân', NhanVien: 'Nhân viên', CongAn: 'Công an', KhachThue: 'Khách thuê' };
+const staff = [
+  { id: 1, vaiTro: 'ChuTro', hoTen: 'Chủ <A>', tenDangNhap: 'owner' },
+  { id: 2, vaiTro: 'QuanLy', hoTen: 'Quản lý B', tenDangNhap: 'manager', khuTroId: 7 },
+  { id: 3, vaiTro: 'NhanVien', hoTen: 'Nhân viên C', tenDangNhap: 'staff' },
+  { id: 4, vaiTro: 'CongAn', hoTen: 'Công an D', tenDangNhap: 'police' },
+  { id: 5, vaiTro: 'KhachThue', hoTen: 'Khách thuê không lặp', tenDangNhap: 'tenant' },
+];
+
+// Máy chủ giả lập: loại Khách thuê, lọc từ khóa trên tên đăng nhập/họ tên/nhãn vai trò, rồi cắt trang.
+function staffPage(rows, data) {
+  let matched = data === undefined ? rows : rows.filter(a => a.vaiTro !== 'KhachThue');
+  const unfilteredTotal = matched.length;
+  const kw = (data?.keyword || '').toLowerCase();
+  if (kw) matched = matched.filter(a => `${a.tenDangNhap} ${a.hoTen} ${ROLE_LABELS[a.vaiTro] || ''}`.toLowerCase().includes(kw));
+  const page = data?.page || 1, pageSize = data?.pageSize || 100;
+  return { page, pageSize, total: matched.length, unfilteredTotal,
+    rows: matched.slice((page - 1) * pageSize, page * pageSize) };
+}
+
+function screen(rows = staff) {
   const els = { 'account-body': { innerHTML: '' }, 'account-count': {}, 'account-search': { value: '' } };
   const ctx = { document: { addEventListener() {}, getElementById: id => els[id] ?? null },
-    window: { bridge: { call: async action => action === 'TAI_KHOAN_LAY_TAT_CA' ? [
-      { id: 1, vaiTro: 'ChuTro', hoTen: 'Chủ <A>', tenDangNhap: 'owner' },
-      { id: 2, vaiTro: 'QuanLy', hoTen: 'Quản lý B', tenDangNhap: 'manager', khuTroId: 7 },
-      { id: 3, vaiTro: 'NhanVien', hoTen: 'Nhân viên C', tenDangNhap: 'staff' },
-      { id: 4, vaiTro: 'CongAn', hoTen: 'Công an D', tenDangNhap: 'police' },
-      { id: 5, vaiTro: 'KhachThue', hoTen: 'Khách thuê không lặp', tenDangNhap: 'tenant' },
-    ] : [{ id: 7, tenKhuTro: 'Khu A' }] } },
+    window: { bridge: { call: async (action, data) => action === 'TAI_KHOAN_LAY_TAT_CA' ? staffPage(rows, data)
+      : [{ id: 7, tenKhuTro: 'Khu A' }] } },
     escapeHtml: v => String(v ?? '').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
     UIChrome: { openModal() {}, closeModal() {}, showToast() {} } };
   runInNewContext(source, ctx);
@@ -28,11 +43,52 @@ test('Bảng Staff không lặp tài khoản khách thuê và tìm được nhã
   assert.doesNotMatch(els['account-body'].innerHTML, /Khách thuê không lặp/);
   assert.match(els['account-body'].innerHTML, /Chủ &lt;A&gt;/);
   assert.match(els['account-body'].innerHTML, /Công an D/);
-  assert.equal(els['account-count'].textContent, 4);
-  els['account-search'].value = 'quản lý'; ctx.renderAccounts();
+  assert.equal(els['account-count'].textContent, '4');
+  els['account-search'].value = 'quản lý';
+  await ctx.loadStaffPage(); // tìm kiếm chạy ở máy chủ theo nhãn vai trò
   assert.match(els['account-body'].innerHTML, /Quản lý B/);
   assert.doesNotMatch(els['account-body'].innerHTML, /Nhân viên C/);
   assert.equal(els['account-count'].textContent, '1/4');
+});
+
+test('Mục đóng thì không dựng dòng; mở ra phân trang 100 dòng và chuyển trang được', async () => {
+  const accounts = Array.from({ length: 250 }, (_, i) => ({ id: i + 1, vaiTro: 'NhanVien', hoTen: 'NV ' + i, tenDangNhap: 'u' + i }));
+  const els = { 'account-body': { innerHTML: '' }, 'account-count': {}, 'account-search': { value: '' },
+    'group-staff': { open: false, addEventListener() {} } };
+  const ctx = { document: { addEventListener() {}, getElementById: id => els[id] ?? null },
+    window: { bridge: { call: async (action, data) => action === 'TAI_KHOAN_LAY_TAT_CA' ? staffPage(accounts, data) : [] } },
+    escapeHtml: v => String(v ?? ''), UIChrome: { openModal() {}, closeModal() {}, showToast() {} } };
+  runInNewContext(source, ctx);
+  await ctx.loadAccounts();
+  assert.match(els['account-body'].innerHTML, /Nhấn để mở danh sách/);
+  els['group-staff'].open = true;
+  ctx.renderAccounts();
+  assert.equal((els['account-body'].innerHTML.match(/<tr/g) || []).length, 101, '100 dòng + hàng phân trang');
+  assert.match(els['account-body'].innerHTML, /Trang 1\/3/);
+  await ctx.goAccountPage(3);
+  assert.equal((els['account-body'].innerHTML.match(/<tr/g) || []).length, 51, 'trang cuối 50 dòng + phân trang');
+  assert.match(els['account-body'].innerHTML, /Trang 3\/3/);
+});
+
+test('Tìm kiếm ngay khi mở trang vẫn giữ khu trọ để sửa quản lý không gỡ nhầm', async () => {
+  const els = { 'account-body': { innerHTML: '' }, 'account-count': {}, 'account-search': { value: '' },
+    'group-staff': { open: true, addEventListener() {} } };
+  const siteCalls = [];
+  let modalHtml = '';
+  const ctx = { document: { addEventListener() {}, getElementById: id => els[id] ?? null },
+    window: { bridge: { call: async (action, data) => action === 'TAI_KHOAN_LAY_TAT_CA' ? staffPage(staff, data)
+      : new Promise(resolve => siteCalls.push(() => resolve([{ id: 7, tenKhuTro: 'Khu A' }]))) } },
+    escapeHtml: v => String(v ?? ''),
+    UIChrome: { openModal: (title, html) => { modalHtml = html; }, closeModal() {}, showToast() {} } };
+  runInNewContext(source, ctx);
+  const initial = ctx.loadAccounts();
+  els['account-search'].value = 'manager';
+  const search = ctx.loadStaffPage(); // lượt tải đầu bị thay thế trước khi kịp trả khu trọ
+  siteCalls.forEach(release => release());
+  await Promise.all([initial, search]);
+  assert.equal(runInNewContext('_sites.map(s => s.tenKhuTro).join()', ctx), 'Khu A');
+  ctx.editAccount(2);
+  assert.match(modalHtml, /<option value="7" selected>/);
 });
 
 test('Màn hình tài khoản có đúng ba bảng riêng với tên section rõ ràng', () => {
@@ -44,5 +100,5 @@ test('Màn hình tài khoản có đúng ba bảng riêng với tên section rõ
   }
   assert.match(pane, /Staff/);
   assert.match(pane, /id="tenant-room"/);
-  assert.doesNotMatch(html, /src="js\/khach_thue.js\?v=/);
+  assert.doesNotMatch(html, /src="js\/khach_thue\.js\?v=/);
 });

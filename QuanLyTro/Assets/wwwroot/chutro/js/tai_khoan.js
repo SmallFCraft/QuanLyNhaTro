@@ -1,28 +1,51 @@
 // Trang Tài khoản của Chủ trọ: một mô-đun cho ba bảng Staff, Đã thuê và Chưa thuê.
-let _accounts = [];
+let _accounts = [];            // nhân sự của trang hiện tại (máy chủ đã lọc và cắt trang)
 let _sites = [];
 let _accountLoadVersion = 0;
 let _accountLoadFailed = false;
+let _accountSearchTimer = null;
 const ACCOUNT_ROLE_LABELS = { ChuTro: 'Chủ trọ', QuanLy: 'Quản lý', LeTan: 'Lễ tân', NhanVien: 'Nhân viên', KhachThue: 'Khách thuê', CongAn: 'Công an' };
 
-async function loadAccounts() {
-  const version = ++_accountLoadVersion;
-  try {
-    const [accounts, sites] = await Promise.all([
-      window.bridge.call('TAI_KHOAN_LAY_TAT_CA', {}),
-      window.bridge.call('KHU_TRO_LAY_TAT_CA', {})
-    ]);
-    if (version !== _accountLoadVersion) return;
-    _accounts = accounts || [];
-    _sites = sites || [];
-    _accountLoadFailed = false;
-  } catch (err) {
-    if (version !== _accountLoadVersion) return;
-    _accountLoadFailed = true;
-    toast(err.message, 'err');
-  }
-  renderAccounts();
-  renderTenantRows();
+// Mỗi mục chỉ dựng DOM khi được mở và mỗi trang 100 dòng: 10k bản ghi không đổ hết vào một innerHTML.
+const ACCOUNT_PAGE = 100;
+let _accountPage = 1;
+let _accountTotal = 0;
+let _accountUnfilteredTotal = 0;
+
+function accountFilters(page) {
+  const keyword = (document.getElementById('account-search')?.value || '').trim();
+  const query = { page, pageSize: ACCOUNT_PAGE };
+  if (keyword) query.keyword = keyword;
+  return query;
+}
+
+function applyStaffPage(result) {
+  _accounts = result?.rows || [];
+  _accountPage = result?.page || 1;
+  _accountTotal = result?.total || 0;
+  _accountUnfilteredTotal = result?.unfilteredTotal ?? _accountTotal;
+}
+
+// Mở lại trang chỉ là tải trang Staff hiện tại; khu trọ đi kèm để sửa quản lý không gửi khu trọ rỗng.
+function loadAccounts() {
+  return loadStaffPage();
+}
+
+function pagerRow(colspan, page, pages, total, goExpr) {
+  if (pages <= 1) return '';
+  const start = (page - 1) * ACCOUNT_PAGE + 1;
+  const end = Math.min(total, page * ACCOUNT_PAGE);
+  const at = (n, label, hint) => `<button type="button" class="btn btn-outline btn-sm" onclick="${goExpr(n)}"${page === n || n < 1 || n > pages ? ' disabled' : ''} aria-label="${hint}">${label}</button>`;
+  return `<tr class="pager"><td colspan="${colspan}"><div class="pager-bar">
+    ${at(1, '«', 'Trang đầu')} ${at(page - 1, '‹', 'Trang trước')}
+    <span class="pager-info">Trang ${page}/${pages} · ${start}–${end} / ${total}</span>
+    ${at(page + 1, '›', 'Trang sau')} ${at(pages, '»', 'Trang cuối')}
+  </div></td></tr>`;
+}
+
+function groupIsOpen(id) {
+  const group = document.getElementById(id);
+  return !group || group.open;
 }
 
 function renderAccounts() {
@@ -34,20 +57,55 @@ function renderAccounts() {
     if (count) count.textContent = '—';
     return;
   }
-  const q = (document.getElementById('account-search')?.value || '').trim().toLowerCase();
-  // Khách thuê nằm ở hai bảng người thuê bên dưới — không lặp trong Staff.
-  const staff = _accounts.filter(a => a.vaiTro !== 'KhachThue');
-  const rows = staff.filter(a => !q || `${a.tenDangNhap} ${a.hoTen} ${ACCOUNT_ROLE_LABELS[a.vaiTro] || ''}`.toLowerCase().includes(q));
+  const filtering = !!(document.getElementById('account-search')?.value || '').trim();
   const count = document.getElementById('account-count');
-  if (count) count.textContent = q ? `${rows.length}/${staff.length}` : staff.length;
-  body.innerHTML = rows.map(a => `<tr>
+  if (count) count.textContent = filtering ? `${_accountTotal}/${_accountUnfilteredTotal}` : String(_accountTotal);
+  if (!groupIsOpen('group-staff')) {
+    body.innerHTML = '<tr><td colspan="6">Nhấn để mở danh sách tài khoản.</td></tr>';
+    return;
+  }
+  const pages = Math.max(1, Math.ceil(_accountTotal / ACCOUNT_PAGE));
+  const pager = pagerRow(6, _accountPage, pages, _accountTotal, n => `goAccountPage(${n})`);
+  body.innerHTML = _accounts.map(a => `<tr>
     <td>${escapeHtml(a.tenDangNhap)}</td><td>${escapeHtml(a.hoTen)}</td><td>${escapeHtml(ACCOUNT_ROLE_LABELS[a.vaiTro] || 'Chưa xác định')}</td>
     <td>${a.khuTroId ? escapeHtml(_sites.find(s => s.id === a.khuTroId)?.tenKhuTro || '') : '—'}</td>
     <td>${a.biKhoa ? `Đã khóa${a.lyDoKhoa ? `: ${escapeHtml(a.lyDoKhoa)}` : ''}` : 'Hoạt động'}</td>
     <td class="account-actions"><button type="button" class="btn btn-outline btn-sm" onclick="editAccount(${a.id})">Sửa</button>
     <button class="btn btn-outline btn-sm" onclick="resetAccountPassword(${a.id})">Đặt lại mật khẩu</button>
     ${a.biKhoa ? `<button class="btn btn-outline btn-sm" onclick="unlockAccount(${a.id})">Mở khóa</button>` : `<button class="btn btn-danger btn-sm" onclick="lockAccount(${a.id})">Khóa</button>`}</td>
-  </tr>`).join('') || '<tr><td colspan="6">Không có tài khoản.</td></tr>';
+  </tr>`).join('') + pager || '<tr><td colspan="6">Không có tài khoản.</td></tr>';
+}
+
+function goAccountPage(page) {
+  _accountPage = page;
+  return loadStaffPage();
+}
+
+function searchAccounts() {
+  _accountPage = 1;
+  ++_accountLoadVersion;
+  clearTimeout(_accountSearchTimer);
+  _accountSearchTimer = setTimeout(loadStaffPage, 300);
+}
+
+async function loadStaffPage() {
+  const version = ++_accountLoadVersion;
+  try {
+    const [staff, sites] = await Promise.all([
+      window.bridge.call('TAI_KHOAN_LAY_TAT_CA', accountFilters(_accountPage)),
+      window.bridge.call('KHU_TRO_LAY_TAT_CA', {})
+    ]);
+    if (version !== _accountLoadVersion) return;
+    applyStaffPage(staff);
+    _sites = sites || [];
+    _accountLoadFailed = false;
+    renderAccounts();
+  } catch (err) {
+    if (version !== _accountLoadVersion) return;
+    _accountLoadFailed = true;
+    toast(err.message, 'err');
+    renderAccounts();
+  }
 }
 
 async function editAccount(id) {
@@ -242,63 +300,58 @@ function assignSiteManager(id) {
 }
 
 // Hồ sơ người thuê trên trang Tài khoản: Đã thuê (có phòng) và Chưa thuê (chưa có phòng).
-
-let tenantCache = [];
-// Map phongId → trạng thái HĐ mạnh nhất của phòng đó. Dựng ở loadTenants(), đọc khi chia bảng.
-let _contractByPhong = new Map();
-// Kết quả tìm kiếm chỉ là tập id; cache đầy đủ vẫn giữ để bộ lọc tạm trú áp dụng cùng lúc.
-let _tenantSearchIds = null;
+// Mỗi bảng đọc đúng một trang từ máy chủ; lọc và đếm chạy trong MySQL nên 10k hồ sơ không tải hết về máy.
+let _tenantRows = { active: [], pending: [] };
+let _tenantTotal = { active: 0, pending: 0 };
+let _tenantPage = { active: 1, pending: 1 };
 let _timKiemTimer = null;
-let _timKiemVersion = 0;
 let _tenantLoadVersion = 0;
 let _tenantLoadFailed = false;
 
-async function loadTenants() {
+function tenantPageQuery(key) {
+  const room = document.getElementById('tenant-room')?.value || '';
+  const residence = document.getElementById('tenant-residence')?.value || '';
+  const keyword = document.getElementById('tenant-search')?.value?.trim() || '';
+  const query = { loai: key === 'active' ? 'daThue' : 'chuaThue', page: _tenantPage[key], pageSize: ACCOUNT_PAGE };
+  if (keyword) query.keyword = keyword;
+  if (residence) query.tamTru = residence === 'true';
+  if (key === 'active' && room && room !== 'pending') query.phongId = Number(room);
+  return query;
+}
+
+async function loadTenantRooms() {
+  const phong = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
+  const sel = document.getElementById('tenant-room');
+  if (!sel) return;
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">Tất cả</option>' + phong.map(r =>
+    `<option value="${esc(r.id)}">${esc(r.soPhong)} (${r.soNguoiHienTai ?? 0}/${r.soNguoiToiDa})</option>`).join('')
+    + '<option value="pending">-- Chưa gán phòng --</option>';
+  sel.value = [...sel.options].some(o => o.value === keep) ? keep : '';
+}
+
+async function loadTenantPage(key, version = _tenantLoadVersion) {
+  const room = document.getElementById('tenant-room')?.value || '';
+  // Bộ lọc phòng chỉ áp cho bảng Đã thuê; bảng còn lại không thể khớp khi đang lọc theo phòng.
+  if (room && ((key === 'pending' && room !== 'pending') || (key === 'active' && room === 'pending'))) {
+    _tenantRows[key] = [];
+    _tenantTotal[key] = 0;
+    _tenantPage[key] = 1;
+    return;
+  }
+  const result = await window.bridge.call('KHACH_THUE_LAY_TRANG', tenantPageQuery(key)) || { rows: [], total: 0 };
+  if (version !== _tenantLoadVersion) return;
+  _tenantRows[key] = result.rows || [];
+  _tenantTotal[key] = result.total || 0;
+  _tenantPage[key] = result.page || 1;
+}
+
+async function reloadTenantTables() {
   const version = ++_tenantLoadVersion;
   _tenantLoadFailed = false;
   try {
-    // BR-17/BR-19: khách tự đăng ký có phong_id IS NULL — phải hỏi riêng (phongId: 0),
-    // nếu không họ vô hình dù màn lập hợp đồng vẫn thấy.
-    const [phong, pending, contracts] = await Promise.all([
-      (async () => (await window.bridge.call('PHONG_LAY_TAT_CA', {})) || [])(),
-      (async () => (await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: 0 })) || [])(),
-      (async () => (await window.bridge.call('HOP_DONG_LAY_TAT_CA', {})) || [])()
-    ]);
-    // Trạng thái thuê suy từ hợp đồng, không từ phong_id: HĐ ChoNhanPhong = chưa nhận phòng,
-    // HĐ HieuLuc = đang thuê, có phòng mà không HĐ = treo.
-    const contractMap = contractStatusByRoom(contracts);
-    // ponytail: KHACH_THUE_LAY_THEO_PHONG là hanh_dong đọc duy nhất (BR-16) nên phải hỏi từng phòng (N+1).
-    // Thêm TENANT_GET_ALL vào ma trận quyền khi số phòng lớn.
-    const lists = await Promise.all(phong.map(async r => {
-      const khach_thue = (await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: r.id })) || [];
-      // Gán phongId từ phòng đang hỏi: ta biết chắc họ thuộc phòng này, không phụ thuộc field server trả.
-      return khach_thue.map(t => ({ ...t, phongId: t.phongId ?? r.id, soPhong: r.soPhong }));
-    }));
-    if (version !== _tenantLoadVersion) return;
-    _contractByPhong = contractMap;
-    tenantCache = [
-      ...pending.map(t => ({ ...t, phongId: null, soPhong: null })),
-      ...lists.flat()
-    ];
-    const sel = document.getElementById('tenant-room');
-    if (sel) {
-      const keep = sel.value;
-      sel.innerHTML = '<option value="">Tất cả</option>' + phong.map(r =>
-        `<option value="${esc(r.id)}">${esc(r.soPhong)} (${r.soNguoiHienTai ?? 0}/${r.soNguoiToiDa})</option>`).join('')
-        + '<option value="pending">-- Chưa gán phòng --</option>';
-      sel.value = [...sel.options].some(o => o.value === keep) ? keep : '';
-    }
-    const keyword = document.getElementById('tenant-search')?.value?.trim() || '';
-    if (keyword) {
-      const token = ++_timKiemVersion;
-      try {
-        const results = await window.bridge.call('KHACH_THUE_TIM_KIEM', { keyword }) || [];
-        if (token === _timKiemVersion) _tenantSearchIds = new Set(results.map(t => t.id));
-      } catch (err) {
-        if (token === _timKiemVersion) toast(err.message, 'err');
-      }
-    }
-    renderTenantRows();
+    await Promise.all([loadTenantPage('active', version), loadTenantPage('pending', version)]);
+    if (version === _tenantLoadVersion) renderTenantRows();
   } catch (err) {
     if (version !== _tenantLoadVersion) return;
     _tenantLoadFailed = true;
@@ -308,6 +361,11 @@ async function loadTenants() {
     }
     toast(err.message, 'err');
   }
+}
+
+async function loadTenants() {
+  await loadTenantRooms().catch(err => toast(err.message, 'err'));
+  await reloadTenantTables();
 }
 
 // SVG nội tuyến: CSS chỉ ánh xạ glyph cho một phần lớp Font Awesome, các icon hồ sơ/khóa sẽ trắng nếu dùng <i>.
@@ -326,20 +384,16 @@ function tenantActionButton(fn, id, title, icon, danger = false) {
   return `<button type="button" class="btn ${danger ? 'btn-danger' : 'btn-outline'} btn-sm" onclick="${fn}(${id})" title="${title}" aria-label="${title}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${TENANT_ICON[icon]}"/></svg></button>`;
 }
 
-function tenantRow(base) {
-  // API người thuê không trả bi_khoa; trạng thái tài khoản lấy từ danh sách tài khoản chung.
-  const account = _accounts.find(a => Number(a.id) === Number(base.id));
-  const t = account ? { ...base, biKhoa: account.biKhoa, lyDoKhoa: account.lyDoKhoa } : base;
+function tenantRow(t) {
   const hasRoom = t.phongId != null;
-  const hd = hasRoom ? _contractByPhong.get(Number(t.phongId)) : null;
   const roomTag = hasRoom
     ? `<span class="tag rent">${esc(t.soPhong || ('P.' + t.phongId))}</span>`
     : '<span class="tag warn">Chưa gán</span>';
   // Thông tin phụ gộp một dòng dưới tên để bảng đủ hẹp cho cửa sổ 1280px.
   const meta = [t.cccd, fmtDateOnly(t.ngaySinh), t.soDienThoai, t.queQuan]
     .filter(v => v && v !== '—').map(esc).join(' · ');
-  // Tài khoản đăng nhập (bi_khoa) — độc lập với trạng thái thuê: khách bị khóa vẫn đang thuê.
-  const lockKnown = !_accountLoadFailed && typeof account?.biKhoa === 'boolean';
+  // Tài khoản đăng nhập (bi_khoa) đi kèm hồ sơ trong cùng lần đọc trang.
+  const lockKnown = typeof t.biKhoa === 'boolean';
   const lockTag = !lockKnown ? '—' : t.biKhoa
     ? `<span class="tag unpaid" title="${esc(t.lyDoKhoa || 'Không có lý do')}"><i class="fas fa-lock"></i> Đã khóa</span>`
     : '<span class="tag done"><i class="fas fa-user-check"></i> Hoạt động</span>';
@@ -355,7 +409,7 @@ function tenantRow(base) {
 
   return `
       <tr data-id="${t.id}">
-        <td><div class="tenant-room-status">${roomTag}${tenantStatusTag(hd, hasRoom)}</div></td>
+        <td><div class="tenant-room-status">${roomTag}${tenantStatusTag(t.trangThaiHopDong, hasRoom)}</div></td>
         <td class="tenant-profile"><b>${esc(t.hoTen)}</b>${meta ? `<div class="tenant-meta">${meta}</div>` : ''}</td>
         <td>${lockTag}<div class="tenant-meta">${esc(t.tenDangNhap)}</div></td>
         <td><div class="tenant-residence">${residenceTag}${tenantActionButton('openTenantDocs', t.id, 'Xem hồ sơ tạm trú', 'fa-folder-open')}</div></td>
@@ -364,34 +418,31 @@ function tenantRow(base) {
 }
 
 function renderTenantRows() {
-  const activeBody = document.getElementById('tenant-active-body');
-  const pendingBody = document.getElementById('tenant-pending-body');
-  // Lần tải hỏng đã ghi thông báo lỗi; loadAccounts chạy song song không được ghi đè bằng bảng rỗng.
-  if (!activeBody || !pendingBody || _tenantLoadFailed) return;
-  const room = document.getElementById('tenant-room')?.value || '';
-  const residence = document.getElementById('tenant-residence')?.value || '';
-  const inRoom = t => !room || (room === 'pending' ? t.phongId == null : String(t.phongId) === room);
-  const matched = tenantCache.filter(t =>
-    inRoom(t) &&
-    (!residence || !!t.daDangKyTamTru === (residence === 'true')) &&
-    (_tenantSearchIds === null || _tenantSearchIds.has(t.id))
-  );
-  const active = matched.filter(t => t.phongId != null);
-  const pending = matched.filter(t => t.phongId == null);
-  const empty = colspan => `<tr><td colspan="${colspan}" style="text-align:center;color:var(--dim)">Không có người thuê phù hợp.</td></tr>`;
+  if (_tenantLoadFailed) return;
+  for (const key of ['active', 'pending']) {
+    const body = document.getElementById(`tenant-${key}-body`);
+    if (!body) continue;
+    const count = document.getElementById(`tenant-${key}-count`);
+    if (count) count.textContent = String(_tenantTotal[key]);
+    if (!groupIsOpen(`group-${key}`)) {
+      body.innerHTML = '<tr><td colspan="5">Nhấn để mở danh sách người thuê.</td></tr>';
+      continue;
+    }
+    const pages = Math.max(1, Math.ceil(_tenantTotal[key] / ACCOUNT_PAGE));
+    const pager = pagerRow(5, _tenantPage[key], pages, _tenantTotal[key], n => `goTenantPage('${key}', ${n})`);
+    body.innerHTML = (_tenantRows[key].map(tenantRow).join('') || '<tr><td colspan="5">Không có người thuê phù hợp.</td></tr>') + pager;
+  }
+}
 
-  activeBody.innerHTML = active.map(tenantRow).join('') || empty(5);
-  pendingBody.innerHTML = pending.map(tenantRow).join('') || empty(5);
-  // Khi có bộ lọc, hiện "khớp/tổng" giống bộ đếm Staff để không tưởng là mất hồ sơ.
-  const filtered = room || residence || _tenantSearchIds !== null;
-  const allActive = tenantCache.filter(t => t.phongId != null).length;
-  const allPending = tenantCache.length - allActive;
-  const setCount = (id, n, total) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = filtered ? `${n}/${total}` : n;
-  };
-  setCount('tenant-active-count', active.length, allActive);
-  setCount('tenant-pending-count', pending.length, allPending);
+async function goTenantPage(key, page) {
+  if (!['active', 'pending'].includes(key)) return;
+  _tenantPage[key] = page;
+  await reloadTenantTables();
+}
+
+function filterTenants() {
+  _tenantPage = { active: 1, pending: 1 };
+  return reloadTenantTables();
 }
 
 function openTenantDocs(id) {
@@ -465,16 +516,15 @@ async function addTenant() {
 }
 
 function findTenant(id) {
-  return tenantCache.find(t => t.id === Number(id));
+  return [..._tenantRows.active, ..._tenantRows.pending].find(t => t.id === Number(id));
 }
 
 async function fetchTenantProfile(id) {
-  for (const room of await window.bridge.call('PHONG_LAY_TAT_CA', {}) || []) {
-    const tenants = await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: room.id }) || [];
-    const tenant = tenants.find(x => x.id === Number(id));
-    if (tenant) return { ...tenant, soPhong: room.soPhong };
-  }
-  return (await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: 0 }) || []).find(x => x.id === Number(id)) || findTenant(id);
+  const t = findTenant(id);
+  if (!t) return null;
+  const tenants = await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: t.phongId ?? 0 }) || [];
+  const profile = tenants.find(x => x.id === Number(id));
+  return profile ? { ...profile, soPhong: t.soPhong } : null;
 }
 
 async function editTenant(id) {
@@ -567,28 +617,16 @@ async function resetTenantPassword(id) {
   }
 }
 
-// Tìm kiếm theo tên / CCCD / SĐT trên máy chủ. Chỉ lưu tập id để không thay cache đầy đủ;
-// bộ lọc tạm trú và việc chia hai bảng vẫn áp dụng được sau khi tìm. Phản hồi cũ bị bỏ qua.
-function timKiemNguoiThue(tuKhoa) {
+// Tìm tên / CCCD / SĐT trên toàn bộ dữ liệu; máy chủ lọc trước khi cắt trang.
+function timKiemNguoiThue() {
+  ++_tenantLoadVersion;
   clearTimeout(_timKiemTimer);
-  const token = ++_timKiemVersion;
-  _timKiemTimer = setTimeout(async () => {
-    const q = (tuKhoa || '').trim();
-    if (!q) {
-      _tenantSearchIds = null;
-      renderTenantRows();
-      return;
-    }
-    try {
-      const ket_qua = (await window.bridge.call('KHACH_THUE_TIM_KIEM', { keyword: q })) || [];
-      if (token !== _timKiemVersion) return;
-      _tenantSearchIds = new Set(ket_qua.map(t => t.id));
-      renderTenantRows();
-    } catch (err) {
-      if (token !== _timKiemVersion) return;
-      toast(err.message, 'err');
-    }
-  }, 300);
+  _timKiemTimer = setTimeout(filterTenants, 300);
+}
+
+// Mục đóng thì không dựng bảng; mở ra mới render (xem renderAccounts/renderTenantRows).
+for (const [groupId, render] of [['group-staff', renderAccounts], ['group-active', renderTenantRows], ['group-pending', renderTenantRows]]) {
+  document.getElementById(groupId)?.addEventListener?.('toggle', event => { if (event.target.open) render(); });
 }
 
 // Làm mới cả ba bảng của trang: nhân viên và hai danh sách người thuê.

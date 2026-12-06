@@ -17,6 +17,9 @@ internal sealed class IsolatedTestDb : IAsyncDisposable
         cmd.CommandText = $"CREATE DATABASE `{_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci";
         await cmd.ExecuteNonQueryAsync();
         cs.Database = _name;
+        // Mỗi test một schema riêng nên chuỗi kết nối cũng riêng: tắt pool, nếu không pool rỗng
+        // vẫn giữ kết nối mở tới schema đã drop và cả bộ test chạm max_connections.
+        cs.Pooling = false;
         Db = new Database(cs.ConnectionString);
     }
 

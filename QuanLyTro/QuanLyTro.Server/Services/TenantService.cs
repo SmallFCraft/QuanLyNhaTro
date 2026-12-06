@@ -225,8 +225,7 @@ public sealed class TenantService
         if (keyword.Length > 50) throw new ValidationException("Từ khóa quá dài.");
 
         // Escape LIKE wildcard để '%' không biến thành bộ lọc toàn bộ
-        var escaped = keyword
-            .Replace("!", "!!").Replace("%", "!%").Replace("_", "!_").Replace("[", "![");
+        var escaped = EscapeLike(keyword);
         var rows = await _repo.SearchAsync(escaped, limit: 50,
             session.VaiTro == VaiTroNguoiDung.QuanLy ? session.KhuTroId : null);
         return rows.Select(r => new
@@ -264,6 +263,56 @@ public sealed class TenantService
             daDangKyTamTru = Convert.ToInt32(profile["da_dang_ky_tam_tru"]) == 1,
         };
     }
+
+    /// <summary>Trang Tài khoản (chỉ Chủ trọ): trả đúng một trang hồ sơ kèm tổng; lọc và đếm trong MySQL.</summary>
+    public async Task<object> ListPageAsync(SessionInfo session, JsonElement data)
+    {
+        if (session.VaiTro != VaiTroNguoiDung.ChuTro) throw new NotFoundOrDeniedException();
+        var loai = AccountService.GetString(data, "loai");
+        if (loai is not ("daThue" or "chuaThue")) throw new ValidationException("Loại danh sách không hợp lệ.");
+        var page = AccountService.GetOptionalInt(data, "page") ?? 1;
+        var pageSize = AccountService.GetOptionalInt(data, "pageSize") ?? 100;
+        if (page < 1) throw new ValidationException("Trang không hợp lệ.");
+        if (pageSize is < 1 or > 100) throw new ValidationException("Số dòng mỗi trang phải từ 1 đến 100.");
+        var phongId = AccountService.GetOptionalInt(data, "phongId");
+        if (phongId is <= 0) phongId = null;
+        bool? tamTru = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("tamTru", out var el) &&
+                       el.ValueKind is JsonValueKind.True or JsonValueKind.False ? el.GetBoolean() : null;
+        var keyword = AccountService.GetString(data, "keyword")?.Trim();
+        if (keyword?.Length > 50) throw new ValidationException("Từ khóa quá dài.");
+        var kw = string.IsNullOrEmpty(keyword) ? null : EscapeLike(keyword) + "%";
+        var daThue = loai == "daThue";
+        var total = await _repo.CountPageAsync(daThue, phongId, tamTru, kw);
+        var pages = Math.Max(1, (total + pageSize - 1) / pageSize);
+        page = Math.Min(page, pages);
+        var rows = await _repo.PageAsync(daThue, phongId, tamTru, kw, pageSize, (page - 1) * pageSize);
+        return new
+        {
+            page,
+            pageSize,
+            total,
+            rows = rows.Select(r => new
+            {
+                id = Convert.ToInt32(r["id"]),
+                tenDangNhap = (string)r["ten_dang_nhap"]!,
+                hoTen = (string)r["ho_ten"]!,
+                biKhoa = Convert.ToInt32(r["bi_khoa"]) == 1,
+                lyDoKhoa = r["ly_do_khoa"] as string,
+                cccd = (string)r["cccd"]!,
+                ngaySinh = Convert.ToDateTime(r["ngay_sinh"]!).ToString("yyyy-MM-dd"),
+                soDienThoai = (string)r["so_dien_thoai"]!,
+                queQuan = (string)r["que_quan"]!,
+                noiLamViec = r["noi_lam_viec"] as string,
+                phongId = r["phong_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["phong_id"]),
+                soPhong = r["so_phong"] as string,
+                daDangKyTamTru = Convert.ToInt32(r["da_dang_ky_tam_tru"]) == 1,
+                trangThaiHopDong = r["hop_dong_trang_thai"] as string,
+            }).ToArray(),
+        };
+    }
+
+    private static string EscapeLike(string keyword) =>
+        keyword.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_").Replace("[", "![");
 
     public async Task<object> GetByPhongAsync(SessionInfo session, JsonElement data)
     {

@@ -264,6 +264,35 @@ public sealed class TenantRepository
               WHERE tk.id = @id", new { id = taiKhoanId })
             .ContinueWith(t => (Dictionary<string, object?>?)t.Result.SingleOrDefault());
 
+    // Trang Tài khoản: lọc + đếm + cắt trang trong MySQL để 10k hồ sơ không đổ về client.
+    private const string TenantPageFrom = @"
+        FROM ho_so_khach_thue hs
+        JOIN tai_khoan tk ON tk.id = hs.tai_khoan_id";
+
+    private const string TenantPageWhere = @"
+        WHERE ((@daThue = 1 AND hs.phong_id IS NOT NULL) OR (@daThue = 0 AND hs.phong_id IS NULL))
+          AND (@phongId IS NULL OR hs.phong_id = @phongId)
+          AND (@tamTru IS NULL OR hs.da_dang_ky_tam_tru = @tamTru)
+          AND (@kw IS NULL OR tk.ho_ten LIKE @kw ESCAPE '!' OR hs.cccd LIKE @kw ESCAPE '!' OR hs.so_dien_thoai LIKE @kw ESCAPE '!')";
+
+    public Task<List<Dictionary<string, object?>>> PageAsync(bool daThue, int? phongId, bool? tamTru,
+        string? keyword, int limit, int offset) =>
+        _db.QueryAsync(
+            @"SELECT tk.id, tk.ten_dang_nhap, tk.ho_ten, tk.bi_khoa, tk.ly_do_khoa,
+                     hs.cccd, hs.ngay_sinh, hs.so_dien_thoai, hs.que_quan, hs.noi_lam_viec,
+                     hs.phong_id, hs.da_dang_ky_tam_tru, p.so_phong,
+                     (SELECT hd.trang_thai FROM hop_dong hd
+                       WHERE hd.phong_id = hs.phong_id AND hd.trang_thai IN ('HieuLuc','ChoNhanPhong','ChamDut')
+                       ORDER BY FIELD(hd.trang_thai,'HieuLuc','ChoNhanPhong','ChamDut') LIMIT 1) AS hop_dong_trang_thai
+              " + TenantPageFrom + @"
+              LEFT JOIN phong p ON p.id = hs.phong_id" + TenantPageWhere + @"
+              ORDER BY tk.ho_ten, tk.id LIMIT @limit OFFSET @offset",
+            new { daThue = daThue ? 1 : 0, phongId, tamTru = tamTru is null ? (int?)null : tamTru.Value ? 1 : 0, kw = keyword, limit, offset });
+
+    public Task<int> CountPageAsync(bool daThue, int? phongId, bool? tamTru, string? keyword) =>
+        _db.ScalarT<int>("SELECT COUNT(*)" + TenantPageFrom + TenantPageWhere,
+            new { daThue = daThue ? 1 : 0, phongId, tamTru = tamTru is null ? (int?)null : tamTru.Value ? 1 : 0, kw = keyword });
+
     public Task<List<Dictionary<string, object?>>> ByPhongAsync(int phongId) =>
         _db.QueryAsync(
             @"SELECT tk.id, tk.ten_dang_nhap, tk.ho_ten, hs.cccd, hs.ngay_sinh, hs.so_dien_thoai,

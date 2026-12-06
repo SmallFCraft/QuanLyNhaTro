@@ -71,13 +71,60 @@ public sealed class AccountService
 
     // ---- Quản trị tài khoản (ChuTro) ----
 
+    private static readonly Dictionary<string, string> RoleLabels = new(StringComparer.Ordinal)
+    {
+        ["ChuTro"] = "Chủ trọ", ["QuanLy"] = "Quản lý", ["LeTan"] = "Lễ tân",
+        ["NhanVien"] = "Nhân viên", ["CongAn"] = "Công an", ["KhachThue"] = "Khách thuê",
+    };
+
+    private const string StaffWhere = @"
+        FROM tai_khoan
+        WHERE vai_tro <> 'KhachThue'
+          AND (@kw IS NULL OR ten_dang_nhap LIKE @kw ESCAPE '!' OR ho_ten LIKE @kw ESCAPE '!'
+               OR FIND_IN_SET(vai_tro, @roles))";
+
     public async Task<object> ListAsync(SessionInfo session, JsonElement data)
     {
+        // Không có tham số trang: giữ nguyên API cũ (mảng đầy đủ) cho phân công khu và các màn khác.
+        var paged = data.ValueKind == JsonValueKind.Object &&
+            (data.TryGetProperty("page", out _) || data.TryGetProperty("pageSize", out _) || data.TryGetProperty("keyword", out _));
+        if (!paged)
+        {
+            var all = await _db.QueryAsync(
+                @"SELECT id, ten_dang_nhap, ho_ten, vai_tro, khu_tro_id, chuyen_mon, bi_khoa, ly_do_khoa
+                  FROM tai_khoan ORDER BY id");
+            return all.Select(AccountDto).ToArray();
+        }
+
+        var page = GetOptionalInt(data, "page") ?? 1;
+        var pageSize = GetOptionalInt(data, "pageSize") ?? 100;
+        if (page < 1) throw new ValidationException("Trang không hợp lệ.");
+        if (pageSize is < 1 or > 100) throw new ValidationException("Số dòng mỗi trang phải từ 1 đến 100.");
+        var keyword = GetString(data, "keyword")?.Trim();
+        if (keyword?.Length > 50) throw new ValidationException("Từ khóa quá dài.");
+        string? kw = null;
+        var roles = "";
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            kw = $"%{EscapeLike(keyword)}%";
+            var lower = keyword.ToLowerInvariant();
+            roles = string.Join(",", RoleLabels.Where(pair => pair.Value.ToLowerInvariant().Contains(lower)).Select(pair => pair.Key));
+        }
+        var total = await _db.ScalarT<int>("SELECT COUNT(*)" + StaffWhere, new { kw, roles });
+        var unfilteredTotal = kw is null
+            ? total
+            : await _db.ScalarT<int>("SELECT COUNT(*) FROM tai_khoan WHERE vai_tro <> 'KhachThue'");
+        var pages = Math.Max(1, (total + pageSize - 1) / pageSize);
+        page = Math.Min(page, pages);
         var rows = await _db.QueryAsync(
-            @"SELECT id, ten_dang_nhap, ho_ten, vai_tro, khu_tro_id, chuyen_mon, bi_khoa, ly_do_khoa
-              FROM tai_khoan ORDER BY id");
-        return rows.Select(AccountDto).ToArray();
+            @"SELECT id, ten_dang_nhap, ho_ten, vai_tro, khu_tro_id, chuyen_mon, bi_khoa, ly_do_khoa"
+            + StaffWhere + " ORDER BY ho_ten, id LIMIT @limit OFFSET @offset",
+            new { kw, roles, limit = pageSize, offset = (page - 1) * pageSize });
+        return new { page, pageSize, total, unfilteredTotal, rows = rows.Select(AccountDto).ToArray() };
     }
+
+    private static string EscapeLike(string keyword) =>
+        keyword.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_").Replace("[", "![");
 
     public async Task<object> CreateAsync(SessionInfo session, JsonElement data)
     {

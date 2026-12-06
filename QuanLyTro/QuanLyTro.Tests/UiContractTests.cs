@@ -445,7 +445,8 @@ public class UiContractTests
         StringAssert.Contains(tenants, "'TAI_KHOAN_DAT_LAI_MAT_KHAU'");
         StringAssert.Contains(tenants, "'KHACH_THUE_XOA', { taiKhoanId: t.id }");
         StringAssert.Contains(tenants, "'KHACH_THUE_TRA_PHONG', { taiKhoanId: t.id }");
-        StringAssert.Contains(tenants, "'KHACH_THUE_TIM_KIEM', { keyword: q }");
+        StringAssert.Contains(tenants, "'KHACH_THUE_LAY_TRANG'");
+        StringAssert.Contains(tenants, "pageSize: ACCOUNT_PAGE");
         StringAssert.Contains(tenants, "tenDangNhap: v.tenDangNhap");
         StringAssert.Contains(tenants, "replace(/\\D/g, '')");
         StringAssert.Contains(tenants, "taiKhoanId: t.id");

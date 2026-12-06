@@ -37,7 +37,7 @@ const PERMISSION_GROUPS = [
     KHACH_THUE_CHUYEN_PHONG: 'Chuyển phòng cho khách thuê', KHACH_THUE_TRA_PHONG: 'Trả phòng cho khách thuê',
     KHACH_THUE_XOA: 'Xóa khách thuê', KHACH_THUE_TIM_KIEM: 'Tìm kiếm khách thuê',
     KHACH_THUE_HO_SO_CUA_TOI: 'Xem hồ sơ của mình', KHACH_THUE_CAP_NHAT_LIEN_HE: 'Cập nhật thông tin liên hệ khách thuê',
-    KHACH_THUE_LAY_THEO_PHONG: 'Xem khách thuê theo phòng'
+    KHACH_THUE_LAY_THEO_PHONG: 'Xem khách thuê theo phòng', KHACH_THUE_LAY_TRANG: 'Xem người thuê theo trang (Chủ trọ)'
   }, 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'],
   ['Hợp đồng & nhận phòng', {
     HOP_DONG_TAO: 'Tạo hợp đồng', HOP_DONG_GIA_HAN: 'Gia hạn hợp đồng', HOP_DONG_CHAM_DUT: 'Chấm dứt hợp đồng',
@@ -164,9 +164,9 @@ function renderPermsCheckboxes() {
           <svg class="perm-group-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}" /></svg>
           <span class="perm-group-title">${esc(title)}</span>
         </span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="event.preventDefault();event.stopPropagation();resetPermsGroup(this)">Reset mặc định</button>
         <span class="perm-group-count">${items.filter(item => _permsDraft.has(item.code)).length}/${items.length} quyền đã chọn</span>
       </summary>
-      <div class="perm-group-actions"><button type="button" class="btn btn-outline btn-sm" onclick="resetPermsGroup(this)">Reset mặc định</button></div>
       <div class="perm-items-grid">${items.map(({ code, desc, blocked, locked }) => `
         <label class="perm-item${blocked ? ' perm-item-blocked' : ''}">
           <input type="checkbox" ${_permsDraft.has(code) ? 'checked' : ''} ${blocked || locked ? 'disabled' : ''} title="${blocked ? 'Không áp dụng cho vai trò này' : locked ? 'Quyền nền, không thể thu hồi' : ''}" onchange="togglePermAction(this)" data-code="${esc(code)}">
