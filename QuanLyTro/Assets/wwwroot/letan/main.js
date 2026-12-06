@@ -1,4 +1,4 @@
-// Shell Lễ tân — duyệt / từ chối / gán nhân viên cho lịch kiểm tra phòng.
+// Lễ tân trực tiếp dẫn xem, ghi kết quả, đối chiếu và chuyển yêu cầu thuê.
 let lichCache = [];
 let nhanVienCache = [];
 
@@ -48,23 +48,27 @@ function renderLich() {
     const [label, tag] = LICH_TAG[l.trangThai] || [l.trangThai, 'pill-amber'];
     const tg = new Date(l.thoiGian).toLocaleString('vi-VN');
     const hanhDong = l.trangThai === 'ChoDuyet'
-      ? `<button class="btn btn-primary btn-sm" onclick="duyetLich(${l.id})"><i class="fas fa-check"></i> Duyệt</button>
-         <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})"><i class="fas fa-ban"></i> Từ chối</button>`
+      ? `<button class="btn btn-primary btn-sm" onclick="duyetLich(${l.id})">Duyệt</button>
+         <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})">Từ chối</button>`
       : l.trangThai === 'DaDuyet'
-        ? `${l.nhanVienTen ? `<p>Đã giao: ${esc(l.nhanVienTen)}</p>` : ''}<select class="select" id="nv-${l.id}" aria-label="Nhân viên cho ${esc(l.tenKhu)} / ${esc(l.soPhong)}"${nhanVienCache.length ? '' : ' disabled'}>
-             <option value="">— Chọn nhân viên —</option>
+        ? `${l.nhanVienTen ? `<span>Phụ trách kỹ thuật: ${esc(l.nhanVienTen)}</span>` : ''}
+           <select class="select" id="nv-${l.id}" aria-label="Phụ trách kỹ thuật ${esc(l.tenKhu)} / ${esc(l.soPhong)}"${nhanVienCache.length ? '' : ' disabled'}>
+             <option value="">— Chọn phụ trách kỹ thuật —</option>
              ${nhanVienCache.map(n => {
                const mon = ({ KyThuat: 'Kỹ thuật', DonPhong: 'Dọn phòng', ThuTien: 'Thu tiền' })[n.chuyenMon] || n.chuyenMon || '';
                return `<option value="${n.id}"${Number(n.id) === Number(l.nhanVienId) ? ' selected' : ''}>${esc(n.hoTen)}${mon ? ` (${esc(mon)})` : ''}</option>`;
              }).join('')}
            </select>
-           <button class="btn btn-primary btn-sm" onclick="ganNv(${l.id})"${nhanVienCache.length ? '' : ' disabled'}><i class="fas fa-user-plus"></i> Phân công</button>
-           <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})"><i class="fas fa-ban"></i> Từ chối</button>`
-        : `<span class="pill ${tag}">${l.nhanVienTen ? esc(l.nhanVienTen) : '—'}</span>${l.daChuyenThue
-          ? ' <span class="pill pill-green">Đã chuyển quản lý</span>'
-          : l.trangThai === 'HoanThanh' && l.datLichId
-            ? ` <button class="btn btn-primary btn-sm" onclick="chuyenThue(${Number(l.datLichId)})">Khách đồng ý thuê — chuyển quản lý</button>`
-            : ''}`;
+           <button class="btn btn-secondary btn-sm" onclick="ganNv(${l.id})"${nhanVienCache.length ? '' : ' disabled'}>Gán kỹ thuật</button>
+           <button class="btn btn-primary btn-sm" onclick="nhanViec(${l.id})">Dẫn khách xem phòng</button>
+           <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})">Từ chối lịch</button>`
+        : l.trangThai === 'DangLam'
+          ? `<button class="btn btn-primary btn-sm" onclick="hoanThanhViec(${l.id})">Ghi nhận kết quả</button>`
+          : l.daChuyenThue
+            ? `<span class="pill pill-green">Đã chuyển quản lý</span>${!l.daXacNhan ? ` <button class="btn btn-primary btn-sm" onclick="doiChieu(${Number(l.datLichId)})">Đối chiếu CCCD / tài khoản</button>` : ''}`
+            : l.trangThai === 'HoanThanh'
+              ? `<button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})">Từ chối khách</button>${l.datLichId ? ` <button class="btn btn-primary btn-sm" onclick="chuyenThue(${Number(l.datLichId)})">Khách đồng ý thuê — chuyển quản lý</button>` : ''}`
+              : '—';
     return `<tr>
       <td>${esc(l.tenKhu)} / <b>${esc(l.soPhong)}</b></td>
       <td>${esc(l.hoTen)}<br><span class="mono" style="font-size:11px">${esc(l.soDienThoai)}</span>${l.email ? `<br><span style="overflow-wrap:anywhere">${esc(l.email)}</span>` : ''}</td>
@@ -98,14 +102,63 @@ async function tuChoiLich(id) {
     submitLabel: 'Từ chối lịch',
     fields: [{ name: 'lyDo', label: 'Lý do từ chối', type: 'text', required: true, placeholder: 'VD: phòng đã được giữ, khung giờ bận…' }],
     onSubmit: async v => {
-      await window.bridge.call('LICH_KIEM_TRA_TU_CHOI', { lichId: id, lyDo: v.lyDo });
+      const lyDo = v.lyDo?.trim();
+      if (!lyDo) throw new Error('Vui lòng nhập lý do từ chối.');
+      if (lyDo.length > 500) throw new Error('Lý do tối đa 500 ký tự.');
+      await window.bridge.call('LICH_KIEM_TRA_TU_CHOI', { lichId: id, lyDo });
       toast('Đã từ chối lịch.', 'ok');
       await napLich();
     }
   });
 }
 
-/** Chuyển yêu cầu thuê cho quản lý sau khi nhân viên đã ghi nhận khách xem phòng xong. */
+async function nhanViec(id) {
+  try {
+    await window.bridge.call('LICH_KIEM_TRA_NHAN_VIEC', { lichId: id });
+    toast('Đã bắt đầu dẫn khách xem phòng.', 'ok');
+    await napLich();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+function hoanThanhViec(id) {
+  openModal({
+    title: 'Ghi nhận kết quả buổi xem phòng',
+    submitLabel: 'Lưu kết quả',
+    fields: [
+      { name: 'tuChoi', label: 'Kết quả', type: 'select', options: [
+        { value: 'false', label: 'Đã xem phòng' }, { value: 'true', label: 'Từ chối khách' }
+      ] },
+      { name: 'ketQua', label: 'Kết quả / lý do từ chối (bắt buộc)', type: 'textarea', required: true }
+    ],
+    onSubmit: async v => {
+      const ketQua = v.ketQua?.trim();
+      const rejected = v.tuChoi === 'true';
+      if (!ketQua) throw new Error('Vui lòng nhập kết quả hoặc lý do từ chối.');
+      if (ketQua.length > (rejected ? 500 : 1000)) throw new Error(`Nội dung tối đa ${rejected ? 500 : 1000} ký tự.`);
+      await window.bridge.call(rejected ? 'LICH_KIEM_TRA_TU_CHOI' : 'LICH_KIEM_TRA_HOAN_THANH',
+        rejected ? { lichId: id, lyDo: ketQua } : { lichId: id, ketQua });
+      toast('Đã ghi nhận kết quả.', 'ok');
+      await napLich();
+    }
+  });
+}
+
+function doiChieu(datLichId) {
+  openModal({
+    title: 'Đối chiếu CCCD / tài khoản',
+    description: 'Đối chiếu CCCD trực tiếp với người thuê và tài khoản đã đăng ký; không ghép theo số điện thoại.',
+    fields: [{ name: 'cccd', label: 'CCCD (12 chữ số)', required: true }],
+    onSubmit: async v => {
+      const cccd = v.cccd?.trim();
+      if (!/^\d{12}$/.test(cccd || '')) throw new Error('CCCD phải đủ 12 chữ số.');
+      await window.bridge.call('DAT_LICH_XAC_NHAN', { datLichId, cccd });
+      toast('Đã xác nhận danh tính người thuê.', 'ok');
+      await napLich();
+    }
+  });
+}
+
+/** Chuyển yêu cầu thuê cho quản lý sau khi lễ tân ghi nhận khách xem phòng xong. */
 async function chuyenThue(datLichId) {
   if (!await confirmDialog('Khách đã xem phòng xong và đồng ý thuê phòng này?', 'Chuyển yêu cầu thuê cho quản lý')) return;
   try {

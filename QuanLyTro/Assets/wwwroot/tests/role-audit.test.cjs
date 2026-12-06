@@ -40,6 +40,14 @@ for (const [role, loader, tab] of [['letan', 'loadLeTanTab', 'schedule'], ['nhan
   });
 }
 
+test('Shell tải đúng phiên bản script đã sửa, không dùng bản cache cũ', () => {
+  // WebView2 giữ cache theo profile; script đổi nội dung mà không đổi ?v= thì client cũ vẫn chạy bản cũ.
+  const version = (role, file) => source(`${role}/index.html`).match(new RegExp(`${file.replace('.', '\\.')}\\?v=(\\d+)"`))?.[1];
+  assert.ok(Number(version('letan', 'main.js')) > 7, 'letan/main.js đổi luồng dẫn xem');
+  assert.ok(Number(version('nhanvien', 'main.js')) > 8, 'nhanvien/main.js bỏ nút nhận việc');
+  for (const role of ['chutro', 'quanly']) assert.ok(Number(version(role, 'rental-workflow.js')) > 3, `${role}: rental-workflow.js thêm nút dẫn xem`);
+});
+
 test('Receptionist sees assigned employee, site, and can reject an approved appointment', async () => {
   const { ctx, get } = shell('letan', async action => action === 'LICH_KIEM_TRA_LAY'
     ? [{ id: 7, soPhong: '101', tenKhu: 'Khu B', trangThai: 'DaDuyet', nhanVienId: 4, nhanVienTen: 'Người được giao', thoiGian: '2026-12-10T09:00:00' }]
@@ -98,27 +106,28 @@ test('Lễ tân chỉ chuyển lịch đã xem xong và chưa chuyển, dùng ID
   assert.doesNotMatch(get('ltab-lich').innerHTML, /onclick="chuyenThue\(/);
 });
 
-test('Nhân viên thấy kết quả trong cột ghi chú và không còn nút xử lý sau khi xem xong', async () => {
+test('Nhân viên chỉ thấy phòng phụ trách kỹ thuật, không thông tin khách hoặc nút dẫn xem', async () => {
   const { ctx, get } = shell('nhanvien', async () => [
-    { id: 7, trangThai: 'HoanThanh', ketQua: '<b>Khách đồng ý thuê</b>', tenKhu: 'Khu A', soPhong: '101', thoiGian: '2026-12-10T09:00:00' }
+    { id: 7, phongId: 9, trangThai: 'HoanThanh', hoTen: 'Khách riêng', soDienThoai: '0909999999', ketQua: 'Đồng ý thuê', tenKhu: 'Khu A', soPhong: '101' },
+    { id: 8, phongId: 9, tenKhu: 'Khu A', soPhong: '101' }
   ]);
   await ctx.napViec();
   const html = get('ntab-viec').innerHTML;
-  assert.match(html, /<th>Thao tác<\/th>/);
-  assert.match(html, /Đã xem phòng/);
-  assert.doesNotMatch(html, /onclick="(?:nhanViec|hoanThanhViec)/);
-  assert.equal(get('cnt-viec').textContent, 0);
+  assert.match(html, /Khu A/);
+  assert.match(html, /Phụ trách kỹ thuật/);
+  assert.doesNotMatch(html, /Khách riêng|0909999999|Đồng ý thuê|Đã xem phòng|onclick="(?:nhanViec|hoanThanhViec)/);
+  assert.equal(get('cnt-viec').textContent, 1);
 });
 
-test('Nhân viên ghi kết quả xem phòng bằng trường nhiều dòng, không dẫn sang quy trình dọn phòng', async () => {
-  const { ctx } = shell('nhanvien', async () => []);
+test('Lễ tân ghi kết quả hoặc từ chối khách; Nhân viên không còn sửa kết quả xem', async () => {
+  const { ctx } = shell('letan', async () => []);
   let modal;
   ctx.openModal = value => { modal = value; };
-  await ctx.hoanThanhViec(7);
-  assert.equal(modal.fields[0].type, 'textarea');
-  assert.equal(modal.fields[0].required, true);
-  assert.match(modal.description, /lễ tân/i);
-  assert.doesNotMatch(modal.fields[0].placeholder, /dọn phòng/i);
+  ctx.hoanThanhViec(7);
+  const result = modal.fields.find(field => field.name === 'ketQua');
+  assert.equal(result.type, 'textarea');
+  assert.equal(result.required, true);
+  assert.equal(typeof shell('nhanvien', async () => []).ctx.hoanThanhViec, 'undefined');
 });
 
 test('Role shells enable shared icons and put the page heading before rental intake', () => {

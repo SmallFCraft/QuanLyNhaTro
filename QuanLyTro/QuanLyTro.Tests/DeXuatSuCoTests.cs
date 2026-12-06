@@ -106,8 +106,8 @@ public class DeXuatSuCoTests
         Assert.IsTrue((await Call(ActionNames.LichKiemTraDuyet, _chuTroToken, new { lichId })).Success);
         // Chỉ chuyển yêu cầu thuê sau khi khách đã xem phòng xong.
         Assert.IsTrue((await Call(ActionNames.LichKiemTraGanNv, _chuTroToken, new { lichId, nhanVienId = _nhanVienId })).Success);
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraNhanViec, _nhanVienToken, new { lichId })).Success);
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraHoanThanh, _nhanVienToken, new { lichId, ketQua = "Khách đã xem, đồng ý thuê" })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraNhanViec, _chuTroToken, new { lichId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraHoanThanh, _chuTroToken, new { lichId, ketQua = "Khách đã xem, đồng ý thuê" })).Success);
         Assert.IsTrue((await Call(ActionNames.DatLichChuyenThue, _chuTroToken, new { datLichId = id })).Success);
         Assert.IsTrue((await Call(ActionNames.DatLichXacNhan, _chuTroToken, new { datLichId = id, cccd = "012345678901" })).Success);
         return id;

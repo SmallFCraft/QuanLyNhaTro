@@ -12,6 +12,7 @@ namespace QuanLyTro.Tests;
 [TestClass]
 public class DatLichLuuTruTests
 {
+    private readonly IsolatedTestDb _isolated = new();
     private Database _db = null!;
     private SessionStore _sessions = null!;
     private RequestRouter _router = null!;
@@ -28,11 +29,14 @@ public class DatLichLuuTruTests
     private int _phongTrongId;
     private int _phongDaThueId;
 
+    [TestCleanup]
+    public async Task Cleanup() => await _isolated.DisposeAsync();
+
     [TestInitialize]
     public async Task Setup()
     {
-        await TestDb.ResetAsync();
-        _db = TestDb.Create();
+        await _isolated.InitializeAsync();
+        _db = _isolated.Db;
         await new SchemaInitializer(_db).InitializeAsync();
         _sessions = new SessionStore();
         _auth = new AuthenticationService(_db, _sessions);
@@ -152,7 +156,7 @@ public class DatLichLuuTruTests
     }
 
     [TestMethod]
-    public async Task LuongLichKiemTra_Duyet_GanNhanVien_NhanViec_HoanThanh_LuuKetQuaDung()
+    public async Task LuongLichKiemTra_Duyet_GanKyThuat_LeTanDanXem_LuuKetQuaDung()
     {
         var datLich = await Call(ActionNames.KhachThueDatLich, null, new
         {
@@ -182,20 +186,23 @@ public class DatLichLuuTruTests
         });
         Assert.IsTrue(gan.Success, gan.Message);
 
-        // 3. Nhân viên thấy việc ở LICH_KIEM_TRA_CUA_TOI
+        // 3. Nhân viên vẫn thấy phòng phụ trách kỹ thuật nhưng không còn dẫn khách xem
         var cuaToi = await Call(ActionNames.LichKiemTraCuaToi, _nhanVienToken, new { });
         Assert.IsTrue(cuaToi.Success, cuaToi.Message);
-        StringAssert.Contains(Raw(cuaToi), "Tran Thi Xem Phong");
+        StringAssert.Contains(Raw(cuaToi), "phongId");
+        Assert.IsFalse(Raw(cuaToi).Contains("Tran Thi Xem Phong"), "Nhân viên chỉ đọc phòng phụ trách kỹ thuật.");
+        Assert.IsFalse((await Call(ActionNames.LichKiemTraNhanViec, _nhanVienToken, new { lichId })).Success,
+            "Nhân viên không còn nhận lịch dẫn khách xem phòng.");
 
-        // 4. Nhân viên nhận việc -> DangLam
-        var nhanViec = await Call(ActionNames.LichKiemTraNhanViec, _nhanVienToken, new { lichId });
+        // 4. Lễ tân trực tiếp dẫn xem -> DangLam
+        var nhanViec = await Call(ActionNames.LichKiemTraNhanViec, _leTanToken, new { lichId });
         Assert.IsTrue(nhanViec.Success, nhanViec.Message);
         var stDangLam = await _db.ScalarT<string>("SELECT trang_thai FROM lich_kiem_tra WHERE id = @id", new { id = lichId });
         Assert.AreEqual("DangLam", stDangLam);
 
-        // 5. Nhân viên hoàn thành -> HoanThanh + ketQua lưu đúng
+        // 5. Lễ tân ghi kết quả -> HoanThanh + ketQua lưu đúng
         const string ketQuaKiemTra = "Da don phong sach se, khach dong y dat coc";
-        var hoanThanh = await Call(ActionNames.LichKiemTraHoanThanh, _nhanVienToken, new
+        var hoanThanh = await Call(ActionNames.LichKiemTraHoanThanh, _leTanToken, new
         {
             lichId,
             ketQua = ketQuaKiemTra,
@@ -417,6 +424,8 @@ public class DatLichLuuTruTests
         Assert.AreEqual(2, sent.Length, "Approve once, assign after approval sends nothing, legacy NULL email sends nothing");
         CollectionAssert.AreEqual(new[] { "assign@example.com", "transition@example.com" }, sent.Select(m => m.To).OrderBy(x => x, StringComparer.Ordinal).ToArray());
         Assert.IsTrue(sent.All(m => m.Type == "approved"));
-        StringAssert.Contains(sent.Single(m => m.To == "assign@example.com").TextBody, "Nhan Vien Don Phong");
+        var assignedMail = sent.Single(m => m.To == "assign@example.com");
+        StringAssert.Contains(assignedMail.TextBody, "Lễ tân sẽ đón và dẫn bạn xem phòng");
+        Assert.IsFalse(assignedMail.TextBody.Contains("Nhan Vien Don Phong"));
     }
 }

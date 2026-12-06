@@ -90,7 +90,9 @@ public class EmailFoundationTests
         StringAssert.Contains(received.TextBody, receipt);
         Assert.IsFalse(received.HtmlBody.Contains("href=\"#\""));
         StringAssert.Contains(received.HtmlBody, "Mở ứng dụng");
-        StringAssert.Contains(EmailTemplates.Approved(booking with { NhanVienTen = "Trần Minh" }).HtmlBody, "Nhân viên Trần Minh");
+        var approved = EmailTemplates.Approved(booking with { NhanVienTen = "Trần Minh" });
+        StringAssert.Contains(approved.HtmlBody, "Lễ tân");
+        Assert.IsFalse(approved.TextBody.Contains("Trần Minh"), "Không hướng dẫn khách gặp nhân viên kỹ thuật.");
         var verification = EmailTemplates.Verification("a@example.com", "012345");
         Assert.IsFalse(verification.Subject.Contains("012345"));
         StringAssert.Contains(verification.TextBody, "012345");

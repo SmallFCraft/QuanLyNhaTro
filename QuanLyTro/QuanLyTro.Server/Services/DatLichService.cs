@@ -70,7 +70,7 @@ public sealed class DatLichService
         return HashReceipt(code.ToUpperInvariant());
     }
 
-    private const string BookingSelect = @"SELECT d.id AS dat_lich_id, d.phong_id, p.so_phong, k.ten_khu_tro AS ten_khu,
+    private const string BookingSelect = @"SELECT d.id AS dat_lich_id, l.id AS lich_id, d.phong_id, p.so_phong, k.ten_khu_tro AS ten_khu,
         d.thoi_gian, l.trang_thai, d.tai_khoan_id, d.chuyen_thue_luc, d.xac_nhan_boi,
         d.ho_ten, d.so_dien_thoai, d.email, h.id AS hop_dong_id, h.trang_thai AS hop_dong_trang_thai
         FROM dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id JOIN khu_tro k ON k.id=p.khu_tro_id
@@ -78,7 +78,7 @@ public sealed class DatLichService
 
     private static object MapBooking(Dictionary<string, object?> r) => new
     {
-        datLichId = Convert.ToInt32(r["dat_lich_id"]), phongId = Convert.ToInt32(r["phong_id"]),
+        datLichId = Convert.ToInt32(r["dat_lich_id"]), lichId = Convert.ToInt32(r["lich_id"]), phongId = Convert.ToInt32(r["phong_id"]),
         soPhong = (string)r["so_phong"]!, tenKhu = (string)r["ten_khu"]!,
         thoiGian = Convert.ToDateTime(r["thoi_gian"]).ToString("yyyy-MM-ddTHH:mm"),
         trangThai = (string)r["trang_thai"]!, hoTen = r["ho_ten"], soDienThoai = r["so_dien_thoai"], email = r["email"] as string,
@@ -156,20 +156,20 @@ public sealed class DatLichService
     public async Task<object> ForwardAsync(SessionInfo session, JsonElement data)
     {
         RequireStaff(session);
-        // Chỉ chuyển khi nhân viên đã ghi nhận buổi xem phòng hoàn tất.
+        // Chỉ chuyển khi lễ tân đã ghi nhận buổi xem phòng hoàn tất.
         var n = await _repo.Db.ExecuteAsync(@"UPDATE dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id
             JOIN khu_tro k ON k.id=p.khu_tro_id
             JOIN lich_kiem_tra l ON l.dat_lich_id=d.id SET d.chuyen_thue_luc=NOW()
             WHERE d.id=@id AND l.trang_thai='HoanThanh' AND k.bi_ngung_hoat_dong=0
               AND d.chuyen_thue_luc IS NULL AND (@site IS NULL OR p.khu_tro_id=@site)",
             new { id = AccountService.GetInt(data, "datLichId"), site = session.VaiTro == VaiTroNguoiDung.QuanLy ? session.KhuTroId : null });
-        if (n == 0) throw new BusinessRuleException("Nhân viên cần ghi nhận khách xem phòng xong và khách đồng ý thuê trước khi chuyển; kiểm tra phạm vi hoặc yêu cầu đã chuyển.");
+        if (n == 0) throw new BusinessRuleException("Lễ tân cần ghi nhận khách xem phòng xong và khách đồng ý thuê trước khi chuyển; kiểm tra phạm vi hoặc yêu cầu đã chuyển.");
         return new { ok = true };
     }
 
     public async Task<object> ConfirmAsync(SessionInfo session, JsonElement data)
     {
-        RequireStaff(session, managerOnly: true);
+        RequireStaff(session);
         var cccd = AccountService.GetString(data, "cccd")?.Trim();
         if (cccd is null || cccd.Length != 12 || !cccd.All(char.IsAsciiDigit)) throw new ValidationException("CCCD phải đủ 12 chữ số.");
         var id = AccountService.GetInt(data, "datLichId");

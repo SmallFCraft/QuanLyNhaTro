@@ -1,12 +1,5 @@
-// Shell Nhân viên — xem việc của mình, nhận việc, hoàn thành (ghi kết quả).
+// Nhân viên theo dõi phòng phụ trách và xử lý sự cố kỹ thuật.
 let viecCache = [];
-
-const VIEC_TAG = {
-  DaDuyet:   ['Mới', 'pill-amber'],
-  DangLam:   ['Đang dẫn xem phòng', 'pill-green'],
-  HoanThanh: ['Đã xem phòng', 'pill-gray'],
-  TuChoi:    ['Đã hủy', 'pill-red']
-};
 
 let _activeTab = 'tasks';
 
@@ -15,7 +8,7 @@ function loadNhanVienTab(key) {
   document.getElementById('pane-tasks').hidden = key !== 'tasks';
   document.getElementById('pane-incidents').hidden = key !== 'incidents';
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
-  if (key === 'tasks') { document.getElementById('ptitle').textContent = 'Việc được giao'; return napViec(); }
+  if (key === 'tasks') { document.getElementById('ptitle').textContent = 'Phòng phụ trách'; return napViec(); }
   else if (key === 'incidents') return napSuCo();
 }
 
@@ -34,64 +27,21 @@ async function napViec() {
 function renderViec() {
   const el = document.getElementById('ntab-viec');
   if (!el) return;
+  const rooms = [...new Map(viecCache.map(v => [v.phongId, v])).values()];
   const cnt = document.getElementById('cnt-viec');
-  if (cnt) {
-    cnt.textContent = viecCache.filter(v => v.trangThai !== 'HoanThanh' && v.trangThai !== 'TuChoi').length;
-  }
-
-  const rows = viecCache.map(v => {
-    const [label, tag] = VIEC_TAG[v.trangThai] || [v.trangThai, 'pill-amber'];
-    const tg = new Date(v.thoiGian).toLocaleString('vi-VN');
-    const hanhDong = v.trangThai === 'DaDuyet'
-      ? `<button class="btn btn-primary btn-sm" onclick="nhanViec(${v.id})"><i class="fas fa-hand-pointer"></i> Nhận việc</button>`
-      : v.trangThai === 'DangLam'
-        ? `<button class="btn btn-primary btn-sm" onclick="hoanThanhViec(${v.id})"><i class="fas fa-check" aria-hidden="true"></i> Ghi nhận xem xong</button>`
-        : '—';
-    return `<tr>
-      <td>${esc(v.tenKhu)} / <b>${esc(v.soPhong)}</b></td>
-      <td>${esc(v.hoTen)}<br><span class="mono" style="font-size:11px">${esc(v.soDienThoai)}</span></td>
-      <td class="mono">${esc(tg)}</td>
-      <td><span class="pill ${tag}">${esc(label)}</span></td>
-      <td>${v.lyDoTuChoi ? esc(v.lyDoTuChoi) : (v.ketQua ? esc(v.ketQua) : '—')}</td>
-      <td style="white-space:nowrap">${hanhDong}</td>
-    </tr>`;
-  }).join('');
+  if (cnt) cnt.textContent = rooms.length;
+  const rows = rooms.map(v => `<tr>
+    <td>${esc(v.tenKhu)}</td><td><b>${esc(v.soPhong)}</b></td>
+    <td>Phụ trách kỹ thuật</td>
+  </tr>`).join('');
 
   el.innerHTML = `
     <div class="table-wrap">
     <table class="data-table">
-      <thead><tr><th>Phòng</th><th>Khách</th><th>Thời gian</th><th>Trạng thái</th><th>Kết quả</th><th>Thao tác</th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Chưa có việc nào</td></tr>'}</tbody>
+      <thead><tr><th>Khu trọ</th><th>Phòng</th><th>Nhiệm vụ</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="3">Chưa được phân công phòng phụ trách kỹ thuật.</td></tr>'}</tbody>
     </table>
     </div>`;
-}
-
-async function nhanViec(id) {
-  try {
-    await window.bridge.call('LICH_KIEM_TRA_NHAN_VIEC', { lichId: id });
-    toast('Đã nhận việc.', 'ok');
-    await napViec();
-  } catch (err) { toast(err.message, 'err'); }
-}
-
-async function hoanThanhViec(id) {
-  openModal({
-    title: 'Ghi nhận xem phòng',
-    submitLabel: 'Lưu kết quả',
-    description: 'Ghi lại kết quả buổi xem phòng để lễ tân chuyển yêu cầu thuê cho quản lý khi khách đồng ý.',
-    fields: [{
-      name: 'ketQua',
-      label: 'Kết quả xem phòng',
-      type: 'textarea',
-      required: true,
-      placeholder: 'Ví dụ: Khách đã xem phòng và đồng ý thuê; hoặc khách cần cân nhắc thêm.'
-    }],
-    onSubmit: async v => {
-      await window.bridge.call('LICH_KIEM_TRA_HOAN_THANH', { lichId: id, ketQua: v.ketQua });
-      toast('Đã ghi nhận hoàn thành.', 'ok');
-      await napViec();
-    }
-  });
 }
 
 async function napSuCo() {

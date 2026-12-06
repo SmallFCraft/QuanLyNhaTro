@@ -273,6 +273,62 @@ test('Ghi nhận khách đồng ý thuê dùng đúng nhãn và hộp xác nhậ
   }
 });
 
+for (const role of ['ChuTro', 'QuanLy']) {
+  test(`${role}: dẫn xem và ghi kết quả dùng lichId thay vì datLichId`, async () => {
+    let handler, form;
+    const calls = [];
+    const host = { dataset: { role }, innerHTML: '' };
+    const bookings = [
+      { datLichId: 12, lichId: 112, trangThai: 'DaDuyet' },
+      { datLichId: 13, lichId: 113, trangThai: 'DangLam' },
+      { datLichId: 14, lichId: 114, trangThai: 'HoanThanh' },
+      { datLichId: 15, lichId: 115, trangThai: 'ChoDuyet' },
+      { datLichId: 16, lichId: 116, trangThai: 'TuChoi' },
+      { datLichId: 17, trangThai: 'DaDuyet' }
+    ];
+    const ctx = {
+      document: { getElementById: id => id === 'rental-workflow' ? host : null, addEventListener(type, fn) { if (type === 'click') handler = fn; } },
+      window: { bridge: { call: async (action, data) => {
+        calls.push({ action, data });
+        if (action === 'DAT_LICH_LAY') return bookings;
+        if (action === 'HOP_DONG_LAY_TAT_CA') return [];
+        const row = bookings.find(b => b.lichId === data.lichId);
+        if (action === 'LICH_KIEM_TRA_NHAN_VIEC') row.trangThai = 'DangLam';
+        if (action === 'LICH_KIEM_TRA_HOAN_THANH') row.trangThai = 'HoanThanh';
+        if (action === 'LICH_KIEM_TRA_TU_CHOI') row.trangThai = 'TuChoi';
+        return {};
+      } } },
+      openModal: value => { form = value; }, esc: s => String(s ?? ''), fmtDate: String,
+      toast(message, kind) { if (kind === 'err') throw new Error(message); }
+    };
+    runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+    await ctx.window.RentalWorkflow.load();
+    assert.match(host.innerHTML, /data-rental="start" data-id="112"/);
+    assert.match(host.innerHTML, /data-rental="complete" data-id="113"/);
+    assert.equal((host.innerHTML.match(/data-rental="(?:start|complete)"/g) || []).length, 2);
+    const click = async (action, id) => handler({ target: { closest: () => ({ dataset: { rental: action, id: String(id) }, disabled: false }) } });
+    await click('start', 112);
+    assert.equal(calls.find(c => c.action === 'LICH_KIEM_TRA_NHAN_VIEC').data.lichId, 112);
+    assert.match(host.innerHTML, /data-rental="complete" data-id="112"/);
+    await click('complete', 112);
+    assert.equal(form.fields.find(f => f.name === 'ketQua').required, true);
+    await assert.rejects(() => form.onSubmit({ ketQua: ' ', tuChoi: 'false' }), /nhập/i);
+    await assert.rejects(() => form.onSubmit({ ketQua: 'x'.repeat(1001), tuChoi: 'false' }), /1000/);
+    await form.onSubmit({ ketQua: '  Khách đã xem xong.  ', tuChoi: 'false' });
+    const completed = calls.find(c => c.action === 'LICH_KIEM_TRA_HOAN_THANH').data;
+    assert.equal(completed.lichId, 112);
+    assert.equal(completed.ketQua, 'Khách đã xem xong.');
+    assert.match(host.innerHTML, /data-rental="forward" data-id="12"/);
+    await click('complete', 113);
+    await assert.rejects(() => form.onSubmit({ ketQua: 'x'.repeat(501), tuChoi: 'true' }), /500/);
+    await form.onSubmit({ ketQua: '  Khách không phù hợp.  ', tuChoi: 'true' });
+    const rejected = calls.find(c => c.action === 'LICH_KIEM_TRA_TU_CHOI').data;
+    assert.equal(rejected.lichId, 113);
+    assert.equal(rejected.lyDo, 'Khách không phù hợp.');
+    assert.doesNotMatch(host.innerHTML, /data-rental="forward" data-id="13"/);
+  });
+}
+
 test('Chủ trọ có nút gửi điều khoản và ghi nhận cọc gắn đúng id hợp đồng', () => {
   const html = read('chutro/index.html');
   assert.match(html, /resendTerms\(selectedContractId\(\)\)/);

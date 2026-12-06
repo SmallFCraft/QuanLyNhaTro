@@ -53,7 +53,7 @@ public static class EmailTemplates
     {
         var fields = Fields(booking);
         fields["PREHEADER"] = "Lịch xem phòng đã được duyệt. Hãy kiểm tra giờ hẹn và địa chỉ.";
-        var pickup = string.IsNullOrWhiteSpace(booking.NhanVienTen) ? "" : $"Nhân viên {booking.NhanVienTen} sẽ đón bạn tại phòng";
+        const string pickup = "Lễ tân sẽ đón và dẫn bạn xem phòng";
         var row = pickup.Length == 0 ? "" : $"<tr><td class=\"label\" style=\"font:12px Arial;color:#5b6b7c;\">Đón tiếp</td><td class=\"text\" style=\"font:14px/1.6 Arial;color:#334155;\">{Escape(pickup)}</td></tr>";
         return new(booking.Email, "Lịch xem phòng đã được duyệt", Render("approved", fields, "PICKUP_ROW", row),
             $"Chào {booking.HoTen},\nLịch hẹn đã được duyệt.\n{Details(booking)}\n{pickup}\nMang CCCD bản gốc nếu bạn định thuê. Mở ứng dụng để xem lịch.", "approved", booking.DatLichId);

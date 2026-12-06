@@ -102,6 +102,20 @@ public class PermissionMatrixTests
     }
 
     [TestMethod]
+    public void Reception_OwnsViewingAndIdentity_ButNotContractsOrTechnicalUpdates()
+    {
+        foreach (var action in new[] { ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
+            ActionNames.LichKiemTraTuChoi, ActionNames.DatLichXacNhan, ActionNames.DatLichChuyenThue })
+            Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, action), action);
+        foreach (var action in new[] { ActionNames.DatLichXacNhan, ActionNames.DatLichChuyenThue, ActionNames.LichKiemTraTuChoi,
+            ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh })
+            Assert.IsFalse(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.NhanVien).Contains(action), action);
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.LichKiemTraCuaToi));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.HopDongTao));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.SuCoCapNhatTrangThai));
+    }
+
+    [TestMethod]
     public void RoleCallsInShells_ArePermittedByDefault()
     {
         // QuanLy reset password is exposed by its JS shell; KhachThue loads account payment config for QR.

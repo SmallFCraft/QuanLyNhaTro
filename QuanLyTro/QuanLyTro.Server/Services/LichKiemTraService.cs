@@ -8,8 +8,9 @@ namespace QuanLyTro.Server.Services;
 
 /// <summary>
 /// Nghiệp vụ lịch kiểm tra phòng (M5):
-/// - Lễ tân / Chủ trọ / Quản lý (scope khu): xem danh sách, duyệt, từ chối, lấy danh sách nhân viên, gán nhân viên.
-/// - Nhân viên: xem việc của mình, nhận việc (DaDuyet -> DangLam), hoàn thành ghi kết quả (DangLam -> HoanThanh).
+/// - Lễ tân / Chủ trọ / Quản lý (scope khu): duyệt, từ chối, trực tiếp dẫn xem (nhận việc, ghi kết quả),
+///   từ chối khách sau buổi xem kèm lý do.
+/// - Nhân viên: chỉ đọc việc được giao (lưu trữ); tập trung xử lý sự cố kỹ thuật.
 /// </summary>
 public sealed class LichKiemTraService
 {
@@ -71,8 +72,20 @@ public sealed class LichKiemTraService
         RequireRoomScope(session, row);
 
         var trangThai = (string)row["trang_thai"]!;
+        if (trangThai is "DangLam" or "HoanThanh")
+        {
+            // Từ chối khách trong/sau buổi xem: chỉ khi chưa chuyển quản lý và chưa lập hợp đồng.
+            if (row["chuyen_thue_luc"] is not (null or DBNull) || row["hop_dong_id"] is not (null or DBNull))
+                throw new BusinessRuleException("Yêu cầu đã chuyển quản lý nên không thể từ chối sau buổi xem.");
+            var viewedId = Convert.ToInt32(row["id"]);
+            var viewed = await _repo.RejectViewingWithTransitionAsync(viewedId, lyDo);
+            if (viewed.Changed == 0) throw new BusinessRuleException("Không thể từ chối lịch kiểm tra.");
+            if (viewed.Booking is not null)
+                _mail?.TryEnqueue(EmailTemplates.Rejected(viewed.Booking, lyDo));
+            return new { id = viewedId, lichId = viewedId, trangThai = "TuChoi", lyDoTuChoi = lyDo };
+        }
         if (trangThai is not ("ChoDuyet" or "DaDuyet"))
-            throw new BusinessRuleException("Không thể từ chối lịch đang làm hoặc đã hoàn thành.");
+            throw new BusinessRuleException("Không thể từ chối lịch đang làm; hãy ghi nhận kết quả buổi xem trước.");
 
         var lktId = Convert.ToInt32(row["id"]);
         var result = await _repo.RejectWithTransitionAsync(lktId, null, lyDo);
@@ -139,27 +152,29 @@ public sealed class LichKiemTraService
         if (session.VaiTro != VaiTroNguoiDung.NhanVien)
             throw new NotFoundOrDeniedException();
         var rows = await _repo.ListByEmployeeAsync(session.TaiKhoanId);
-        // Employee task list must not receive tenant email.
-        return rows.Select(r => MapDto(r, withEmail: false)).ToArray();
+        // Chỉ trả phòng phụ trách kỹ thuật; không gửi danh tính/kết quả buổi xem cho Nhân viên.
+        return rows.GroupBy(r => Convert.ToInt32(r["phong_id"])).Select(group => new
+        {
+            phongId = group.Key,
+            soPhong = (string)group.First()["so_phong"]!,
+            tenKhu = group.First()["ten_khu"] as string ?? "",
+        }).ToArray();
     }
 
+    /// <summary>Lễ tân (hoặc Chủ trọ/Quản lý) nhận dẫn khách xem phòng: DaDuyet → DangLam.</summary>
     public async Task<object> AcceptTaskAsync(SessionInfo session, JsonElement data)
     {
-        if (session.VaiTro != VaiTroNguoiDung.NhanVien)
-            throw new NotFoundOrDeniedException();
+        RequireCoordinator(session);
         var lichId = AccountService.GetInt(data, "lichId");
         var row = await _repo.FindByIdOrDatLichAsync(lichId) ?? throw new NotFoundOrDeniedException();
-
-        var assignedNv = row["nhan_vien_id"] is null or DBNull ? (int?)null : Convert.ToInt32(row["nhan_vien_id"]);
-        if (assignedNv != session.TaiKhoanId)
-            throw new NotFoundOrDeniedException();
+        RequireRoomScope(session, row);
 
         var trangThai = (string)row["trang_thai"]!;
         if (trangThai != "DaDuyet")
-            throw new BusinessRuleException("Chỉ có thể nhận việc đang ở trạng thái đã duyệt.");
+            throw new BusinessRuleException("Chỉ có thể nhận lịch đang ở trạng thái đã duyệt.");
 
         var lktId = Convert.ToInt32(row["id"]);
-        var n = await _repo.AcceptTaskAsync(lktId, session.TaiKhoanId);
+        var n = await _repo.AcceptTaskAsync(lktId);
         if (n == 0) throw new BusinessRuleException("Không thể nhận việc.");
 
         return new
@@ -172,8 +187,7 @@ public sealed class LichKiemTraService
 
     public async Task<object> CompleteTaskAsync(SessionInfo session, JsonElement data)
     {
-        if (session.VaiTro != VaiTroNguoiDung.NhanVien)
-            throw new NotFoundOrDeniedException();
+        RequireCoordinator(session);
         var lichId = AccountService.GetInt(data, "lichId");
         var ketQua = AccountService.GetString(data, "ketQua")?.Trim()
             ?? throw new ValidationException("Thiếu kết quả kiểm tra.");
@@ -183,16 +197,14 @@ public sealed class LichKiemTraService
             throw new ValidationException("Kết quả kiểm tra không được vượt quá 1000 ký tự.");
 
         var row = await _repo.FindByIdOrDatLichAsync(lichId) ?? throw new NotFoundOrDeniedException();
-        var assignedNv = row["nhan_vien_id"] is null or DBNull ? (int?)null : Convert.ToInt32(row["nhan_vien_id"]);
-        if (assignedNv != session.TaiKhoanId)
-            throw new NotFoundOrDeniedException();
+        RequireRoomScope(session, row);
 
         var trangThai = (string)row["trang_thai"]!;
         if (trangThai != "DangLam")
             throw new BusinessRuleException("Phải nhận việc trước khi hoàn thành.");
 
         var lktId = Convert.ToInt32(row["id"]);
-        var n = await _repo.CompleteTaskAsync(lktId, session.TaiKhoanId, ketQua);
+        var n = await _repo.CompleteTaskAsync(lktId, ketQua);
         if (n == 0) throw new BusinessRuleException("Không thể hoàn thành công việc.");
 
         return new
@@ -224,6 +236,7 @@ public sealed class LichKiemTraService
         phongId = Convert.ToInt32(r["phong_id"]),
         datLichId = r["dat_lich_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["dat_lich_id"]),
         daChuyenThue = withEmail && r.TryGetValue("chuyen_thue_luc", out var chuyenThue) && chuyenThue is not (null or DBNull),
+        daXacNhan = withEmail && r.TryGetValue("xac_nhan_boi", out var confirmed) && confirmed is not (null or DBNull),
         soPhong = (string)r["so_phong"]!,
         tenKhu = r.TryGetValue("ten_khu", out var tk) && tk is string s ? s : "",
         hoTen = r["ho_ten"] as string ?? "",

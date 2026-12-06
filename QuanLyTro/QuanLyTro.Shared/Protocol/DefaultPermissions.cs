@@ -72,6 +72,7 @@ public static class DefaultPermissions
             ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_LAY_TAT_CA,
             ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY,
             ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi, ActionNames.LichKiemTraNhanVien, ActionNames.LichKiemTraGanNv,
+            ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
             // M4b: de xuat + su co (KHONG co BAO_CAO_TONG_QUAN — chi ChuTro thay tien)
             ActionNames.DeXuatTao, ActionNames.DeXuatLayTatCa,
             ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu, ActionNames.SuCoCapNhatTrangThai,
@@ -83,8 +84,9 @@ public static class DefaultPermissions
         {
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
             ActionNames.PHONG_LAY_TAT_CA, ActionNames.PHONG_LAY_CHI_TIET,
-            ActionNames.DatLichLay, ActionNames.DatLichChuyenThue,
+            ActionNames.DatLichLay, ActionNames.DatLichChuyenThue, ActionNames.DatLichXacNhan,
             ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi, ActionNames.LichKiemTraNhanVien, ActionNames.LichKiemTraGanNv,
+            ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
             // M4b: le tan bao su co + xem su co khu
             ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
         };
@@ -93,7 +95,7 @@ public static class DefaultPermissions
         m[VaiTroNguoiDung.NhanVien] = new HashSet<string>(StringComparer.Ordinal)
         {
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
-            ActionNames.LichKiemTraCuaToi, ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
+            ActionNames.LichKiemTraCuaToi,
             // Nhân viên tiếp nhận và xử lý sự cố trong phạm vi phòng được giao.
             ActionNames.DeXuatTao, ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
             ActionNames.SuCoCapNhatTrangThai,

@@ -6,8 +6,8 @@ let _permsDraft = new Set();
 const ROLE_LABELS = {
   ChuTro: { name: 'Chủ trọ', icon: 'M2 7l5 4 5-7 5 7 5-4-3 13H5L2 7Z', desc: 'Quản trị toàn hệ thống' },
   QuanLy: { name: 'Quản lý khu trọ', icon: 'M3 7h18v13H3zM9 7V4h6v3M3 12h18M10 12v2h4v-2', desc: 'Nhân viên phụ trách vận hành' },
-  LeTan: { name: 'Lễ tân', icon: 'M3 4h18v16H3zM10 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 16v-1a3 3 0 0 1 6 0v1M14 9h4M14 14h4', desc: 'Duyệt lịch, gán nhân viên' },
-  NhanVien: { name: 'Nhân viên', icon: 'M2 16h20v3H2zM4 16v-2a8 8 0 0 1 6-7.75M20 16v-2a8 8 0 0 0-6-7.75M10 12V5h4v7', desc: 'Thực hiện công việc được giao' },
+  LeTan: { name: 'Lễ tân', icon: 'M3 4h18v16H3zM10 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 16v-1a3 3 0 0 1 6 0v1M14 9h4M14 14h4', desc: 'Dẫn xem, đối chiếu và tiếp nhận thuê' },
+  NhanVien: { name: 'Nhân viên', icon: 'M2 16h20v3H2zM4 16v-2a8 8 0 0 1 6-7.75M20 16v-2a8 8 0 0 0-6-7.75M10 12V5h4v7', desc: 'Phụ trách phòng và xử lý kỹ thuật' },
   CongAn: { name: 'Công an phường', icon: 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4ZM8 12l3 3 5-6', desc: 'Cán bộ kiểm tra cư trú' },
   KhachThue: { name: 'Khách thuê phòng', icon: 'M3 11 12 3l9 8v10H3zM9 21v-6h6v6', desc: 'Người thuê xem hóa đơn' }
 };
@@ -56,8 +56,8 @@ const PERMISSION_GROUPS = [
     DAT_LICH_TRA_CUU: 'Tra cứu lịch bằng mã riêng', DAT_LICH_NHAN: 'Nhận lịch vào tài khoản', DAT_LICH_CUA_TOI: 'Xem lịch của mình',
     DAT_LICH_CHUYEN_THUE: 'Chuyển yêu cầu thuê', DAT_LICH_XAC_NHAN: 'Xác nhận CCCD và tài khoản', DAT_LICH_LAY: 'Xem danh sách yêu cầu thuê',
     LICH_KIEM_TRA_LAY: 'Xem danh sách lịch hẹn', LICH_KIEM_TRA_DUYET: 'Duyệt lịch hẹn', LICH_KIEM_TRA_TU_CHOI: 'Từ chối lịch hẹn',
-    LICH_KIEM_TRA_NHAN_VIEN: 'Xem nhân viên cho lịch hẹn', LICH_KIEM_TRA_GAN_NV: 'Gán nhân viên vào lịch hẹn',
-    LICH_KIEM_TRA_CUA_TOI: 'Xem công việc của mình', LICH_KIEM_TRA_NHAN_VIEC: 'Nhận công việc', LICH_KIEM_TRA_HOAN_THANH: 'Hoàn thành công việc'
+    LICH_KIEM_TRA_NHAN_VIEN: 'Xem nhân viên kỹ thuật', LICH_KIEM_TRA_GAN_NV: 'Phân công phụ trách kỹ thuật phòng',
+    LICH_KIEM_TRA_CUA_TOI: 'Xem phòng phụ trách kỹ thuật', LICH_KIEM_TRA_NHAN_VIEC: 'Bắt đầu dẫn khách xem phòng', LICH_KIEM_TRA_HOAN_THANH: 'Ghi kết quả buổi xem phòng'
   }, 'M3 5h18v16H3V5ZM16 3v4M8 3v4M3 11h18M8 15l3 3 5-5'],
   ['Tạm trú & lịch sử cư trú', {
     KHACH_THUE_CAP_NHAT_TAM_TRU: 'Cập nhật tình trạng tạm trú', XUAT_HO_SO_TAM_TRU: 'Xuất hồ sơ tạm trú', LICH_SU_CU_TRU_LAY: 'Xem lịch sử cư trú',

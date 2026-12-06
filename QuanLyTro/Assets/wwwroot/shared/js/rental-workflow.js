@@ -31,6 +31,10 @@
         rows.map(row => {
           const id = Number(row.datLichId);
           let actions = '';
+          // Chủ trọ/quản lý cũng trực tiếp dẫn khách: dùng lichId của buổi xem, không phải datLichId.
+          const lichId = Number(row.lichId);
+          if (manager && row.lichId && row.trangThai === 'DaDuyet') actions += `<button type="button" class="btn btn-secondary" data-rental="start" data-id="${lichId}">Dẫn khách xem phòng</button>`;
+          if (manager && row.lichId && row.trangThai === 'DangLam') actions += `<button type="button" class="btn btn-primary" data-rental="complete" data-id="${lichId}">Ghi nhận kết quả</button>`;
           // Chỉ chuyển thuê sau khi nhân viên ghi nhận khách đã xem phòng xong.
           if (!row.daChuyenThue && row.trangThai === 'HoanThanh' && row.datLichId) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${manager ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
           if (manager && row.daChuyenThue && !row.daXacNhan && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="confirm" data-id="${id}">Đối chiếu CCCD / tài khoản</button>`;
@@ -56,6 +60,23 @@
       }
       host.innerHTML = `<p role="status">${esc(message)}</p><button type="button" class="btn btn-secondary" data-rental="refresh">Thử lại</button>`;
     } finally { busy = false; }
+  }
+
+  function completeViewing(lichId) {
+    openModal({ title: 'Ghi nhận kết quả buổi xem phòng', submitLabel: 'Lưu kết quả', fields: [
+      { name: 'tuChoi', label: 'Kết quả', type: 'select', options: [
+        { value: 'false', label: 'Đã xem phòng' }, { value: 'true', label: 'Từ chối khách' }
+      ] },
+      { name: 'ketQua', label: 'Kết quả / lý do từ chối (bắt buộc)', type: 'textarea', required: true }
+    ], onSubmit: async values => {
+      const ketQua = values.ketQua?.trim();
+      const rejected = values.tuChoi === 'true';
+      if (!ketQua) throw new Error('Vui lòng nhập kết quả hoặc lý do từ chối.');
+      if (ketQua.length > (rejected ? 500 : 1000)) throw new Error(`Nội dung tối đa ${rejected ? 500 : 1000} ký tự.`);
+      await call(rejected ? 'LICH_KIEM_TRA_TU_CHOI' : 'LICH_KIEM_TRA_HOAN_THANH',
+        rejected ? { lichId, lyDo: ketQua } : { lichId, ketQua });
+      await load();
+    } });
   }
 
   async function confirm(id) {
@@ -160,7 +181,10 @@
           : ['Khách đã đồng ý thuê phòng này và muốn chuyển yêu cầu cho quản lý?', 'Chuyển yêu cầu thuê'];
         if (!await confirmDialog(message, title)) return;
         await call('DAT_LICH_CHUYEN_THUE', { datLichId: id }); await load();
-      } else if (button.dataset.rental === 'confirm') await confirm(id);
+      } else if (button.dataset.rental === 'start') {
+        await call('LICH_KIEM_TRA_NHAN_VIEC', { lichId: id }); await load();
+      } else if (button.dataset.rental === 'complete') completeViewing(id);
+      else if (button.dataset.rental === 'confirm') await confirm(id);
       else if (button.dataset.rental === 'create') await create(id);
       else if (button.dataset.rental === 'deposit' || button.dataset.rental === 'terms') await updateContract(id, button.dataset.rental === 'deposit');
       else if (button.dataset.rental === 'code') { const qr = await call('HOP_DONG_SINH_QR', { hopDongId: id }); showCode(qr.maPin, qr.qrDataString); }

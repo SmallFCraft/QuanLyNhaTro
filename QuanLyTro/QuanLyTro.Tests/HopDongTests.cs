@@ -104,8 +104,8 @@ public class HopDongTests
         var lichId = request.GetProperty("lichId").GetInt32();
         Assert.IsTrue((await Call(ActionNames.LichKiemTraDuyet, _chuTroToken, new { lichId })).Success);
         Assert.IsTrue((await Call(ActionNames.LichKiemTraGanNv, _chuTroToken, new { lichId, nhanVienId = _nhanVienId })).Success);
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraNhanViec, _nhanVienToken, new { lichId })).Success);
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraHoanThanh, _nhanVienToken, new { lichId, ketQua = "Khách đã xem, đồng ý thuê" })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraNhanViec, _chuTroToken, new { lichId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraHoanThanh, _chuTroToken, new { lichId, ketQua = "Khách đã xem, đồng ý thuê" })).Success);
         Assert.IsTrue((await Call(ActionNames.DatLichChuyenThue, _chuTroToken, new { datLichId = bookingId })).Success);
         var cccd = await _db.ScalarT<string>("SELECT cccd FROM ho_so_khach_thue WHERE tai_khoan_id=@id", new { id = _khachId });
         Assert.IsTrue((await Call(ActionNames.DatLichXacNhan, _chuTroToken, new { datLichId = bookingId, cccd })).Success);
