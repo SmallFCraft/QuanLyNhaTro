@@ -238,6 +238,7 @@ public sealed class ClientConnection : IDisposable
         _ = Task.Run(async () =>
         {
             ResponsePacket resp;
+            string? loginToken = null;
             try
             {
                 if (_sessions is not null && packet.Token is not null &&
@@ -247,7 +248,8 @@ public sealed class ClientConnection : IDisposable
                 if (_sessions is not null && packet.Action == ActionNames.DANG_NHAP && resp.Success)
                 {
                     var data = System.Text.Json.JsonSerializer.SerializeToElement(resp.Data, JsonDefaults.Options);
-                    Volatile.Write(ref _sessionToken, data.GetProperty("token").GetString());
+                    loginToken = data.GetProperty("token").GetString();
+                    Volatile.Write(ref _sessionToken, loginToken);
                 }
                 else if (packet.Action == ActionNames.DANG_XUAT && resp.Success)
                     Interlocked.CompareExchange(ref _sessionToken, null, packet.Token);
@@ -260,10 +262,10 @@ public sealed class ClientConnection : IDisposable
                 ServerLog.Write(resp.Success ? "INFO" : "WARN",
                     $"{_ctx.ConnectionId} | {action} | {Outcome(resp)} | {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms | request={SafeRequestId(packet.RequestId)} | bytes={length} | {Link()}");
             }
-            // A concurrent login can replace this session before its response is sent.
-            if (_sessions is not null && packet.Action == ActionNames.DANG_NHAP && resp.Success &&
-                Volatile.Read(ref _sessionToken) is { } token && await _sessions.GetAsync(token) is null)
-                await NotifySessionReplacedAsync(token);
+            // Token của request này không bị lần đăng nhập sau trên cùng kết nối ghi đè.
+            if (_sessions is not null && resp.Success && loginToken is not null &&
+                await _sessions.GetAsync(loginToken) is null)
+                await NotifySessionReplacedAsync(loginToken);
         });
     }
 

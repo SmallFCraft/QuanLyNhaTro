@@ -126,6 +126,65 @@ public class SessionPushTests
         }
     }
 
+    private sealed class PausedLoginLog : StringWriter
+    {
+        public readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly ManualResetEventSlim Release = new();
+        private int _paused;
+
+        public override void WriteLine(string? value)
+        {
+            lock (this) base.WriteLine(value);
+            if (value?.Contains("| DANG_NHAP | OK |") == true && Interlocked.Exchange(ref _paused, 1) == 0)
+            {
+                Entered.TrySetResult();
+                if (!Release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Login log was not released.");
+            }
+        }
+
+        public string Snapshot() { lock (this) return ToString(); }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task ConcurrentLoginsOnSameConnection_KeepReplacementTokenAndAccountTogether()
+    {
+        var originalOutput = Console.Out;
+        using var output = new PausedLoginLog();
+        var sessions = new SessionStore();
+        var first = Session(1) with { TenDangNhap = "first-account" };
+        var second = Session(2) with { TenDangNhap = "second-account" };
+        var server = Server(sessions, async (packet, _) =>
+        {
+            var session = packet.Data.GetProperty("account").GetInt32() == 1 ? first : second;
+            await sessions.AddAsync(session);
+            return ResponsePacket.Ok(packet.RequestId, new { token = session.Token });
+        }, out var port);
+        Console.SetOut(output);
+        try
+        {
+            await server.StartAsync(CancellationToken.None);
+            using var client = new TcpClientTransport("127.0.0.1", port);
+            var revoked = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            client.SessionReplaced += token => revoked.TrySetResult(token);
+            Assert.AreEqual(first.Token, Token(await client.SendAsync(ActionNames.DANG_NHAP, null, new { account = 1 }).WaitAsync(Timeout)));
+            await output.Entered.Task.WaitAsync(Timeout);
+            Assert.AreEqual(second.Token, Token(await client.SendAsync(ActionNames.DANG_NHAP, null, new { account = 2 }).WaitAsync(Timeout)));
+            // Kết nối đã chuyển sang lần đăng nhập sau; phiên đầu bị thay phải tự bắt được.
+            await sessions.AddAsync(first with { Token = Guid.NewGuid().ToString("N") });
+            output.Release.Set();
+            Assert.AreEqual(first.Token, await revoked.Task.WaitAsync(Timeout));
+            Assert.IsTrue(SpinWait.SpinUntil(() => output.Snapshot().Contains("Phiên bị thay | Lý do: tài khoản đăng nhập lại"), Timeout), output.Snapshot());
+            Assert.IsFalse(output.Snapshot().Contains(first.Token) || output.Snapshot().Contains(second.Token));
+        }
+        finally
+        {
+            output.Release.Set();
+            await server.StopAsync();
+            Console.SetOut(originalOutput);
+        }
+    }
+
     [TestMethod]
     public async Task UnsolicitedRevocation_DoesNotConsumePendingResponse()
     {
