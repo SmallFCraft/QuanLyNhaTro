@@ -50,15 +50,16 @@
     const previousFocus = document.activeElement;
 
     back.innerHTML = `
-      <div class="modal tam-tru-modal" role="dialog" aria-modal="true" aria-labelledby="tamTruTitle" aria-describedby="tamTruHint">
+      <div class="modal tam-tru-modal" role="dialog" aria-modal="true" aria-labelledby="tamTruTitle" aria-describedby="tamTruHint tamTruNote">
         <div class="modal-hdr" id="tamTruTitle">Hồ sơ tạm trú</div>
         <div class="modal-body">
           <p class="helper-text" id="tamTruHint">Tối đa ${MAX_FILES} tệp · mỗi tệp không quá 1,5 MB · PDF, JPG hoặc PNG.</p>
           <p id="tamTruStatus" role="status" aria-live="polite">Đang tải hồ sơ…</p>
+          <p class="helper-text" id="tamTruNote">Tệp gửi tại đây chỉ để chủ trọ đối chiếu; không thay thế thủ tục đăng ký tạm trú trên VNeID hoặc tại Công an cấp xã.</p>
           <ul id="tamTruList" class="tam-tru-list"></ul>
           ${canEdit ? `<div class="tam-tru-upload">
             <label for="tamTruInput">Chọn tệp để nộp</label>
-            <input type="file" id="tamTruInput" multiple aria-describedby="tamTruHint tamTruError" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" />
+            <input type="file" id="tamTruInput" multiple aria-describedby="tamTruHint tamTruNote tamTruError" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" />
             <button type="button" class="btn btn-primary btn-sm" data-action="upload" disabled>Nộp tệp</button>
           </div>` : ''}
           <p id="tamTruError" class="tam-tru-error" role="alert" hidden></p>
@@ -88,11 +89,13 @@
             <button type="button" class="btn btn-outline btn-sm" data-action="view" data-id="${Number(file.id)}"${busy ? ' disabled' : ''}>Xem</button>
             ${canEdit ? `<button type="button" class="btn btn-outline btn-sm" data-action="delete" data-id="${Number(file.id)}" aria-label="Xóa tệp ${esc(file.tenFile)}"${busy ? ' disabled' : ''}>Xóa</button>` : ''}
           </div>
-        </li>`).join('') : '<li class="tam-tru-empty">Chưa có tệp hồ sơ tạm trú nào.</li>';
+        </li>`).join('') : '';
       const remaining = MAX_FILES - files.length;
       setStatus(files.length
         ? `Đã nộp ${files.length}/${MAX_FILES} tệp.`
-        : 'Chưa có tệp nào. Vui lòng nộp bản scan CCCD, sổ hộ khẩu hoặc giấy xác nhận tạm trú.');
+        : canEdit
+          ? 'Chưa có tệp nào. Chọn tệp bên dưới rồi bấm Nộp tệp để gửi chủ trọ.'
+          : 'Chưa có tệp nào. Bạn chỉ xem được hồ sơ; người thuê tự nộp tệp bằng tài khoản người thuê.');
       const input = $('#tamTruInput');
       if (input) {
         const full = remaining <= 0;

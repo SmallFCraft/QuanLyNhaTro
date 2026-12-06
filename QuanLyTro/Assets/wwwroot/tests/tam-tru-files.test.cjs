@@ -30,3 +30,25 @@ test('giải mã tệp chỉ cho kiểu nội dung được hỗ trợ, không t
   assert.throws(() => api.fileBlob({ loaiFile: 'image/png', noiDungBase64: '%%%', kichThuoc: 3 }));
   assert.throws(() => api.fileBlob({ loaiFile: 'image/png', noiDungBase64: 'YQ==', kichThuoc: 200 }), /không đầy đủ/);
 });
+
+test('Hướng dẫn phân biệt gửi tài liệu với đăng ký tạm trú và đúng quyền của người xem', async () => {
+  for (const canEdit of [true, false]) {
+    const elements = Object.fromEntries(['#tamTruList', '#tamTruStatus', '[data-action="upload"]', '[data-cancel]']
+      .map(selector => [selector, { textContent: '', focus() {} }]));
+    const input = { files: [], addEventListener() {} };
+    const back = { innerHTML: '', addEventListener() {},
+      querySelector: selector => selector === '#tamTruInput' ? (canEdit ? input : null) : elements[selector] };
+    const ctx = {
+      window: { getModalRoot: () => ({ appendChild() {} }), bridge: { call: async () => [] } },
+      document: { activeElement: null, createElement: () => back, addEventListener() {} },
+    };
+    runInNewContext(readFileSync(path, 'utf8'), ctx);
+    await ctx.window.TamTruFiles.open({ canEdit });
+    const status = elements['#tamTruStatus'].textContent;
+    assert.match(back.innerHTML, /không thay thế thủ tục đăng ký tạm trú/);
+    assert.doesNotMatch(back.innerHTML + status, /sổ hộ khẩu/);
+    assert.match(status, canEdit ? /Chọn tệp bên dưới/ : /chỉ xem/);
+    assert.match(status, canEdit ? /Nộp tệp/ : /tài khoản người thuê/);
+    assert.equal(back.innerHTML.includes('id="tamTruInput"'), canEdit);
+  }
+});

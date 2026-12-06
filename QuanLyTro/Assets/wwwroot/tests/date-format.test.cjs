@@ -45,6 +45,14 @@ test('Phủ cả input thêm trực tiếp và input bên trong modal, bỏ qua 
   assert.equal(nested.lang, 'vi-VN');
 });
 
+test('Ô tháng native đủ rộng cho nhãn tháng dài theo vi-VN', () => {
+  const css = readFileSync(join(__dirname, '..', 'shared', 'css', 'base.css'), 'utf8');
+  const rule = css.match(/input\[type="month"\]\s*\{[^}]*\}/)?.[0] ?? '';
+  const minWidth = Number(rule.match(/min-width:\s*(\d+)px/)?.[1]);
+  // "Tháng Mười Một 2026" ≈ 150px + lề + biểu tượng lịch; dưới ngưỡng này Chromium cắt chữ.
+  assert.ok(minWidth >= 200, `min-width ô tháng phải ≥ 200px, hiện: ${minWidth}`);
+});
+
 test('Mọi trang HTML đều nạp helper ngày giờ và khai báo vi-VN', () => {
   const { readdirSync } = require('node:fs');
   const root = join(__dirname, '..');

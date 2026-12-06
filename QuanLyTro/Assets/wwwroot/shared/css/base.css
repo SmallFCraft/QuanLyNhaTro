@@ -492,6 +492,11 @@
       backdrop-filter: blur(12px);
       transition: all 0.15s ease;
     }
+    /* Bộ chọn native hiển thị nhãn theo locale, ví dụ "Tháng Mười Một 2026"; chừa đủ chỗ để không cắt chữ. */
+    input:is([type="date"], [type="month"], [type="datetime-local"]) { max-width: 100%; }
+    input[type="month"] { min-width: 220px; }
+    input[type="date"] { min-width: 170px; }
+    input[type="datetime-local"] { min-width: 260px; }
     .textarea { min-height: 82px; resize: vertical; }
     .input:focus, .select:focus, .textarea:focus {
       background: #FFFFFF;

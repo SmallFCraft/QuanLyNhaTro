@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=2" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=3" />
   <link rel="stylesheet" href="congan.css?v=2" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
@@ -92,9 +92,9 @@
       <!-- PM-05: LỊCH SỬ BIẾN ĐỘNG + XUẤT -->
 <div id="ptab-history" hidden>
         <div class="toolbar">
-          <input class="inp mono" id="p-from" type="date" aria-label="Từ ngày" style="width:150px">
+          <input class="inp mono" id="p-from" type="date" aria-label="Từ ngày">
           <span style="color:var(--dim)">→</span>
-          <input class="inp mono" id="p-to" type="date" aria-label="Đến ngày" style="width:150px">
+          <input class="inp mono" id="p-to" type="date" aria-label="Đến ngày">
           <select class="inp" id="p-hist-type" style="width:190px" onchange="loadHistory()"><option value="">Tất cả biến động</option><option value="NhanPhong">Nhận phòng</option><option value="ChuyenDen">Chuyển đến</option><option value="ChuyenDi">Chuyển đi</option><option value="TraPhong">Trả phòng</option></select>
           <select class="inp" id="p-hist-room" style="width:140px" onchange="loadHistory()"><option value="">Tất cả phòng</option></select>
           <span class="spacer"></span>

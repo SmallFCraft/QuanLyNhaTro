@@ -91,14 +91,24 @@ test('Tìm kiếm ngay khi mở trang vẫn giữ khu trọ để sửa quản l
   assert.match(modalHtml, /<option value="7" selected>/);
 });
 
-test('Màn hình tài khoản có đúng ba bảng riêng với tên section rõ ràng', () => {
+test('Màn hình tài khoản: Staff một khối, Người thuê một khối chứa bộ lọc và hai bảng', () => {
   const html = readFileSync(join(root, 'chutro/index.html'), 'utf8');
   const pane = html.slice(html.indexOf('<div id="tab-tai_khoan"'), html.indexOf('<!-- PERMS'));
-  assert.equal((pane.match(/<table\b/g) || []).length, 3);
+  assert.equal((pane.match(/<table\b/g) || []).length, 3, 'vẫn đủ ba bảng riêng');
   for (const id of ['staff-accounts-title', 'tenant-active-title', 'tenant-pending-title']) {
     assert.match(pane, new RegExp(`<section[^>]*aria-labelledby="${id}"`));
   }
+  // Bộ lọc và hai bảng người thuê phải nằm chung một khối có tên, không đứng lửng giữa Staff và Đã thuê.
+  const tenantStart = pane.indexOf('aria-labelledby="tenant-accounts-title"');
+  const tenantEnd = pane.indexOf('</section>', pane.indexOf('id="group-pending"'));
+  const tenantCard = pane.slice(tenantStart, tenantEnd);
+  for (const part of ['id="tenant-room"', 'id="tenant-residence"', 'id="tenant-search"', 'addTenant(', 'id="group-active"', 'id="group-pending"']) {
+    assert.ok(tenantCard.includes(part), part);
+  }
+  assert.doesNotMatch(tenantCard, /id="account-search"|id="group-staff"/);
+  assert.ok(tenantStart > pane.indexOf('id="group-staff"'), 'khối Staff đứng trước khối Người thuê');
+  assert.ok(pane.indexOf('id="group-active"') < pane.indexOf('id="group-pending"'));
   assert.match(pane, /Staff/);
-  assert.match(pane, /id="tenant-room"/);
+  assert.doesNotMatch(pane, /toolbar-note/, 'ghi chú mật khẩu đã nằm trong form thêm người thuê');
   assert.doesNotMatch(html, /src="js\/khach_thue\.js\?v=/);
 });

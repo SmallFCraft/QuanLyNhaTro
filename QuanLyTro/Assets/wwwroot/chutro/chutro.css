@@ -578,11 +578,15 @@ body:has(> .screen-view) {
 }
 
 #inv-create[hidden], #inv-create [hidden] { display: none; }
+#modal-root #inv-create .invoice-modal { width: min(100%, 720px); }
+#inv-create .calc { background: transparent; border: 0; padding: 0; margin: 0; }
 #inv-create h2 { font-size: 18px; margin: 0; }
+#inv-create-cancel { justify-self: end; }
 #inv-create fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
 #inv-create label { display: block; margin: 12px 0 4px; }
-#inv-create .inp { width: 100%; min-height: 44px; }
-#inv-create > fieldset > .inp { max-width: 240px; }
+#modal-root #inv-create .inp { width: 100%; min-height: 44px; }
+#inv-create .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#inv-cs-fee { max-width: 240px; }
 #inv-create input[readonly] { background: var(--canvas); color: var(--muted); }
 #inv-create output { display: block; margin-top: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #inv-create-status, #inv-create .inv-note { color: var(--muted); line-height: 1.5; margin: 4px 0 12px; }
@@ -597,15 +601,43 @@ body:has(> .screen-view) {
 .perm-item-blocked input[type="checkbox"] { cursor: not-allowed; }
 .perm-item-blocked .perm-desc { color: var(--muted); }
 
-/* Trang Tài khoản: ba mục riêng, tiêu đề mục + bộ đếm, bảng người thuê gọn cho cửa sổ 1280px. */
-.account-section { margin-bottom: 16px; }
-.account-section .card-title { margin: 0 4px 0 0; white-space: nowrap; font-size: 14px; }
-/* Mở mục mới dựng bảng: 10k hồ sơ không đổ hết DOM khi trang vừa tải. */
-.account-summary { display: flex; align-items: center; gap: 8px; padding: 8px 4px; cursor: pointer; list-style: none; user-select: none; }
-.account-summary::-webkit-details-marker { display: none; }
-.account-summary::before { content: '▸'; color: var(--dim); font-size: 12px; transition: transform .15s; }
-.account-group[open] > .account-summary::before { transform: rotate(90deg); }
-.account-summary:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; border-radius: 6px; }
+/* Trang Tài khoản: Staff riêng; bộ lọc và hai bảng người thuê cùng một card. */
+#tab-tai_khoan .account-card { background: var(--glass-bg-pure); border: 1px solid var(--glass-border); border-radius: var(--radius-sm); margin-bottom: 16px; box-shadow: var(--glass-shadow); }
+#tab-tai_khoan .account-card .card-title { margin: 0; min-width: 0; font-size: 16px; line-height: 1.5; }
+#tab-tai_khoan .account-summary,
+#tab-tai_khoan .account-card-header { display: flex; align-items: center; gap: 12px; padding: 16px; }
+#tab-tai_khoan .account-summary { cursor: pointer; list-style: none; border-radius: var(--radius-sm); }
+#tab-tai_khoan .account-summary::-webkit-details-marker { display: none; }
+#tab-tai_khoan .account-summary::after { content: ''; width: 7px; height: 7px; flex: none; margin: 0 5px 0 auto; border-right: 2px solid var(--text-secondary); border-bottom: 2px solid var(--text-secondary); transform: rotate(-45deg); transition: transform .15s; }
+#tab-tai_khoan .account-group[open] > .account-summary::after { transform: rotate(45deg); }
+#tab-tai_khoan .account-summary:hover { background: var(--navy-soft); }
+#tab-tai_khoan .account-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+#tab-tai_khoan .account-heading { min-width: 0; flex: 1; }
+#tab-tai_khoan .account-card-header > .btn { margin-left: auto; }
+#tab-tai_khoan .account-icon { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent); }
+#tab-tai_khoan .account-desc { display: block; margin: 3px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.5; font-weight: 400; }
+#tab-tai_khoan .count-chip { display: inline-block; margin-left: 8px; vertical-align: middle; background: var(--navy-soft); color: var(--text-secondary); border-color: var(--border); font-variant-numeric: tabular-nums; }
+#tab-tai_khoan .account-toolbar { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(140px, 180px) minmax(120px, 160px); gap: 14px; align-items: end; margin: 0 16px 8px; padding: 12px; background: var(--navy-soft); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+#tab-tai_khoan .account-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+#tab-tai_khoan .account-field .inp { width: 100%; min-width: 0; min-height: 42px; font-size: 13px; font-weight: 400; }
+#tab-tai_khoan .account-staff-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+#tab-tai_khoan .account-card .btn { min-height: 42px; }
+#tab-tai_khoan .account-sub { margin: 0 16px; }
+#tab-tai_khoan .account-sub + .account-sub { border-top: 1px solid var(--border); }
+#tab-tai_khoan .account-summary-sub { padding: 14px 4px; }
+#tab-tai_khoan .account-summary-sub .card-title { font-size: 14px; }
+#tab-tai_khoan .account-group > .tblwrap { margin: 0 16px 16px; }
+#tab-tai_khoan .account-sub .tblwrap { margin-left: 0; margin-right: 0; }
+@media (max-width: 720px) {
+  #tab-tai_khoan .account-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #tab-tai_khoan .account-search-field { grid-column: 1 / -1; }
+  #tab-tai_khoan .account-staff-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  #tab-tai_khoan .account-card-header { flex-wrap: wrap; }
+  #tab-tai_khoan .account-card-header > .btn { width: 100%; margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tab-tai_khoan .account-summary::after { transition: none; }
+}
 /* Phân trang kiểu DataTables: cùng một hàng chân bảng, số trang và khoảng đang xem. */
 .pager td { padding: 6px 4px; }
 .pager-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
@@ -616,7 +648,6 @@ body:has(> .screen-view) {
   background: var(--card); border: 1px solid var(--hairline); border-radius: 999px; padding: 1px 8px;
   color: var(--cream); white-space: nowrap;
 }
-.toolbar-note { font-size: 11px; color: var(--dim); white-space: nowrap; }
 #tab-tai_khoan .tenant-profile b { display: block; }
 #tab-tai_khoan .tenant-meta { margin-top: 2px; font-size: 12px; color: var(--dim); }
 #tab-tai_khoan .tenant-room-status { display: flex; flex-wrap: wrap; gap: 4px; }

@@ -63,6 +63,22 @@ let invoiceContext = null;
 let invoiceBusy = false;
 let invoiceReadVersion = 0;
 
+function onInvoiceDialogKey(event) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeInvoiceForm();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const controls = Array.from(invEl('inv-create').querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)'))
+    .filter(el => el.getClientRects().length);
+  const first = controls[0], last = controls[controls.length - 1];
+  if (!first) event.preventDefault();
+  else if (!controls.includes(document.activeElement)) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
+  else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+}
+
 async function createInvoice() {
   if (!invEl('inv-create').hidden) return;
   const kyCuoc = toBillingMonth(invEl('inv-month')?.value);
@@ -71,12 +87,18 @@ async function createInvoice() {
     return;
   }
   const version = ++invoiceReadVersion;
-  invEl('inv-create').hidden = false;
+  const back = invEl('inv-create');
+  getModalRoot().appendChild(back);
+  back.hidden = false;
+  back.onclick = event => { if (event.target === back) closeInvoiceForm(); };
+  document.addEventListener('keydown', onInvoiceDialogKey);
+  invEl('s02').inert = true;
+  document.querySelector('#inv-create .invoice-modal')?.focus();
   invEl('inv-create-fields').disabled = true;
   invEl('inv-create-error').textContent = '';
   invEl('inv-create-period').textContent = kyCuoc.split('-').reverse().join('/');
   invEl('inv-create-status').textContent = 'Đang tải phòng và chỉ số…';
-  invEl('inv-month').disabled = false;
+  invEl('inv-month').disabled = true;
   invEl('inv-room').disabled = true;
   invEl('inv-cs-fee').value = 0;
   invEl('inv-cs-room').disabled = true;
@@ -100,25 +122,25 @@ function closeInvoiceForm() {
   ++invoiceReadVersion;
   invoiceContext = null;
   invEl('inv-create').hidden = true;
+  invEl('inv-create-holder').appendChild(invEl('inv-create'));
+  document.removeEventListener('keydown', onInvoiceDialogKey);
+  invEl('s02').inert = false;
   invEl('inv-month').disabled = false;
   invEl('inv-room').disabled = false;
   invEl('inv-create-open').focus();
 }
 
 async function changeInvoicePeriod() {
-  if (invoiceBusy) return;
-  if (invoiceContext) await fillInvoiceReadings();
+  if (invoiceBusy || !invEl('inv-create').hidden) return;
   await loadInvoices();
 }
 
 async function fillInvoiceReadings() {
   if (!invoiceContext || invoiceBusy) return;
   const version = ++invoiceReadVersion;
-  const nextPeriod = toBillingMonth(invEl('inv-month').value);
   const nextRoom = Number(invEl('inv-cs-room').value);
-  if (invoiceContext.kyCuoc !== nextPeriod || invoiceContext.phongId !== nextRoom) invEl('inv-cs-fee').value = 0;
+  if (invoiceContext.phongId !== nextRoom) invEl('inv-cs-fee').value = 0;
   invoiceContext.ready = false;
-  invoiceContext.kyCuoc = toBillingMonth(invEl('inv-month').value);
   invEl('inv-create-period').textContent = invoiceContext.kyCuoc.split('-').reverse().join('/');
   invoiceContext.phongId = Number(invEl('inv-cs-room').value);
   invEl('inv-create-fields').disabled = true;
@@ -155,7 +177,7 @@ async function fillInvoiceReadings() {
       prev?.daCoHoaDon ? 'Giữ nguyên chỉ số đã lập hóa đơn.' : prev?.coKyTruoc ? `Chỉ số cũ lấy từ kỳ ${prev.kyTruoc}; không thể sửa.` : 'Chưa có kỳ trước — nhập chỉ số ban đầu của đồng hồ.'
     ].join(' ');
     recalcInvoiceReadings();
-    if (!invoiceContext.locked) invEl('inv-cs-elec-new').focus();
+    invEl('inv-cs-room').focus();
   } catch (err) {
     if (version === invoiceReadVersion) invEl('inv-create-error').textContent = err.message;
   }
@@ -233,7 +255,7 @@ async function saveInvoiceReadings(create) {
     invoiceBusy = false;
     invEl('inv-create-fields').disabled = !invoiceContext?.ready || invoiceContext.locked;
     invEl('inv-create-cancel').disabled = false;
-    invEl('inv-month').disabled = false;
+    invEl('inv-month').disabled = !invEl('inv-create').hidden;
     invEl('inv-cs-room').disabled = false;
   }
   if (created) await loadInvoices();

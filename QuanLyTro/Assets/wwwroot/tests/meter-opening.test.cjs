@@ -9,13 +9,23 @@ const js = read('chutro/js/utils.js') + '\n' + read('chutro/js/hoa_don.js');
 const html = read('chutro/index.html');
 
 function setup(previous = {}, handler) {
-  const elements = {}, calls = [];
-  const element = id => elements[id] ??= { value: '', style: {}, hidden: false, disabled: false, focus() {} };
+  const elements = {}, calls = [], doc = {};
+  const element = id => elements[id] ??= {
+    value: '', style: {}, hidden: false, disabled: false,
+    focus() { this.focused = true; ctx.document.activeElement = this; },
+    appendChild() {},
+    addEventListener(type, fn) { (this.on ??= {})[type] = fn; },
+    removeEventListener(type) { if (this.on) this.on[type] = undefined; },
+  };
   element('inv-month').value = '2026-11';
   element('inv-room').value = '7';
   element('inv-create').hidden = true;
   const ctx = {
-    document: { getElementById: element, querySelector: () => null },
+    document: {
+      getElementById: element, querySelector: () => null, activeElement: null,
+      addEventListener(type, fn) { doc[type] = fn; },
+      removeEventListener(type) { delete doc[type]; },
+    },
     window: { bridge: { call: async (action, data) => {
       calls.push({ action, data });
       if (handler) {
@@ -26,11 +36,37 @@ function setup(previous = {}, handler) {
       if (action === 'DIEN_NUOC_LAY_KY_TRUOC') return previous;
       return [];
     } } },
+    getModalRoot: () => ({ appendChild() {} }),
     esc: value => String(value ?? ''), fmtMoney: value => `${value} đ`, toast() {},
   };
   runInNewContext(js, ctx);
-  return { ctx, elements, calls };
+  return { ctx, elements, calls, doc };
 }
+test('Invoice keyboard focus wraps and busy writes cannot be dismissed', async () => {
+  let finish;
+  const { ctx, elements, doc } = setup(lastPeriod, action => action === 'DIEN_NUOC_GHI_SO' ? new Promise(resolve => { finish = resolve; }) : undefined);
+  await ctx.createInvoice();
+  const first = elements['inv-cs-room'], last = elements['inv-cs-elec-new'];
+  elements['inv-create'].querySelectorAll = () => [first, last];
+  first.getClientRects = last.getClientRects = () => [1];
+  let prevented = false;
+  ctx.document.activeElement = last;
+  doc.keydown({ key: 'Tab', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(first.focused, true);
+  ctx.document.activeElement = first;
+  doc.keydown({ key: 'Tab', shiftKey: true, preventDefault() {} });
+  assert.equal(last.focused, true);
+  const pending = ctx.saveInvoiceReadings(false);
+  doc.keydown({ key: 'Escape', preventDefault() {} });
+  elements['inv-create'].onclick({ target: elements['inv-create'] });
+  assert.equal(elements['inv-create'].hidden, false);
+  finish({});
+  await pending;
+  assert.equal(elements['inv-month'].disabled, true);
+  ctx.closeInvoiceForm();
+});
+
 const lastPeriod = { coKyTruoc: true, kyTruoc: '2026-09', dienMoi: 100, nuocMoi: 10, giaDien: 3500, giaNuoc: 12000, hinhThucNuoc: 'Khoi' };
 
 for (const coKyTruoc of [false, true]) {
@@ -45,13 +81,42 @@ for (const coKyTruoc of [false, true]) {
   });
 }
 
-test('Invoice form replaces utilities navigation and uses the existing month picker', () => {
+test('Invoice creation is a dialog that reuses the existing month picker', () => {
   assert.doesNotMatch(html, /data-tab="utils"|id="tab-utils"|id="util-month"/);
-  assert.match(html, /<form\b[^>]*id="inv-create"[^>]*hidden/);
+  assert.match(html, /<div class="modal-back" id="inv-create" hidden/);
+  assert.match(html, /role="dialog" aria-modal="true" aria-labelledby="inv-create-title" aria-describedby="inv-create-status"/);
+  assert.match(html, /id="inv-create-title">Lập hóa đơn tháng <span id="inv-create-period"><\/span>/);
+  assert.match(html, /<form class="calc"[^>]*onsubmit="event\.preventDefault\(\); saveInvoiceReadings\(true\)"/);
   assert.match(html, /id="inv-create-error"[^>]*role="alert"/);
   assert.match(html, /Lưu &amp; lập hóa đơn/);
   assert.match(html, /Chỉ lưu chỉ số/);
   assert.equal((html.match(/type="month"/g) || []).length, 1, 'Dùng lại kỳ hóa đơn, không thêm bộ chọn cho form');
+  assert.match(html, /<label for="inv-month">Kỳ cước<\/label>/, 'Nhãn ngoài không lặp chữ "Tháng" của bộ chọn native');
+  const monthTag = html.match(/<input[^>]*id="inv-month"[^>]*>/)?.[0] ?? '';
+  assert.doesNotMatch(monthTag, /width/, 'Độ rộng ô tháng do CSS chung quy định, không ép cứng làm cắt chữ');
+});
+
+test('Invoice dialog freezes the period and closes on Escape or backdrop, restoring the opener', async () => {
+  const { ctx, elements, calls, doc } = setup(lastPeriod);
+  await ctx.createInvoice();
+  assert.equal(elements['inv-create'].hidden, false);
+  assert.equal(elements['inv-month'].disabled, true);
+  assert.equal(elements['inv-create-period'].textContent, '11/2026');
+  assert.equal(elements['inv-cs-room'].focused, true, 'Focus ở đầu hộp thoại để thấy tiêu đề');
+  elements['inv-month'].value = '2026-12';
+  await ctx.changeInvoicePeriod();
+  assert.equal(elements['inv-create-period'].textContent, '11/2026', 'Kỳ cố định khi hộp thoại mở');
+  assert.equal(calls.filter(c => c.action === 'DIEN_NUOC_LAY_KY_TRUOC').at(-1).data.kyCuoc, '2026-11');
+  let prevented = false;
+  doc.keydown({ key: 'Escape', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(elements['inv-create'].hidden, true);
+  assert.equal(elements['inv-month'].disabled, false);
+  assert.equal(elements['inv-create-open'].focused, true);
+  assert.equal(doc.keydown, undefined, 'Gỡ listener khi đóng');
+  await ctx.createInvoice();
+  elements['inv-create'].onclick({ target: elements['inv-create'] });
+  assert.equal(elements['inv-create'].hidden, true);
 });
 
 test('Saved current-period readings take priority over previous-period defaults', async () => {
@@ -62,7 +127,7 @@ test('Saved current-period readings take priority over previous-period defaults'
   assert.equal(elements['inv-cs-water-mode'].value, 'Nguoi');
   assert.equal(Number(elements['inv-cs-water-people'].value), 3);
   assert.match(elements['inv-create-status'].textContent, /2026-09/);
-  assert.equal(elements['inv-month'].disabled, false);
+  assert.equal(elements['inv-month'].disabled, true);
   ctx.closeInvoiceForm();
   assert.equal(elements['inv-month'].disabled, false);
 });
@@ -155,13 +220,13 @@ test('Rapid repeated submit cannot send two write requests', async () => {
   await first;
 });
 
-test('Changing month or room reloads readings without closing the form', async () => {
+test('Room change reloads readings under the period frozen at open', async () => {
   const { ctx, elements, calls } = setup(lastPeriod);
   await ctx.createInvoice();
   elements['inv-month'].value = '2026-12';
   await ctx.changeInvoicePeriod();
-  assert.equal(calls.filter(c => c.action === 'DIEN_NUOC_LAY_KY_TRUOC').at(-1).data.kyCuoc, '2026-12');
-  assert.equal(elements['inv-create-period'].textContent, '12/2026');
+  assert.equal(calls.filter(c => c.action === 'DIEN_NUOC_LAY_KY_TRUOC').at(-1).data.kyCuoc, '2026-11');
+  assert.equal(elements['inv-create-period'].textContent, '11/2026');
   elements['inv-cs-room'].value = '8';
   await ctx.fillInvoiceReadings();
   assert.equal(calls.filter(c => c.action === 'DIEN_NUOC_LAY_KY_TRUOC').at(-1).data.phongId, 8);
@@ -186,7 +251,7 @@ for (const invoiced of [false, true]) {
   });
 }
 
-test('An invoice fee is not carried into another room or month', async () => {
+test('An invoice fee is not carried into another room or the next opened period', async () => {
   const { ctx, elements, calls } = setup(lastPeriod);
   await ctx.createInvoice();
   elements['inv-cs-fee'].value = '50000';
@@ -194,12 +259,15 @@ test('An invoice fee is not carried into another room or month', async () => {
   await ctx.fillInvoiceReadings();
   assert.equal(Number(elements['inv-cs-fee'].value), 0);
   elements['inv-cs-fee'].value = '70000';
+  ctx.closeInvoiceForm();
   elements['inv-month'].value = '2026-12';
-  await ctx.changeInvoicePeriod();
+  await ctx.createInvoice();
+  assert.equal(elements['inv-create-period'].textContent, '12/2026');
+  assert.equal(Number(elements['inv-cs-fee'].value), 0);
   await ctx.saveInvoiceReadings(true);
   const write = calls.find(c => c.action === 'HOA_DON_TAO');
   assert.equal(write.data.kyCuoc, '2026-12');
-  assert.equal(write.data.phongId, 8);
+  assert.equal(write.data.phongId, 7);
   assert.equal(write.data.phiKhac, 0);
 });
 
