@@ -633,6 +633,39 @@ public class HopDongTests
     }
 
     [TestMethod]
+    public async Task NhanPhong_SauHetKhoa1Phut_BoDemDuocReset()
+    {
+        var (_, pin) = await TaoHopDongChoPhongTrongAsync();
+        var clock = new FakeTimeProvider();
+        var service = new QuanLyTro.Server.Services.HopDongService(
+            new QuanLyTro.Server.Repositories.HopDongRepository(_db),
+            new QuanLyTro.Server.Repositories.RoomRepository(_db),
+            new QuanLyTro.Server.Repositories.TenantRepository(_db),
+            clock);
+        var session = new SessionInfo(_khachId, "012345678901", VaiTroNguoiDung.KhachThue, null, null, "tok");
+        var wrongPayload = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(new { tokenOrPin = "00000000" }));
+        var validPayload = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(new { tokenOrPin = pin }));
+
+        // 5 lần sai → khóa 1 phút
+        for (var i = 0; i < 5; i++)
+            await Assert.ThrowsExceptionAsync<BusinessRuleException>(() => service.NhanPhongQrAsync(session, wrongPayload));
+        var locked = await Assert.ThrowsExceptionAsync<BusinessRuleException>(() => service.NhanPhongQrAsync(session, validPayload));
+        StringAssert.Contains(locked.Message, "quá nhiều lần");
+
+        // Hết 1 phút khóa: bộ đếm phải reset về 1, không khóa lại ngay sau lần sai đầu tiên
+        clock.Advance(TimeSpan.FromMinutes(1).Add(TimeSpan.FromSeconds(1)));
+        for (var i = 0; i < 4; i++)
+        {
+            var ex = await Assert.ThrowsExceptionAsync<BusinessRuleException>(() => service.NhanPhongQrAsync(session, wrongPayload));
+            Assert.IsFalse(ex.Message.Contains("quá nhiều lần"), $"Lần sai thứ {i + 1} sau khi hết khóa không được khóa ngay.");
+        }
+
+        // Sau 4 lần sai (chưa tới ngưỡng 5), nhập đúng mã vẫn nhận phòng thành công
+        var ok = await service.NhanPhongQrAsync(session, validPayload);
+        Assert.IsNotNull(ok);
+    }
+
+    [TestMethod]
     public async Task PhuLucLay_TraNguoiOCung_KhopClient()
     {
         var (id, _) = await TaoHopDongChoPhongTrongAsync();
