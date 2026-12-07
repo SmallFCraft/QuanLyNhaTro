@@ -65,8 +65,8 @@ public sealed class TenantService
             throw new ValidationException("CCCD phải gồm đúng 12 chữ số.");
         if (!DateOnly.TryParse(ngaySinhStr, out var ngaySinh) || ngaySinh.Year < 1000 || ngaySinh >= DateOnly.FromDateTime(DateTime.Today))
             throw new ValidationException("Ngày sinh phải từ năm 1000 và là ngày trong quá khứ.");
-        if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(char.IsAsciiDigit))
-            throw new ValidationException("Số điện thoại không hợp lệ.");
+        if (soDienThoai.Length != 10 || !soDienThoai.All(char.IsAsciiDigit))
+            throw new ValidationException("Số điện thoại phải gồm đúng 10 chữ số.");
 
         var email = session is null ? EmailAddress.Normalize(AccountService.GetString(data, "email")) : null;
         if (session is null && (_verification is null || string.IsNullOrWhiteSpace(AccountService.GetString(data, "yeuCauId")) ||
@@ -135,8 +135,8 @@ public sealed class TenantService
             throw new ValidationException("CCCD phải gồm đúng 12 chữ số.");
         if (!DateOnly.TryParse(ngaySinhText, out var ngaySinh) || ngaySinh.Year < 1000 || ngaySinh >= DateOnly.FromDateTime(DateTime.Today))
             throw new ValidationException("Ngày sinh phải từ năm 1000 và là ngày trong quá khứ.");
-        if (sdt.Length < 9 || sdt.Length > 15 || !sdt.All(char.IsAsciiDigit))
-            throw new ValidationException("Số điện thoại không hợp lệ.");
+        if (sdt.Length != 10 || !sdt.All(char.IsAsciiDigit))
+            throw new ValidationException("Số điện thoại phải gồm đúng 10 chữ số.");
         if (await _repo.ScalarCountAsync("SELECT COUNT(*) FROM ho_so_khach_thue WHERE cccd=@c AND tai_khoan_id<>@id", new { c = cccd, id }) > 0)
             throw new ValidationException("Số CCCD đã được đăng ký.");
         bool? tamTru = data.TryGetProperty("daDangKyTamTru", out var tt) && tt.ValueKind is JsonValueKind.True or JsonValueKind.False
@@ -374,8 +374,8 @@ public sealed class TenantService
         var nlv = AccountService.GetString(data, "noiLamViec");
         if (sdt is null && nlv is null)
             throw new ValidationException("Thiếu thông tin cần cập nhật.");
-        if (sdt is not null && (sdt.Length < 9 || sdt.Length > 15 || !sdt.All(c => char.IsAsciiDigit(c) || c == '+')))
-            throw new ValidationException("Số điện thoại không hợp lệ.");
+        if (sdt is not null && (sdt.Length != 10 || !sdt.All(char.IsAsciiDigit)))
+            throw new ValidationException("Số điện thoại phải gồm đúng 10 chữ số.");
         if (await _repo.UpdateLienHeAsync(target, sdt, nlv) == 0) throw new NotFoundOrDeniedException();
         return new { ok = true };
     }

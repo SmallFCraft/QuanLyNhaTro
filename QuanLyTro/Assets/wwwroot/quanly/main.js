@@ -385,7 +385,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         { name: 'hoTen', label: 'Họ tên', value: t.hoTen ?? '', required: true },
         { name: 'ngaySinh', label: 'Ngày sinh', type: 'date', value: (t.ngaySinh ?? '').slice(0, 10), required: true },
         { name: 'cccd', label: 'CCCD (12 số)', value: t.cccd ?? '', required: true },
-        { name: 'soDienThoai', label: 'Số điện thoại', type: 'tel', value: t.soDienThoai ?? '', required: true },
+        { name: 'soDienThoai', label: 'Số điện thoại', type: 'tel', value: t.soDienThoai ?? '', required: true, maxlength: 10 },
         { name: 'queQuan', label: 'Quê quán', value: t.queQuan ?? '', required: true },
         { name: 'noiLamViec', label: 'Nơi học / làm', value: t.noiLamViec ?? '' },
       ],
@@ -395,7 +395,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         for (const name of ['hoTen', 'ngaySinh', 'cccd', 'soDienThoai', 'queQuan', 'noiLamViec']) payload[name] = String(v[name] ?? '').trim();
         if (!payload.hoTen || !payload.queQuan) throw Error('Vui lòng nhập họ tên và quê quán.');
         if (!/^\d{12}$/.test(payload.cccd)) throw Error('CCCD phải gồm đúng 12 chữ số.');
-        if (!/^[+\d]{9,15}$/.test(payload.soDienThoai)) throw Error('Số điện thoại không hợp lệ.');
+        if (!/^\d{10}$/.test(payload.soDienThoai)) throw Error('Số điện thoại phải gồm đúng 10 chữ số.');
         const birth = new Date(payload.ngaySinh + 'T00:00:00');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.ngaySinh) || !Number.isFinite(birth.getTime()) || birth >= new Date())
           throw Error('Ngày sinh phải là ngày trong quá khứ.');

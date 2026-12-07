@@ -110,7 +110,7 @@ async function openTenantBooking() {
         options: rooms.map(room => ({ value: room.phongId, label: `${room.tenKhu} / ${room.soPhong} · ${fmtMoney(room.giaThue)} đ/tháng` })) },
       { name: 'soNguoi', label: 'Số người dự kiến', type: 'number', value: '1', min: 1, max: 1, required: true },
       { name: 'hoTen', label: 'Họ tên liên hệ', required: true, maxlength: 100 },
-      { name: 'soDienThoai', label: 'Số điện thoại liên hệ', type: 'tel', required: true, maxlength: 15 },
+      { name: 'soDienThoai', label: 'Số điện thoại liên hệ', type: 'tel', required: true, maxlength: 10 },
       { name: 'email', label: 'Email *', type: 'email', required: true, value: profile?.email || '' },
       { name: 'thoiGian', label: 'Thời gian hẹn xem', type: 'datetime-local', required: true }
     ], onSubmit: async values => {

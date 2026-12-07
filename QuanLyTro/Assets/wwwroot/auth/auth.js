@@ -64,7 +64,7 @@ function registrationData() {
     [!/^\d{12}$/.test(data.Cccd), 'regCccd', 'Số CCCD phải gồm đúng 12 chữ số.'],
     [!data.NgaySinh, 'regNgaySinh', 'Vui lòng chọn ngày sinh.'],
     [!/^\d{4}-\d{2}-\d{2}$/.test(data.NgaySinh) || data.NgaySinh < '1000-01-01' || !Number.isFinite(Date.parse(data.NgaySinh)) || data.NgaySinh >= localDate(), 'regNgaySinh', 'Ngày sinh phải từ năm 1000 và là ngày trong quá khứ.'],
-    [!/^\d{9,15}$/.test(data.SoDienThoai), 'regSdt', 'Số điện thoại phải gồm 9–15 chữ số.'],
+    [!/^\d{10}$/.test(data.SoDienThoai), 'regSdt', 'Số điện thoại phải gồm đúng 10 chữ số.'],
     [!data.QueQuan, 'regQueQuan', 'Vui lòng nhập quê quán.'],
     [data.QueQuan.length > 200, 'regQueQuan', 'Quê quán tối đa 200 ký tự.'],
     [!data.matKhau.trim(), 'regMatKhau', 'Mật khẩu không được chỉ có khoảng trắng.'],

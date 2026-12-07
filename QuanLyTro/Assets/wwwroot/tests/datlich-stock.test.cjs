@@ -82,11 +82,11 @@ test('Khách giữ mã riêng và tra cứu đúng trạng thái kể cả từ 
 test('Số điện thoại sai định dạng được báo tại ô nhập trước khi gửi', async () => {
   const p = await openPage([room]), e = p.elements;
   e.bookHoTen.value = 'Khách kiểm thử'; e.bookPhong.value = '11';
-  for (const invalid of ['0900 123 456', '0900-123-456', '+84900123456', '12345678', '0123456789012345']) {
+  for (const invalid of ['0900 123 456', '0900-123-456', '+84900123456', '12345678', '090012345', '09001234567', '0123456789012345']) {
     e.bookSdt.value = invalid;
     await e.publicBookingForm.submit({ preventDefault() {} });
     assert.equal(p.bookings.length, 0);
-    assert.match(e.bookingFeedback.textContent, /số điện thoại.*9–15 chữ số/i);
+    assert.match(e.bookingFeedback.textContent, /số điện thoại.*đúng 10 chữ số/i);
     assert.equal(p.doc.activeElement, e.bookSdt);
   }
   e.bookSdt.value = '0900123456';

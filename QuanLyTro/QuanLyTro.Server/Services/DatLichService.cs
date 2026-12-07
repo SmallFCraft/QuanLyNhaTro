@@ -50,8 +50,8 @@ public sealed class DatLichService
             ?? throw new ValidationException("Thiếu thời gian xem phòng.");
         if (string.IsNullOrWhiteSpace(hoTen) || hoTen.Length > 100)
             throw new ValidationException("Họ tên không hợp lệ.");
-        if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(char.IsAsciiDigit))
-            throw new ValidationException("Số điện thoại không hợp lệ.");
+        if (soDienThoai.Length != 10 || !soDienThoai.All(char.IsAsciiDigit))
+            throw new ValidationException("Số điện thoại phải gồm đúng 10 chữ số.");
         if (!DateTime.TryParse(thoiGianStr, out var thoiGian))
             throw new ValidationException("Thời gian xem phòng không đúng định dạng.");
         if (thoiGian <= DateTime.Now)

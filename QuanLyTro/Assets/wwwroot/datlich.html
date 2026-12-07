@@ -91,7 +91,7 @@
             <fieldset id="bookingFields" disabled>
               <div class="booking-contact">
                 <div class="field"><label for="bookHoTen">Họ tên</label><input id="bookHoTen" class="input" maxlength="100" autocomplete="name" required /></div>
-                <div class="field"><label for="bookSdt">SĐT</label><input id="bookSdt" class="input" type="tel" inputmode="numeric" minlength="9" maxlength="15" pattern="[0-9]{9,15}" title="Số điện thoại gồm 9–15 chữ số, không kèm dấu + hay dấu cách." aria-describedby="bookSdtHint bookingFeedback" autocomplete="tel" required /><small id="bookSdtHint">Nhập 9–15 chữ số, không kèm dấu + hay dấu cách.</small></div>
+                <div class="field"><label for="bookSdt">SĐT</label><input id="bookSdt" class="input" type="tel" inputmode="numeric" minlength="10" maxlength="10" pattern="[0-9]{10}" title="Số điện thoại gồm đúng 10 chữ số, không kèm dấu + hay dấu cách." aria-describedby="bookSdtHint bookingFeedback" autocomplete="tel" required /><small id="bookSdtHint">Nhập đúng 10 chữ số, không kèm dấu + hay dấu cách.</small></div>
               </div>
               <div class="field"><label for="bookEmail">Email *</label><input id="bookEmail" class="input" type="email" autocomplete="email" maxlength="254" aria-describedby="bookEmailHint bookingFeedback" required /><small id="bookEmailHint">Dùng để nhận xác nhận và kết quả duyệt lịch.</small></div>
               <div class="field">
@@ -385,8 +385,8 @@
         if (hoTen.length > 100) {
           feedback.textContent = "Họ tên tối đa 100 ký tự."; nameInput.focus(); return;
         }
-        if (!/^\d{9,15}$/.test(soDienThoai)) {
-          feedback.textContent = "Số điện thoại phải gồm 9–15 chữ số."; document.getElementById("bookSdt").focus(); return;
+        if (!/^\d{10}$/.test(soDienThoai)) {
+          feedback.textContent = "Số điện thoại phải gồm đúng 10 chữ số."; document.getElementById("bookSdt").focus(); return;
         }
         if (!Number.isInteger(soNguoi) || soNguoi < 1 || soNguoi > picked.soNguoiToiDa) {
           feedback.textContent = "Số người phải từ 1 đến sức chứa phòng."; countInput.focus(); return;

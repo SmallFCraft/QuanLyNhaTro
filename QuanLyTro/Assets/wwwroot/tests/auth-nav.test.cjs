@@ -62,11 +62,11 @@ test('Ô điện thoại lọc ký tự khi nhập mà không đẩy con trỏ v
 
 test('Không gửi yêu cầu đăng ký nếu số điện thoại không hợp lệ', async () => {
   const { el, calls, register } = authEnv();
-  for (const invalid of ['', '01234567', '0123456789012345', '+0912345678']) {
+  for (const invalid of ['', '01234567', '012345678', '01234567890', '0123456789012345', '+0912345678']) {
     el('regSdt').value = invalid;
     await register();
     assert.equal(calls.length, 0);
-    assert.match(el('registerError').textContent, /9–15 chữ số/);
+    assert.match(el('registerError').textContent, /đúng 10 chữ số/);
   }
 });
 
@@ -103,7 +103,7 @@ test('Đăng ký giữ số 0 đầu và không nhắc tới mã QR/PIN khi thà
   assert.match(input('loginUsername'), /maxlength="254"/);
   assert.match(input('loginPassword'), /maxlength="200"/);
   assert.match(input('regHoTen'), /maxlength="100"/);
-  assert.match(input('regSdt'), /maxlength="15"/);
+  assert.match(input('regSdt'), /maxlength="10"/);
   assert.match(input('regQueQuan'), /maxlength="200"/);
   assert.match(input('regMatKhau'), /maxlength="200"/);
 });
