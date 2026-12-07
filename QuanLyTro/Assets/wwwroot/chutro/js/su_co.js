@@ -35,28 +35,49 @@ function renderIncidents() {
   if (!body) return;
   const khu = document.getElementById('incident-khu')?.value || '';
   const tt = document.getElementById('incident-trangthai')?.value || '';
-  const rows = _incidents.filter(i =>
-    (!khu || String(i.khuTroId) === khu) && (!tt || i.trangThai === tt));
-  if (!rows.length) { body.innerHTML = '<tr><td colspan="7">Không có sự cố.</td></tr>'; return; }
+  const q = (document.getElementById('incident-search')?.value || '').trim().toLowerCase();
+  const rows = _incidents.filter(i => {
+    const hay = `${i.tenKhuTro || ''} ${i.soPhong || i.phongId || ''} ${i.moTa || ''} ${i.tenNguoiBao || ''}`.toLowerCase();
+    return (!khu || String(i.khuTroId) === khu) &&
+      (!tt || i.trangThai === tt) &&
+      (!q || hay.includes(q));
+  });
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="8">Không có sự cố.</td></tr>'; return; }
   const mucDoTag = { KhanCap: 'bad', Cao: 'warn', TrungBinh: '', Thap: '' };
   body.innerHTML = rows.map(i => `<tr>
-    <td>${escapeHtml(i.tenKhuTro || '')} / ${escapeHtml(i.soPhong || i.phongId)}</td>
+    <td>${escapeHtml(i.tenKhuTro || '—')}</td>
+    <td>${escapeHtml(i.soPhong || i.phongId || '')}</td>
     <td><span class="tag ${mucDoTag[i.mucDo] || ''}">${incidentMucDoLabel(i.mucDo)}</span></td>
     <td>${escapeHtml(i.moTa)}</td>
     <td>${escapeHtml(i.tenNguoiBao || '')}</td>
-    <td class="mono">${escapeHtml(i.taoLuc)}</td>
+    <td class="mono">${escapeHtml(fmtDate(i.taoLuc))}</td>
     <td>${incidentStatusLabel(i.trangThai)}${i.ketQua ? `<div class="muted">${escapeHtml(i.ketQua)}</div>` : ''}</td>
     <td>${i.trangThai !== 'DaXuLy' ? `<button class="btn btn-outline btn-sm" onclick="updateIncident(${i.id}, '${i.trangThai}')">${i.trangThai === 'Moi' ? 'Tiếp nhận' : 'Hoàn tất'}</button>` : ''}</td>
   </tr>`).join('');
 }
 
-async function updateIncident(id, current) {
+function updateIncident(id, current) {
   const next = current === 'Moi' ? 'DangXuLy' : 'DaXuLy';
-  let ketQua;
-  if (next === 'DaXuLy') {
-    ketQua = prompt('Kết quả xử lý (tùy chọn):');
-    if (ketQua === null) return;
-  }
+  if (next !== 'DaXuLy') return sendIncidentStatus(id, next, '');
+  // Màn "Kết quả xử lý" dùng modal của shell thay cho prompt() của trình duyệt.
+  UIChrome.openModal('Hoàn tất sự cố', `
+    <div class="field">
+      <label for="incident-ketqua">Kết quả xử lý (tùy chọn)</label>
+      <textarea id="incident-ketqua" class="inp" rows="3" maxlength="500"></textarea>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+      <button type="button" class="btn btn-secondary btn-sm" id="incident-cancel">Hủy</button>
+      <button type="button" class="btn btn-primary btn-sm" id="incident-ok">Xác nhận</button>
+    </div>`);
+  document.getElementById('incident-cancel')?.addEventListener('click', () => UIChrome.closeModal());
+  document.getElementById('incident-ok')?.addEventListener('click', () => {
+    const ketQua = (document.getElementById('incident-ketqua')?.value || '').trim();
+    UIChrome.closeModal();
+    return sendIncidentStatus(id, next, ketQua);
+  });
+}
+
+async function sendIncidentStatus(id, next, ketQua) {
   try {
     await window.bridge.call('SU_CO_CAP_NHAT_TRANG_THAI', { suCoId: id, trangThai: next, ketQua: ketQua || undefined });
     toast(next === 'DangXuLy' ? 'Đã tiếp nhận sự cố.' : 'Đã hoàn tất sự cố.', 'ok');
@@ -65,6 +86,7 @@ async function updateIncident(id, current) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('incident-search')?.addEventListener('input', renderIncidents);
   document.getElementById('incident-khu')?.addEventListener('change', renderIncidents);
   document.getElementById('incident-trangthai')?.addEventListener('change', renderIncidents);
 });

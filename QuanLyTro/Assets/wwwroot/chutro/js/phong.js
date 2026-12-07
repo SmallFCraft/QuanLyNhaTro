@@ -2,13 +2,16 @@
 let _roomsCache = [];
 let _activeContractsByRoom = new Set();
 let _contractStateByRoom = new Map();
+let _khuNames = new Map();
 
 async function loadRooms() {
   try {
-    const [rooms, contracts] = await Promise.all([
+    const [rooms, contracts, sites] = await Promise.all([
       window.bridge.call('PHONG_LAY_TAT_CA', {}) || [],
-      window.bridge.call('HOP_DONG_LAY_TAT_CA', {}).catch(() => []) || []
+      window.bridge.call('HOP_DONG_LAY_TAT_CA', {}).catch(() => []) || [],
+      window.bridge.call('KHU_TRO_LAY_TAT_CA', {}).catch(() => []) || []
     ]);
+    _khuNames = new Map((sites || []).map(s => [Number(s.id), s.tenKhuTro]));
     // Một sự thật dùng chung với tab Người thuê (ui.js:contractStatusByRoom):
     // HĐ HieuLuc/ChoNhanPhong đều giữ phòng nên phòng không bao giờ hiện "Trống".
     _contractStateByRoom = contractStatusByRoom(contracts);
@@ -63,9 +66,12 @@ function renderRooms(rows) {
   const keep = selectedRoomId();
   const q = (document.getElementById('room-search')?.value || '').toLowerCase().trim();
   const trangThaiFilter = document.getElementById('room-trang_thai')?.value || '';
+  const khuName = r => _khuNames.get(Number(r.khuTroId ?? r.khu_tro_id)) || '';
   const list = (rows || []).filter(r => {
     const st = r.trangThai ?? r.trang_thai;
-    return (!q || String(r.soPhong).toLowerCase().includes(q)) &&
+    // Số phòng lặp giữa các khu nên tìm cả theo tên khu và mô tả.
+    const hay = `${r.soPhong} ${khuName(r)} ${r.moTa ?? r.mo_ta ?? ''}`.toLowerCase();
+    return (!q || hay.includes(q)) &&
            (!trangThaiFilter || st === trangThaiFilter);
   });
 
@@ -90,6 +96,7 @@ function renderRooms(rows) {
           ${st === 'DaThue' ? 'Đang thuê' : st === 'BaoTri' ? 'Bảo trì' : 'Phòng trống'}</span>`;
 
     return `<tr data-id="${r.id}"${r.id === keep ? ' class="sel"' : ''} onclick="this.parentNode.querySelectorAll('tr').forEach(x=>x.classList.remove('sel'));this.classList.add('sel');refreshRoomToolbar()">
+      <td>${esc(khuName(r))}</td>
       <td><b>${esc(r.soPhong)}</b></td>
       <td class="num">${fmtMoney(gia)}</td>
       <td class="num">${r.soNguoiToiDa}</td>
@@ -100,7 +107,7 @@ function renderRooms(rows) {
         <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();editRoom(${r.id})"><i class="fas fa-edit"></i></button>
         <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteRoom(${r.id})"${full ? ' disabled title="Chỉ có thể xóa phòng trống."' : ''}><i class="fas fa-trash"></i></button>
       </td></tr>`;
-  }).join('') || '<tr><td colspan="7" style="color:var(--dim)">Chưa có phòng nào.</td></tr>';
+  }).join('') || '<tr><td colspan="8" style="color:var(--dim)">Chưa có phòng nào.</td></tr>';
 
   const foot = document.querySelector('#tab-phong .tblfoot span');
   if (foot) foot.textContent = `Tổng: ${list.length} bản ghi`;
