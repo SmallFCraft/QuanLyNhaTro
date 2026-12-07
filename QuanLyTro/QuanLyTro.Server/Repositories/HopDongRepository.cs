@@ -400,12 +400,29 @@ public sealed class HopDongRepository
                 cmd.Parameters.AddWithValue("@h", hopDongId);
                 await cmd.ExecuteNonQueryAsync();
             }
+            // Chưa bàn giao: phòng chưa từng có người ở, luôn trả về Trong.
+            // Đã bàn giao: chỉ trả về Trong khi không còn ai ở và không còn hợp đồng khác —
+            // trả phòng trước rồi mới chấm dứt từng làm phòng kẹt 'DaThue' vĩnh viễn.
             if (daBanGiao)
             {
                 await using var cmd = c.CreateCommand();
                 cmd.Transaction = t;
                 cmd.CommandText = "UPDATE phong SET trang_thai = 'Trong' WHERE id = @p";
                 cmd.Parameters.AddWithValue("@p", phongId);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            else
+            {
+                await using var cmd = c.CreateCommand();
+                cmd.Transaction = t;
+                cmd.CommandText = @"UPDATE phong SET trang_thai = 'Trong'
+                    WHERE id = @p AND trang_thai = 'DaThue'
+                      AND NOT EXISTS (SELECT 1 FROM ho_so_khach_thue WHERE phong_id = @p)
+                      AND NOT EXISTS (SELECT 1 FROM hop_dong
+                                      WHERE phong_id = @p AND id <> @h
+                                        AND trang_thai IN ('ChoNhanPhong','HieuLuc'))";
+                cmd.Parameters.AddWithValue("@p", phongId);
+                cmd.Parameters.AddWithValue("@h", hopDongId);
                 await cmd.ExecuteNonQueryAsync();
             }
             if (ownsTx) await t.CommitAsync();

@@ -77,7 +77,10 @@ public sealed class DienNuocService
             if (await DienNuocRepository.CoHoaDonAsync(conn, tx, phongId, kyCuoc))
                 throw new BusinessRuleException("Kỳ này đã có hóa đơn — không thể sửa chỉ số.");
             var prev = await DienNuocRepository.LatestBeforeAsync(conn, tx, phongId, kyCuoc);
-            var reading = ChuanBiChiSo(data, prev);
+            // Bản ghi cùng kỳ (nếu đã chốt) là sàn: ghi lại chỉ được tăng, không được hạ
+            // chỉ số đã ghi — trước đây ghi đè nên hạ được và làm sai tiền hóa đơn (BR-07).
+            var cur = await DienNuocRepository.ByKyAsync(conn, tx, phongId, kyCuoc);
+            var reading = ChuanBiChiSo(data, prev, cur);
             await DienNuocRepository.UpsertAsync(conn, tx, phongId, kyCuoc,
                 reading.DienCu, reading.DienMoi, reading.GiaDien, reading.NuocCu, reading.NuocMoi,
                 reading.GiaNuoc, reading.HinhThucNuoc, reading.SoNguoiNuoc);
@@ -89,14 +92,17 @@ public sealed class DienNuocService
     internal sealed record ChiSoInput(int DienCu, int DienMoi, long GiaDien, int NuocCu, int NuocMoi,
         long GiaNuoc, string HinhThucNuoc, int? SoNguoiNuoc);
 
-    internal static ChiSoInput ChuanBiChiSo(JsonElement data, Dictionary<string, object?>? prev)
+    internal static ChiSoInput ChuanBiChiSo(JsonElement data, Dictionary<string, object?>? prev,
+        Dictionary<string, object?>? cur = null)
     {
         if (data.ValueKind != JsonValueKind.Object)
             throw new ValidationException("Chỉ số điện nước không hợp lệ.");
         var dienCu = prev is null ? AccountService.GetOptionalInt(data, "dienCu") ?? 0 : Convert.ToInt32(prev["dien_moi"]);
         var nuocCu = prev is null ? AccountService.GetOptionalInt(data, "nuocCu") ?? 0 : Convert.ToInt32(prev["nuoc_moi"]);
         var dienMoi = AccountService.GetInt(data, "dienMoi");
-        var nuocMoi = AccountService.GetOptionalInt(data, "nuocMoi") ?? nuocCu;
+        // Bỏ trống khi sửa lần ghi cùng kỳ: giữ chỉ số nước đã chốt thay vì tụt về đầu kỳ.
+        var nuocMoi = AccountService.GetOptionalInt(data, "nuocMoi")
+            ?? (cur is null ? nuocCu : Convert.ToInt32(cur["nuoc_moi"]));
         var giaDien = GetOptionalLong(data, "giaDien")
             ?? (prev is null ? 0L : Convert.ToInt64(prev["gia_dien"]));
         var giaNuoc = GetOptionalLong(data, "giaNuoc")
@@ -110,6 +116,11 @@ public sealed class DienNuocService
             throw new ValidationException("Chỉ số điện mới phải lớn hơn hoặc bằng chỉ số cũ (BR-07).");
         if (nuocMoi < nuocCu)
             throw new ValidationException("Chỉ số nước mới phải lớn hơn hoặc bằng chỉ số cũ (BR-07).");
+        // Ghi lại cùng kỳ: không được hạ chỉ số đã chốt.
+        if (cur is not null && dienMoi < Convert.ToInt32(cur["dien_moi"]))
+            throw new ValidationException("Chỉ số điện mới không được nhỏ hơn chỉ số đã chốt trong kỳ.");
+        if (cur is not null && nuocMoi < Convert.ToInt32(cur["nuoc_moi"]))
+            throw new ValidationException("Chỉ số nước mới không được nhỏ hơn chỉ số đã chốt trong kỳ.");
         if (hinhThucNuoc != "Khoi" && (soNguoiNuoc is null || soNguoiNuoc <= 0))
             throw new ValidationException("Nước theo đầu người cần số người > 0.");
         if (giaDien < 0 || giaNuoc < 0)

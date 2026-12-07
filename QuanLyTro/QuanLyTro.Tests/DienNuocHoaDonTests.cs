@@ -669,4 +669,69 @@ public class DienNuocHoaDonTests
         var resp = await Call(ActionNames.DOI_SOAT_CHAY, token, new { });
         Assert.IsFalse(resp.Success, "khách thuê không có quyền đối soát");
     }
+
+    // ---------- Hồi quy: ghi lại chỉ số cùng kỳ không được hạ chỉ số đã chốt ----------
+
+    [TestMethod]
+    public async Task GhiSo_LaiCungKy_HaChiSo_BiChan_KhongGhiDe()
+    {
+        Assert.IsTrue((await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 100, 0, 10)).Success);
+        var haDien = await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 50, 0, 10);
+        Assert.IsFalse(haDien.Success, "ghi lại cùng kỳ không được hạ chỉ số điện đã chốt");
+        var haNuoc = await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 100, 0, 0);
+        Assert.IsFalse(haNuoc.Success, "ghi lại cùng kỳ không được hạ chỉ số nước đã chốt");
+
+        Assert.AreEqual(100, await _db.ScalarT<int>(
+            "SELECT dien_moi FROM chi_so_dien_nuoc WHERE phong_id=@p AND ky_cuoc=@ky",
+            new { p = _phong1Id, ky = "2026-11" }));
+        Assert.AreEqual(10, await _db.ScalarT<int>(
+            "SELECT nuoc_moi FROM chi_so_dien_nuoc WHERE phong_id=@p AND ky_cuoc=@ky",
+            new { p = _phong1Id, ky = "2026-11" }));
+    }
+
+    [TestMethod]
+    public async Task GhiSo_LaiCungKy_TangChiSo_ThanhCong_GiuChiSoCuDauKy()
+    {
+        Assert.IsTrue((await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 100, 150, 10, 15)).Success);
+        var tang = await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 100, 180, 10, 20);
+        Assert.IsTrue(tang.Success, tang.Message);
+
+        Assert.AreEqual(100, await _db.ScalarT<int>(
+            "SELECT dien_cu FROM chi_so_dien_nuoc WHERE phong_id=@p AND ky_cuoc=@ky", new { p = _phong1Id, ky = "2026-11" }),
+            "chỉ số đầu kỳ phải giữ nguyên");
+        Assert.AreEqual(180, await _db.ScalarT<int>(
+            "SELECT dien_moi FROM chi_so_dien_nuoc WHERE phong_id=@p AND ky_cuoc=@ky", new { p = _phong1Id, ky = "2026-11" }));
+        Assert.AreEqual(10, await _db.ScalarT<int>(
+            "SELECT nuoc_cu FROM chi_so_dien_nuoc WHERE phong_id=@p AND ky_cuoc=@ky", new { p = _phong1Id, ky = "2026-11" }));
+        Assert.AreEqual(20, await _db.ScalarT<int>(
+            "SELECT nuoc_moi FROM chi_so_dien_nuoc WHERE phong_id=@p AND ky_cuoc=@ky", new { p = _phong1Id, ky = "2026-11" }));
+    }
+
+    [TestMethod]
+    public async Task GhiSo_LaiCungKy_BoTrongNuocMoi_GiuChiSoNuocDaChot()
+    {
+        Assert.IsTrue((await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 100, 0, 10)).Success);
+        var resp = await Call(ActionNames.DIEN_NUOC_GHI_SO, _chuTroToken, new
+        {
+            phongId = _phong1Id, kyCuoc = "2026-11", dienMoi = 120, giaDien = 3500,
+            giaNuoc = 12000, hinhThucNuoc = "Khoi",
+        });
+        Assert.IsTrue(resp.Success, resp.Message);
+        Assert.AreEqual(10, await _db.ScalarT<int>(
+            "SELECT nuoc_moi FROM chi_so_dien_nuoc WHERE phong_id=@p AND ky_cuoc=@ky",
+            new { p = _phong1Id, ky = "2026-11" }), "bỏ trống nuocMoi không được kéo nước về 0");
+    }
+
+    [TestMethod]
+    public async Task HoaDon_ChiSoKem_KyDaChot_HaChiSo_BiChan()
+    {
+        Assert.IsTrue((await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 100, 0, 10)).Success);
+        var resp = await Call(ActionNames.HOA_DON_TAO, _chuTroToken, new
+        {
+            phongId = _phong1Id, kyCuoc = "2026-11",
+            chiSo = new { dienMoi = 50, nuocMoi = 10, giaDien = 3500, giaNuoc = 12000, hinhThucNuoc = "Khoi" },
+        });
+        Assert.IsFalse(resp.Success, "HOA_DON_TAO kèm chiSo không được hạ chỉ số đã chốt");
+        Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM hoa_don"));
+    }
 }

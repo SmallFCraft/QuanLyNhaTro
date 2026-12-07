@@ -56,7 +56,8 @@ public sealed class HoaDonService
                 if (coChiSoMoi)
                 {
                     var prev = await DienNuocRepository.LatestBeforeAsync(conn, tx, phongId, kyCuoc);
-                    var r = DienNuocService.ChuanBiChiSo(data.GetProperty("chiSo"), prev);
+                    var cur = await DienNuocRepository.ByKyAsync(conn, tx, phongId, kyCuoc);
+                    var r = DienNuocService.ChuanBiChiSo(data.GetProperty("chiSo"), prev, cur);
                     dienCu = r.DienCu; dienMoi = r.DienMoi; giaDien = r.GiaDien;
                     nuocCu = r.NuocCu; nuocMoi = r.NuocMoi; giaNuoc = r.GiaNuoc;
                     hinhThucNuoc = r.HinhThucNuoc; soNguoiNuoc = r.SoNguoiNuoc ?? 0;

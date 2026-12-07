@@ -681,4 +681,42 @@ public class HopDongTests
         StringAssert.Contains(json, "NOC A");
         StringAssert.Contains(json, "012345678904");
     }
+
+    [TestMethod]
+    public async Task ChamDut_SauKhiDaTraPhong_GiaiPhongPhong()
+    {
+        // Hồi quy: trả phòng trước rồi mới chấm dứt hợp đồng từng làm phòng kẹt 'DaThue'.
+        var (id, pin) = await TaoHopDongChoPhongTrongAsync();
+        var token = await DangNhapKhachAsync("012345678901");
+        Assert.IsTrue((await Call(ActionNames.KhachThueNhanPhongQr, token, new { tokenOrPin = pin })).Success);
+        Assert.AreEqual("DaThue", await _db.ScalarT<string>(
+            "SELECT trang_thai FROM phong WHERE id=@p", new { p = _phongTrongId }));
+
+        Assert.IsTrue((await Call(ActionNames.KHACH_THUE_TRA_PHONG, _chuTroToken, new { taiKhoanId = _khachId })).Success);
+        Assert.IsTrue((await Call(ActionNames.HopDongChamDut, _chuTroToken, new
+        {
+            hopDongId = id, lyDo = "Khách trả phòng", ngayBanGiao = DateOnly.FromDateTime(DateTime.Today.AddDays(30)).ToString("yyyy-MM-dd")
+        })).Success);
+
+        Assert.AreEqual("Trong", await _db.ScalarT<string>(
+            "SELECT trang_thai FROM phong WHERE id=@p", new { p = _phongTrongId }),
+            "chấm dứt hợp đồng phải giải phóng phòng khi không còn người ở");
+    }
+
+    [TestMethod]
+    public async Task ChamDut_KhiConNguoiO_GiuNguyenPhongDaThue()
+    {
+        // Chấm dứt hợp đồng không được đuổi người còn ở: phòng vẫn DaThue tới khi trả phòng.
+        var (id, pin) = await TaoHopDongChoPhongTrongAsync();
+        var token = await DangNhapKhachAsync("012345678901");
+        Assert.IsTrue((await Call(ActionNames.KhachThueNhanPhongQr, token, new { tokenOrPin = pin })).Success);
+        Assert.IsTrue((await Call(ActionNames.HopDongChamDut, _chuTroToken, new
+        {
+            hopDongId = id, lyDo = "Chấm dứt trước ngày bàn giao", ngayBanGiao = DateOnly.FromDateTime(DateTime.Today.AddDays(30)).ToString("yyyy-MM-dd")
+        })).Success);
+
+        Assert.AreEqual("DaThue", await _db.ScalarT<string>(
+            "SELECT trang_thai FROM phong WHERE id=@p", new { p = _phongTrongId }),
+            "còn người ở thì chấm dứt hợp đồng không được giải phóng phòng");
+    }
 }
