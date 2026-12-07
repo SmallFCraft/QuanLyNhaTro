@@ -91,7 +91,7 @@
             <fieldset id="bookingFields" disabled>
               <div class="booking-contact">
                 <div class="field"><label for="bookHoTen">Họ tên</label><input id="bookHoTen" class="input" autocomplete="name" required /></div>
-                <div class="field"><label for="bookSdt">SĐT</label><input id="bookSdt" class="input" type="tel" autocomplete="tel" required /></div>
+                <div class="field"><label for="bookSdt">SĐT</label><input id="bookSdt" class="input" type="tel" autocomplete="tel" inputmode="tel" pattern="[0-9+\s().-]{8,15}" title="Số điện thoại 8–15 chữ số, có thể kèm +84" required /></div>
               </div>
               <div class="field"><label for="bookEmail">Email *</label><input id="bookEmail" class="input" type="email" autocomplete="email" maxlength="254" aria-describedby="bookEmailHint bookingFeedback" required /><small id="bookEmailHint">Dùng để nhận xác nhận và kết quả duyệt lịch.</small></div>
               <div class="field">
@@ -181,6 +181,12 @@
       const feedback = document.getElementById("bookingFeedback");
       const nameInput = document.getElementById("bookHoTen");
       const timeInput = document.getElementById("bookThoiGian");
+      // Không cho chọn giờ quá khứ (trước đây chỉ server từ chối, khách phải điền lại).
+      (function () {
+        const now = new Date();
+        const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+        timeInput.min = local.toISOString().slice(0, 16);
+      })();
       const updated = document.getElementById("roomsUpdated");
       const refreshWarning = document.getElementById("roomRefreshWarning");
       const tabs = [document.getElementById("bookingTab"), document.getElementById("bookingLookupTab")];
@@ -360,6 +366,12 @@
         feedback.dataset.tone = "error";
         if (!hoTen || !soDienThoai || !picked || !thoiGian) {
           feedback.textContent = "Vui lòng nhập đầy đủ họ tên, số điện thoại, phòng và thời gian.";
+          return;
+        }
+
+        if (!/^\+?[0-9][0-9\s().-]{7,14}$/.test(soDienThoai)) {
+          feedback.textContent = "Số điện thoại chưa hợp lệ (8–15 chữ số, có thể kèm +84).";
+          document.getElementById("bookSdt").focus();
           return;
         }
 
