@@ -130,9 +130,9 @@
                 </div>
                 <div class="table-wrap">
                   <table class="data-table">
-                    <thead><tr><th>Loại đề xuất</th><th>Người gửi</th><th>Khu</th><th>Thời gian</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>
+                    <thead><tr><th>Loại đề xuất</th><th>Người gửi</th><th>Khu</th><th>Thời gian</th><th>Trạng thái</th><th>Phản hồi</th><th class="text-right">Thao tác</th></tr></thead>
                     <tbody id="landlordProposalsBody">
-                      <tr><td colspan="6" style="color:var(--text-muted);">Đang tải danh sách đề xuất...</td></tr>
+                      <tr><td colspan="7" style="color:var(--text-muted);">Đang tải danh sách đề xuất...</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -153,17 +153,13 @@
         <div class="tblwrap">
         <table class="tbl">
           <thead>
-            <tr><th>Số phòng</th><th class="num">Giá/tháng</th><th class="num">Sức chứa</th><th class="num">Đang ở</th><th>Trạng thái</th><th>Mô tả</th><th></th></tr>
+            <tr><th>Khu</th><th>Số phòng</th><th class="num">Giá/tháng</th><th class="num">Sức chứa</th><th class="num">Đang ở</th><th>Trạng thái</th><th>Mô tả</th><th></th></tr>
           </thead>
           <tbody id="phong-body">
-            <tr><td><b>P101</b></td><td class="num">2.500.000</td><td class="num">2</td><td class="num due-red">2/2</td><td><span class="tag rent">Đang thuê</span></td><td>Tầng 1</td><td><button class="btn btn-outline btn-sm" onclick="editRoom(1)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" disabled title="Chỉ xóa được phòng trống"><i class="fas fa-trash"></i></button></td></tr>
-            <tr><td><b>P102</b></td><td class="num">2.000.000</td><td class="num">2</td><td class="num">1/2</td><td><span class="tag rent">Đang thuê</span></td><td></td><td><button class="btn btn-outline btn-sm" onclick="editRoom(2)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" disabled><i class="fas fa-trash"></i></button></td></tr>
-            <tr><td><b>P103</b></td><td class="num">1.800.000</td><td class="num">4</td><td class="num">0/4</td><td><span class="tag avail">Phòng trống</span></td><td>Tầng trệt</td><td><button class="btn btn-outline btn-sm" onclick="editRoom(3)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" onclick="deleteRoom(3)"><i class="fas fa-trash"></i></button></td></tr>
-            <tr><td><b>P104</b></td><td class="num">1.800.000</td><td class="num">4</td><td class="num">3/4</td><td><span class="tag rent">Đang thuê</span></td><td></td><td><button class="btn btn-outline btn-sm" onclick="editRoom(4)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" disabled><i class="fas fa-trash"></i></button></td></tr>
-            <tr><td><b>P201</b></td><td class="num">3.600.000</td><td class="num">2</td><td class="num">0/2</td><td><span class="tag warn">Bảo trì</span></td><td>Thay máy lạnh</td><td><button class="btn btn-outline btn-sm" onclick="editRoom(5)"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" onclick="deleteRoom(5)"><i class="fas fa-trash"></i></button></td></tr>
+            <tr><td colspan="8" style="color:var(--dim)">Đang tải phòng…</td></tr>
           </tbody>
         </table>
-        <div class="tblfoot"><span>Tổng: 5 bản ghi <span class="sep">|</span> <span class="sel-txt">Chọn: P101</span></span><span></span></div>
+        <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span></span></div>
         </div>
       </div>
 
@@ -240,16 +236,7 @@
         <table class="tbl">
           <thead><tr><th>Phòng</th><th class="num">Tiền phòng</th><th class="num">Điện</th><th class="num">Nước</th><th class="num">Khác</th><th class="num">Tổng</th><th>Trạng thái</th><th></th></tr></thead>
           <tbody id="hoa_don-body">
-            <tr>
-              <td><b>P101</b></td><td class="num">2.500.000</td><td class="num">262.500</td><td class="num">30.000</td><td class="num">50.000</td><td class="num amount">2.842.500</td>
-              <td><span class="tag unpaid">Chưa thu</span></td>
-              <td><button class="btn btn-primary btn-sm" onclick="payInvoice(1)"><i class="fas fa-hand-holding-usd"></i> Thu</button></td>
-            </tr>
-            <tr>
-              <td><b>P102</b></td><td class="num">2.000.000</td><td class="num">175.000</td><td class="num">20.000</td><td class="num">50.000</td><td class="num amount">2.245.000</td>
-              <td><span class="tag paid">Đã thu</span></td>
-              <td><button class="btn btn-outline btn-sm" disabled><i class="fas fa-hand-holding-usd"></i> Thu</button></td>
-            </tr>
+            <tr><td colspan="8" style="color:var(--dim)">Đang tải hóa đơn…</td></tr>
           </tbody>
         </table>
         <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span></span></div>
@@ -260,33 +247,25 @@
 <div id="tab-reports" hidden>
         <div class="toolbar">
           <label style="color:var(--muted);font-size:11.5px">Kỳ</label>
-          <select class="inp" id="rep-month" style="width:112px" onchange="loadReports()"><option>09/2026</option><option>08/2026</option></select>
+          <select class="inp" id="rep-month" style="width:112px" onchange="loadReports()"></select>
           <button class="btn btn-outline btn-sm" onclick="loadReports()"><i class="fas fa-eye"></i> Xem</button>
           <span class="spacer"></span>
           <button class="btn btn-outline btn-sm" onclick="exportResidenceCsv()"><i class="fas fa-file-csv"></i> Xuất CSV tạm trú</button>
         </div>
         <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
-          <div class="kpi green"><div class="lbl"><i class="fas fa-check-circle"></i> Đã thu 09/2026</div><div class="val">15.400.000 <span style="font-size:11px;font-weight:400;color:var(--muted)">đ</span></div></div>
-          <div class="kpi warn"><div class="lbl"><i class="fas fa-exclamation-circle"></i> Còn nợ</div><div class="val">4.800.000 <span style="font-size:11px;font-weight:400;color:var(--muted)">đ</span></div></div>
-          <div class="kpi"><div class="lbl"><i class="fas fa-percent"></i> Lấp đầy</div><div class="val">75%</div><div class="meter"><i style="width:75%"></i></div></div>
+          <div class="kpi green"><div class="lbl"><i class="fas fa-check-circle"></i> <span id="rep-paid-label">Đã thu</span></div><div class="val" id="rep-paid">—</div></div>
+          <div class="kpi warn"><div class="lbl"><i class="fas fa-exclamation-circle"></i> Còn nợ</div><div class="val" id="rep-unpaid">—</div></div>
+          <div class="kpi"><div class="lbl"><i class="fas fa-percent"></i> Lấp đầy</div><div class="val" id="rep-fill">—</div><div class="meter"><i style="width:0%"></i></div></div>
         </div>
         <div class="card barchart">
           <div class="hdr"><i class="fas fa-chart-bar"></i> Đã thu theo tháng</div>
-          <div class="chartbar">
-            <div class="b" style="height:58%"><i>12,4Tr</i><b>05</b></div>
-            <div class="b" style="height:66%"><i>14,1Tr</i><b>06</b></div>
-            <div class="b" style="height:72%"><i>15,3Tr</i><b>07</b></div>
-            <div class="b" style="height:88%"><i>18,9Tr</i><b>08</b></div>
-            <div class="b on" style="height:72%"><i>15,4Tr</i><b>09</b></div>
-          </div>
+          <div class="chartbar"></div>
         </div>
         <div class="tblwrap">
         <table class="tbl">
           <thead><tr><th>Tháng</th><th class="num">Đã thu</th><th class="num">Còn nợ</th><th class="num">Tổng phải thu</th></tr></thead>
-          <tbody>
-            <tr><td class="mono">09/2026</td><td class="num">15.400.000</td><td class="num due-red">4.800.000</td><td class="num">20.200.000</td></tr>
-            <tr><td class="mono">08/2026</td><td class="num">18.900.000</td><td class="num">0</td><td class="num">18.900.000</td></tr>
-            <tr style="font-weight:700"><td>Tổng</td><td class="num">34.300.000</td><td class="num due-red">4.800.000</td><td class="num">39.100.000</td></tr>
+          <tbody id="rep-table-body">
+            <tr><td colspan="4" style="color:var(--dim)">Đang tải số liệu…</td></tr>
           </tbody>
         </table>
         </div>
@@ -295,6 +274,7 @@
       <!-- INCIDENTS -->
 <div id="tab-su_co" hidden>
   <div class="toolbar">
+    <input class="inp" id="incident-search" type="search" placeholder="Tìm phòng, mô tả, người báo…" aria-label="Tìm sự cố" style="width:220px">
     <select class="inp" id="incident-khu" aria-label="Lọc theo khu"><option value="">Tất cả khu</option></select>
     <select class="inp" id="incident-trangthai" aria-label="Lọc theo trạng thái">
       <option value="">Tất cả trạng thái</option><option value="Moi">Mới</option><option value="DangXuLy">Đang xử lý</option><option value="DaXuLy">Đã xử lý</option>
@@ -302,8 +282,8 @@
     <span class="spacer"></span><button class="btn btn-outline btn-sm" onclick="loadIncidents()">Tải lại</button>
   </div>
   <div class="tblwrap"><table class="tbl">
-    <thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Người báo</th><th>Thời gian</th><th>Trạng thái / kết quả</th><th>Thao tác</th></tr></thead>
-    <tbody id="incident-body"><tr><td colspan="7">Đang tải sự cố…</td></tr></tbody>
+    <thead><tr><th>Khu trọ</th><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Người báo</th><th>Thời gian</th><th>Trạng thái / kết quả</th><th>Thao tác</th></tr></thead>
+    <tbody id="incident-body"><tr><td colspan="8">Đang tải sự cố…</td></tr></tbody>
   </table></div>
 </div>
 
@@ -668,7 +648,8 @@
           const tongHoaDonChuaThu = Number(data.tongHoaDonChuaThu ?? 0);
           const series = Array.isArray(data.doanhThu6Thang) ? data.doanhThu6Thang : [];
           const latestRev = series.length > 0 ? Number(series[series.length - 1].tongThu || 0) : 0;
-          const latestKy = series.length > 0 ? series[series.length - 1].kyCuoc : new Date().toISOString().slice(0, 7);
+          const latestKy = series.length > 0 ? series[series.length - 1].kyCuoc
+            : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
 
           setText('ctKpiKhu', tongKhu);
           setText('ctKpiKhuBadge', tongKhu);
@@ -705,7 +686,7 @@
           if (badge) badge.textContent = `${pendingCount} chờ duyệt`;
 
           if (list.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">Chưa có đề xuất nào.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Chưa có đề xuất nào.</td></tr>';
             return;
           }
 
@@ -715,7 +696,7 @@
             const noiDung = dx.noiDung ?? '';
             const nguoiGui = dx.tenNguoiGui || `#${dx.nguoiGuiId}`;
             const khu = dx.tenKhuTro || '—';
-            const taoLuc = dx.taoLuc || '—';
+            const taoLuc = fmtDate(dx.taoLuc);
             const tt = dx.trangThai || 'ChoDuyet';
             const [pillCls, ttLabel] = TT_MAP[tt] || ['pill-gray', tt];
             const phanHoi = dx.phanHoi || '';
@@ -723,7 +704,7 @@
             const actions = tt === 'ChoDuyet'
               ? `<button type="button" class="btn btn-approve btn-sm" data-dx-action="DE_XUAT_DUYET" data-dx-id="${id}">Duyệt</button>
                  <button type="button" class="btn btn-reject btn-sm" data-dx-action="DE_XUAT_TU_CHOI" data-dx-id="${id}" style="margin-left:4px;">Từ chối</button>`
-              : `<span style="font-size:12px;color:var(--text-muted);">${phanHoi ? esc(phanHoi) : 'Đã xử lý'}</span>`;
+              : `<span style="font-size:12px;color:var(--text-muted);">Đã xử lý</span>`;
 
             return `<tr>
               <td>
@@ -734,6 +715,7 @@
               <td>${esc(khu)}</td>
               <td class="mono" style="font-size:12px;">${esc(taoLuc)}</td>
               <td><span class="pill ${pillCls}">${esc(ttLabel)}</span></td>
+              <td class="helper-text" style="font-size:12px;">${phanHoi ? esc(phanHoi) : '—'}</td>
               <td class="text-right">${actions}</td>
             </tr>`;
           }).join('');
@@ -746,7 +728,7 @@
             });
           });
         } catch (err) {
-          tbody.innerHTML = `<tr><td colspan="6" style="color:var(--text-muted);">Không tải được đề xuất: ${esc(err.message)}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="7" style="color:var(--text-muted);">Không tải được đề xuất: ${esc(err.message)}</td></tr>`;
         }
       }
 
@@ -803,13 +785,13 @@
     })();
   </script>
   <script src="js/main.js?v=7"></script>
-  <script src="js/dash.js?v=2"></script>
-  <script src="js/phong.js?v=3"></script>
+  <script src="js/dash.js?v=3"></script>
+  <script src="js/phong.js?v=4"></script>
   <script src="js/hop_dong.js?v=4"></script>
-  <script src="js/utils.js?v=3"></script>
+  <script src="js/utils.js?v=4"></script>
   <script src="js/hoa_don.js?v=4"></script>
-  <script src="js/reports.js?v=2"></script>
-  <script src="js/su_co.js?v=1"></script>
+  <script src="js/reports.js?v=3"></script>
+  <script src="js/su_co.js?v=2"></script>
   <script src="js/tai_khoan.js?v=9"></script>
   <script src="js/perms.js?v=6"></script>
   <script src="js/cai_dat.js?v=2"></script>
