@@ -140,3 +140,26 @@ test('Không có bản ghi hợp lọc thì không tạo file và báo trung tí
   assert.equal(captured.kind, 'info');
   assert.match(captured.toast, /Không có bản ghi.*để xuất/);
 });
+
+test('Màn hình Công an cân bằng thẻ div và không còn code chết tham chiếu DOM cũ', () => {
+  const policeMainJs = readFileSync(join(wwwroot, 'congan', 'js', 'main.js'), 'utf8');
+  const mainMatch = policeHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/);
+  assert.ok(mainMatch, 'congan/index.html phải có thẻ <main>');
+  const countDivs = html => [
+    (html.match(/<div\b/g) || []).length,
+    (html.match(/<\/div>/g) || []).length,
+  ];
+  const [mainOpen, mainClose] = countDivs(mainMatch[1]);
+  assert.equal(mainOpen, mainClose, 'Thẻ <div> bên trong <main> của congan/index.html phải cân bằng');
+  const [docOpen, docClose] = countDivs(policeHtml);
+  assert.equal(docOpen, docClose, 'Toàn bộ thẻ <div> trong congan/index.html phải cân bằng');
+
+  for (const dead of [
+    'data-police-focus', 'polCccd', 'polName', 'policeTableBody',
+    'policeCountText', 'policeSearchForm', 'btnPoliceExportExcel',
+    'searchPolice', 'renderPoliceResults', 'exportPoliceResults',
+  ]) {
+    assert.ok(!policeHtml.includes(dead), `congan/index.html không được còn tham chiếu cũ: ${dead}`);
+    assert.ok(!policeMainJs.includes(dead), `congan/js/main.js không được còn code chết: ${dead}`);
+  }
+});
