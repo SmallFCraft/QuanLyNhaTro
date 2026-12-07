@@ -114,6 +114,7 @@ public static class DefaultPermissions
             ActionNames.HopDongCuaToi, ActionNames.HopDongDongY, ActionNames.HopDongTuChoi, ActionNames.KhachThueNhanPhongQr,
             // M4a: khach thue chi xem hoa don phong cua minh
             ActionNames.HOA_DON_CUA_TOI,
+            ActionNames.HOA_DON_KIEM_TRA,
             // M4b: khach thue gui de xuat + bao su co phong cua minh, va xem lai trang thai
             ActionNames.DeXuatTao, ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
         };

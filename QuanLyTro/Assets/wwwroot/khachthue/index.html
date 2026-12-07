@@ -6,8 +6,8 @@
   <title>Sổ phòng của tôi — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="../shared/css/base.css?v=4" />
-  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=1" />
-  <link rel="stylesheet" href="khachthue.css?v=12" />
+  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=3" />
+  <link rel="stylesheet" href="khachthue.css?v=13" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
 <body class="glass-role-compat tenant-page">
@@ -22,6 +22,7 @@
     <symbol id="ti-exit" viewBox="0 0 24 24"><path d="M9 4H4v16h5M9 12h12m-5-5 5 5-5 5"/></symbol>
     <symbol id="ti-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
     <symbol id="ti-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/></symbol>
+    <symbol id="ti-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17"/></symbol>
   </svg>
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
   <div class="drawer-backdrop" id="drawerBackdrop"></div>
@@ -100,8 +101,8 @@
             <article class="card pay-card">
               <div class="tenant-card-heading"><h3>Thông tin chuyển khoản</h3><svg class="tenant-icon" aria-hidden="true"><use href="#ti-qr"/></svg></div>
               <div class="pay-body" id="pay-qr"><p class="pay-empty">Đang tải thông tin nhận tiền…</p></div>
-              <div class="tenant-pay-actions"><button type="button" class="btn btn-primary" id="btn-copy-transfer" onclick="copyTransfer()" disabled><svg class="tenant-icon" aria-hidden="true"><use href="#ti-copy"/></svg>Sao chép thông tin chuyển khoản</button><button type="button" class="btn btn-secondary" onclick="kiemTraThanhToan()" id="btn-kiem-tra">Kiểm tra thanh toán</button></div>
-              <p class="pay-check-note" id="pay-check-note" role="status">Thanh toán sẽ được cập nhật sau khi chủ trọ hoặc quản lý xác nhận. Nếu đã chuyển khoản nhưng chưa được ghi nhận, vui lòng liên hệ để kiểm tra.</p>
+              <div class="tenant-pay-actions"><button type="button" class="btn btn-primary" id="btn-copy-transfer" onclick="copyTransfer()" disabled><svg class="tenant-icon" aria-hidden="true"><use href="#ti-copy"/></svg>Sao chép thông tin</button><button type="button" class="btn btn-secondary" onclick="kiemTraThanhToan()" id="btn-kiem-tra"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-refresh"/></svg>Kiểm tra thanh toán</button></div>
+              <p class="pay-check-note" id="pay-check-note" role="status">Nếu đã cấu hình SePay, hệ thống tự đối soát mỗi phút. Bạn có thể bấm kiểm tra sau khi chuyển khoản đúng nội dung và số tiền. Nếu chưa được ghi nhận, hãy liên hệ chủ trọ hoặc quản lý xác nhận.</p>
             </article>
           </div>
           <button type="button" class="btn btn-ghost tenant-history-link" onclick="switchTenantTab('history')">Xem toàn bộ lịch sử<svg class="tenant-icon" aria-hidden="true"><use href="#ti-arrow"/></svg></button>
@@ -171,9 +172,9 @@
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=7"></script>
-  <script src="../shared/js/tam-tru-files.js?v=2"></script>
+  <script src="../shared/js/tam-tru-files.js?v=3"></script>
   <script src="../shared/js/chrome.js?v=4"></script>
   <script src="../shared/js/vendor/jsqr.min.js?v=2"></script>
-  <script src="js/khach_thue.js?v=15"></script>
+  <script src="js/khach_thue.js?v=16"></script>
 </body>
 </html>

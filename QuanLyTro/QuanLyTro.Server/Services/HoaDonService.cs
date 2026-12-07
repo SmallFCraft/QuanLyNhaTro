@@ -17,11 +17,14 @@ public sealed class HoaDonService
     private readonly DienNuocRepository _dienNuoc;
     private readonly RoomRepository _rooms;
 
-    public HoaDonService(HoaDonRepository repo, DienNuocRepository dienNuoc, RoomRepository rooms)
+    private readonly SePayClient _sePay;
+
+    public HoaDonService(HoaDonRepository repo, DienNuocRepository dienNuoc, RoomRepository rooms, SePayClient? sePay = null)
     {
         _repo = repo;
         _dienNuoc = dienNuoc;
         _rooms = rooms;
+        _sePay = sePay ?? new SePayClient();
     }
 
     public async Task<object> TaoAsync(SessionInfo session, JsonElement data)
@@ -247,21 +250,97 @@ public sealed class HoaDonService
     }
 
     /// <summary>
-    /// DOI_SOAT_CHAY: quét giao dịch SePay (bảng giao_dich_chuyen_khoan nếu có, kỳ đối soát
-    /// hiện chưa có dữ liệu nguồn — trả thống kê zeros khi token/api chưa cấu hình).
-    /// Shape khớp cai_dat.js: khaDung / thongBao / soGiaoDichMoi / soKhop / soBoQua.
+    /// DOI_SOAT_CHAY: quét giao dịch tiền vào qua SePay API v2 và tự ghi nhận hóa đơn chưa thu
+    /// khi nội dung chứa đúng "&lt;soPhong&gt; &lt;kyCuoc&gt;" và số tiền khớp tuyệt đối.
+    /// Quản lý chỉ đối soát khu của mình. Shape khớp cai_dat.js: khaDung / thongBao / soGiaoDichMoi / soKhop / soBoQua.
     /// </summary>
-    public Task<object> DoiSoatAsync(SessionInfo session, JsonElement data)
+    public async Task<object> DoiSoatAsync(SessionInfo session, JsonElement data)
     {
-        // ponytail: chưa có nguồn giao dịch SePay hợp nhất (api_token cấu hình qua CAU_HINH_CAP_NHAT);
-        // khi M4b cắm webhook SePay, đọc bảng giao dịch tại đây và khớp nội dung "<soPhong> <kyCuoc>",
-        // đồng thời trả khaDung = true.
-        return Task.FromResult<object>(new
+        int? khuTroId = null;
+        if (session.VaiTro == VaiTroNguoiDung.QuanLy)
         {
-            khaDung = false,
-            thongBao = "Đối soát tự động chưa được tích hợp — chưa có nguồn giao dịch ngân hàng.",
-            soGiaoDichMoi = 0L, soKhop = 0L, soBoQua = 0L
-        });
+            if (session.KhuTroId is null) throw new NotFoundOrDeniedException();
+            khuTroId = session.KhuTroId;
+        }
+        var kq = await DoiSoatNoiBoAsync(khuTroId, session.TaiKhoanId);
+        return new
+        {
+            khaDung = kq.KhaDung,
+            thongBao = kq.ThongBao,
+            soGiaoDichMoi = kq.SoQuet,
+            soKhop = kq.SoKhop,
+            soBoQua = kq.SoQuet - kq.SoKhop
+        };
+    }
+
+    /// <summary>Worker nền: đối soát toàn bộ, không gán người thu (tiền vào từ ngân hàng).</summary>
+    public async Task<bool> DoiSoatTuDongAsync() => (await DoiSoatNoiBoAsync(null, null)).KhaDung;
+
+    /// <summary>
+    /// Khách thuê bấm "Kiểm tra thanh toán": chỉ đối soát hóa đơn chưa thu của đúng phòng
+    /// suy từ token — không xem hay ghi nhận hóa đơn phòng khác.
+    /// </summary>
+    public async Task<object> KhachThueKiemTraAsync(SessionInfo session)
+    {
+        var phongId = await PhongCuaKhachAsync(session.TaiKhoanId);
+        if (phongId is null)
+            return new { khaDung = true, daThanhToan = false, thongBao = "Bạn chưa nhận phòng nên không có hóa đơn để kiểm tra." };
+        var hd = await _repo.ChuaThuPhongAsync(phongId.Value);
+        if (hd is null)
+            return new { khaDung = true, daThanhToan = false, thongBao = "Không có khoản cần thanh toán cho kỳ cước gần nhất." };
+
+        var kq = await DoiSoatNoiBoAsync(null, null, (string)hd["so_phong"]!, Convert.ToInt32(hd["id"]));
+        return new { khaDung = kq.KhaDung, daThanhToan = kq.SoKhop > 0, thongBao = kq.ThongBao };
+    }
+
+    private sealed record KetQuaDoiSoat(bool KhaDung, int SoQuet, int SoKhop, string? ThongBao);
+
+    /// <summary>
+    /// Lõi đối soát: mỗi giao dịch tiền vào chỉ khớp một hóa đơn chưa thu khi số tiền bằng đúng
+    /// tổng tiền và nội dung chứa "<soPhong> <kyCuoc>". UPDATE có điều kiện + UNIQUE KEY
+    /// ma_giao_dich bảo đảm chạy lại (worker, bấm tay, nhiều máy) không thu trùng.
+    /// </summary>
+    private async Task<KetQuaDoiSoat> DoiSoatNoiBoAsync(int? khuTroId, int? nguoiThuId, string? locNoiDung = null, int? hoaDonId = null)
+    {
+        var cfg = (await _repo.Db.QueryAsync("SELECT api_token, so_tai_khoan, ten_ngan_hang FROM cau_hinh_he_thong WHERE id=1")).SingleOrDefault();
+        var token = (cfg?["api_token"] as string)?.Trim();
+        if (string.IsNullOrWhiteSpace(token))
+            return new(false, 0, 0, "Chưa cấu hình API token SePay ở tab Cài đặt nên chưa đối soát được.");
+        var account = (cfg?["so_tai_khoan"] as string)?.Trim();
+        var bank = SePayClient.ChuanHoa(cfg?["ten_ngan_hang"] as string).Replace(" ", "");
+        if (string.IsNullOrEmpty(account) || string.IsNullOrEmpty(bank))
+            return new(false, 0, 0, "Chưa cấu hình đủ ngân hàng và tài khoản nhận tiền.");
+        if (bank == "MBBANK") bank = "MB";
+
+        // ponytail: đối soát memo phòng/kỳ; memo khớp nhiều hóa đơn (kể cả đã thu thủ công) phải kiểm tra tay.
+        var hoaDons = (await _repo.ChuaThuAsync(khuTroId))
+            .Where(h => hoaDonId is null || Convert.ToInt32(h["id"]) == hoaDonId).ToList();
+        if (hoaDons.Count == 0) return new(true, 0, 0, "Không có hóa đơn chưa thu để đối soát.");
+        var tatCa = await _repo.Db.QueryAsync(
+            @"SELECT hd.id, hd.tong_tien, hd.ky_cuoc, p.so_phong
+              FROM hoa_don hd JOIN phong p ON p.id = hd.phong_id");
+        var daDung = (await _repo.Db.QueryAsync("SELECT ma_giao_dich FROM hoa_don WHERE ma_giao_dich IS NOT NULL"))
+            .Select(h => (string)h["ma_giao_dich"]!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var giaoDichs = await _sePay.LayGiaoDichVaoAsync(token, locNoiDung);
+        var soKhop = 0;
+        foreach (var gd in giaoDichs)
+        {
+            var bankGd = SePayClient.ChuanHoa(gd.NganHang).Replace(" ", "");
+            if (bankGd == "MBBANK") bankGd = "MB";
+            if (gd.SoTaiKhoan != account || bankGd != bank || daDung.Contains(gd.Ma)) continue;
+            var khops = tatCa.Where(h => gd.SoTien == Convert.ToInt64(h["tong_tien"])
+                && SePayClient.KhopNoiDung(gd.NoiDung, (string)h["so_phong"]!, (string)h["ky_cuoc"]!)).ToList();
+            if (khops.Count != 1) continue;
+            var hd = hoaDons.FirstOrDefault(x => Convert.ToInt32(x["id"]) == Convert.ToInt32(khops[0]["id"]));
+            if (hd is null) continue;
+            if (await _repo.MarkPaidBySePayAsync(Convert.ToInt32(hd["id"]), gd.Ma, nguoiThuId, gd.Ngay) > 0)
+            {
+                soKhop++;
+                daDung.Add(gd.Ma);
+                hoaDons.Remove(hd);
+            }
+        }
+        return new(true, giaoDichs.Count, soKhop, null);
     }
 
     private async Task<int?> PhongCuaKhachAsync(int taiKhoanId)

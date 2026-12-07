@@ -132,15 +132,15 @@
 .cur { font-size: 18px; }
 .pay-card { min-width: 0; }
 .pay-body { display: flex; flex-wrap: wrap; gap: 19px; align-items: flex-start; }
-.pay-qr-img { display: block; width: 170px; max-width: 100%; height: auto; margin-inline: auto; border-radius: 10px; box-shadow: 0 8px 22px rgba(30, 58, 138, .16); }
+.pay-qr-img { display: block; width: 300px; max-width: 100%; height: auto; margin-inline: auto; border-radius: 10px; box-shadow: 0 8px 22px rgba(30, 58, 138, .16); flex-shrink: 0; }
 .pay-info { flex: 1 1 190px; min-width: 0; }
 .pay-row { display: flex; justify-content: space-between; align-items: baseline; gap: 15px; padding-block: 9px; font-size: 12px; border-bottom: 1px solid var(--tenant-line); }
 .pay-row > span { color: var(--tenant-muted); flex-shrink: 0; }
 .pay-row b { overflow-wrap: anywhere; text-align: right; }
 .tenant-page .pay-hint, .tenant-page .pay-check-note { margin-top: 15px; color: var(--tenant-muted); font-size: 11px; line-height: 1.8; }
 .pay-empty { padding: 15px 0 20px; color: var(--tenant-muted); font-size: 13px; line-height: 1.8; }
-.tenant-pay-actions { display: grid; gap: 10px; margin-top: 20px; }
-.tenant-pay-actions .btn { width: 100%; font-size: 12px; }
+.tenant-pay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.tenant-page .tenant-pay-actions .btn { flex: 1 1 auto; min-height: 36px; padding: 6px 12px; font-size: 12px; }
 .tenant-history-link { margin-top: 14px; }
 .tenant-page .tenant-history { padding: 0; overflow: hidden; }
 .tenant-page .tblwrap { width: 100%; overflow-x: auto; }
@@ -308,7 +308,6 @@ body.tenant-page #modal-root > .toast { animation: tenant-toast-in .25s cubic-be
   .tenant-bill-art { width: 225px; right: -75px; }
   .tenant-page .tenant-bill-amount { font-size: 30px; }
   .tenant-payment-grid { grid-template-columns: 1fr; }
-  .pay-qr-img { width: 190px; }
   .tenant-checkin-layout { gap: 25px; }
   .tenant-page .kpis { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .tenant-page .kpi { margin-block: 10px; }

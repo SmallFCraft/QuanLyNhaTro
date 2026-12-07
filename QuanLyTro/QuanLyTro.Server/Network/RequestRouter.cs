@@ -38,7 +38,8 @@ public sealed class RequestRouter
         Repositories.SiteRepository? siteRepo = null,
         Repositories.RoomRepository? roomRepo = null,
         Repositories.TenantRepository? tenantRepo = null,
-        EmailVerification? emailVerification = null, EmailQueue? emailQueue = null)
+        EmailVerification? emailVerification = null, EmailQueue? emailQueue = null,
+        SePayClient? sePayClient = null)
     {
         _db = db;
         _sessions = sessions;
@@ -57,7 +58,7 @@ public sealed class RequestRouter
         var dienNuocRepo = new Repositories.DienNuocRepository(db);
         var hoaDonRepo = new Repositories.HoaDonRepository(db);
         _dienNuoc = new DienNuocService(dienNuocRepo, roomRepo);
-        _hoaDon = new HoaDonService(hoaDonRepo, dienNuocRepo, roomRepo);
+        _hoaDon = new HoaDonService(hoaDonRepo, dienNuocRepo, roomRepo, sePayClient);
         var deXuatRepo = new Repositories.DeXuatRepository(db);
         var suCoRepo = new Repositories.SuCoRepository(db);
         _deXuat = new DeXuatService(deXuatRepo, roomRepo, tenantRepo, new Repositories.HopDongRepository(db));
@@ -186,6 +187,7 @@ public sealed class RequestRouter
                 ActionNames.HOA_DON_LAY_TAT_CA => await _hoaDon.LayTatCaAsync(session!, packet.Data),
                 ActionNames.HOA_DON_THANH_TOAN => await _hoaDon.ThanhToanAsync(session!, packet.Data),
                 ActionNames.HOA_DON_CUA_TOI => await _hoaDon.CuaToiAsync(session!, packet.Data),
+                ActionNames.HOA_DON_KIEM_TRA => await _hoaDon.KhachThueKiemTraAsync(session!),
                 ActionNames.DOI_SOAT_CHAY => await _hoaDon.DoiSoatAsync(session!, packet.Data),
                 // M5: đặt lịch public + lịch kiểm tra + lưu trú công an
                 ActionNames.PhongLayTrongPublic => await _datLich.GetVacantRoomsPublicAsync(),
@@ -249,6 +251,9 @@ public sealed class RequestRouter
             return ResponsePacket.Fail(packet.RequestId, "Lỗi hệ thống. Vui lòng thử lại sau.");
         }
     }
+
+    /// <summary>Đối soát SePay định kỳ do server khởi động (Program.Main).</summary>
+    public Task<bool> DoiSoatTuDongAsync() => _hoaDon.DoiSoatTuDongAsync();
 
     private static bool IsRegistered(string action) =>
         DefaultPermissions.AllActionNames.Contains(action);

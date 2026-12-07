@@ -264,7 +264,10 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
     ngay_dong DATETIME NULL,
     nguoi_thu_id INT NULL,
     ghi_chu VARCHAR(300) NULL,
+    ma_giao_dich VARCHAR(64) NULL,
     UNIQUE KEY UK_hd_phong_ky (phong_id, ky_cuoc),
+    -- Chống thu trùng khi đối soát SePay chạy lại: mỗi mã giao dịch chỉ gắn một hóa đơn (NULL nhiều dòng vẫn hợp lệ).
+    UNIQUE KEY UK_hd_giao_dich (ma_giao_dich),
     CONSTRAINT FK_hoadon_phong FOREIGN KEY (phong_id) REFERENCES phong(id),
     CONSTRAINT FK_hoadon_thu FOREIGN KEY (nguoi_thu_id) REFERENCES tai_khoan(id),
     CONSTRAINT CK_hd_tong CHECK (tong_tien >= 0)
@@ -311,7 +314,8 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
             ("dat_lich_xem_phong", "xac_nhan_boi", "INT NULL"),
             ("hop_dong", "dat_lich_id", "INT NULL UNIQUE"),
             ("dat_lich_xem_phong", "so_nguoi", "INT NOT NULL DEFAULT 1"),
-            ("hop_dong", "so_nguoi", "INT NOT NULL DEFAULT 1")
+            ("hop_dong", "so_nguoi", "INT NOT NULL DEFAULT 1"),
+            ("hoa_don", "ma_giao_dich", "VARCHAR(64) NULL")
         })
         {
             var exists = await _db.ScalarT<int>(@"SELECT COUNT(*) FROM information_schema.columns
@@ -323,7 +327,8 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
         foreach (var (table, index, definition) in new[]
         {
             ("ho_so_khach_thue", "uk_hs_email", "UNIQUE INDEX uk_hs_email (email)"),
-            ("dat_lich_xem_phong", "idx_dl_email_ngay", "INDEX idx_dl_email_ngay (email, tao_luc)")
+            ("dat_lich_xem_phong", "idx_dl_email_ngay", "INDEX idx_dl_email_ngay (email, tao_luc)"),
+            ("hoa_don", "uk_hd_giao_dich", "UNIQUE INDEX uk_hd_giao_dich (ma_giao_dich)")
         })
         {
             var exists = await _db.ScalarT<int>(@"SELECT COUNT(*) FROM information_schema.statistics

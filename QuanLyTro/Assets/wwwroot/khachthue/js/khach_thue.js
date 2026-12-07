@@ -1029,32 +1029,31 @@ function noiDungChuyenKhoan(hoaDon) {
  * Có cấu hình nhận tiền thì chép kèm STK; chưa có thì chép dòng kỳ cước + ghi chú,
  * KHÔNG render placeholder STK nào lên màn hình.
  */
-/** Nạp lại hóa đơn; trạng thái chỉ đổi sau khi Chủ trọ hoặc Quản lý xác nhận thu tiền. */
+/** Đối soát qua server; chỉ báo thành công khi DB đã thu đúng hóa đơn. */
 async function kiemTraThanhToan() {
   const btn = document.getElementById('btn-kiem-tra');
   const note = document.getElementById('pay-check-note');
+  if (btn?.disabled) return;
   const truoc = hoaDonDangNo()?.id ?? null;
 
-  if (btn) btn.disabled = true;
+  if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
   if (note) note.textContent = 'Đang kiểm tra...';
   try {
+    const kq = await window.bridge.call('HOA_DON_KIEM_TRA', {});
     await loadTenantInvoices();
     if (tenantLoadError) throw new Error('Chưa tải được dữ liệu để xác nhận thanh toán.');
-    const conNo = hoaDonDangNo();
     const confirmed = truoc !== null && tenantLatestInvoice?.id === truoc && isPaidInvoice(tenantLatestInvoice);
     if (note) {
       note.textContent = confirmed
         ? 'Đã ghi nhận thanh toán. Cảm ơn bạn!'
-        : (truoc !== null && conNo?.id === truoc)
-          ? 'Chưa có xác nhận thanh toán. Chủ trọ hoặc quản lý cần xác nhận đã thu tiền; nếu đã chuyển khoản, hãy liên hệ để kiểm tra.'
-          : 'Chưa có xác nhận thanh toán mới cho kỳ đã chọn.';
+        : 'Chưa có xác nhận thanh toán. ' + (kq?.thongBao || 'Nếu vừa chuyển khoản, vui lòng chờ ngân hàng đồng bộ rồi kiểm tra lại.');
     }
     if (confirmed) toast('Đã ghi nhận thanh toán.', 'ok');
   } catch (err) {
-    if (note) note.textContent = 'Không kiểm tra được, thử lại sau.';
+    if (note) note.textContent = 'Không kiểm tra được: ' + err.message;
     toast(err.message, 'err');
   } finally {
-    if (btn) btn.disabled = false;
+    if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
   }
 }
 

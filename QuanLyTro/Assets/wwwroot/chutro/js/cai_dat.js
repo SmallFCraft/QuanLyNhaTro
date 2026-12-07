@@ -126,9 +126,7 @@ async function chayDoiSoat() {
     const soKhop = kq?.soKhop ?? 0;
     const soBoQua = kq?.soBoQua ?? 0;
     if (note) {
-      note.textContent = soMoi === 0
-        ? 'Không có giao dịch mới.'
-        : `${soMoi} giao dịch mới: ${soKhop} khớp, ${soBoQua} bỏ qua.`;
+      note.textContent = kq?.thongBao || `Đã quét ${soMoi} giao dịch: ${soKhop} khớp, ${soBoQua} bỏ qua.`;
     }
     if (soKhop > 0) toast(`Đã tự thu ${soKhop} hóa đơn từ chuyển khoản.`, 'ok');
   } catch (err) {

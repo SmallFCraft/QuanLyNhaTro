@@ -72,6 +72,37 @@ public sealed class HoaDonRepository
     public Task<int> CountByPhongAsync(int phongId) => _db.ScalarT<int>(
         "SELECT COUNT(*) FROM hoa_don WHERE phong_id = @p", new { p = phongId });
 
+    /// <summary>Mọi hóa đơn chưa thu (lọc theo khu nếu có) — đầu vào đối soát SePay.</summary>
+    public Task<List<Dictionary<string, object?>>> ChuaThuAsync(int? khuTroId) => _db.QueryAsync(
+        @"SELECT hd.id, hd.phong_id, hd.tong_tien, hd.ky_cuoc, p.so_phong, p.khu_tro_id
+          FROM hoa_don hd JOIN phong p ON p.id = hd.phong_id
+          WHERE hd.trang_thai = 'ChuaThu' AND hd.ma_giao_dich IS NULL
+            AND (@khu IS NULL OR p.khu_tro_id = @khu)
+          ORDER BY hd.ky_cuoc DESC", new { khu = khuTroId });
+
+    /// <summary>Hóa đơn chưa thu gần nhất của một phòng — khách thuê tự kiểm tra.</summary>
+    public Task<Dictionary<string, object?>?> ChuaThuPhongAsync(int phongId) =>
+        _db.QueryAsync(
+            @"SELECT hd.id, hd.phong_id, hd.tong_tien, hd.ky_cuoc, p.so_phong, p.khu_tro_id
+              FROM hoa_don hd JOIN phong p ON p.id = hd.phong_id
+              WHERE hd.phong_id = @p AND hd.trang_thai = 'ChuaThu' AND hd.ma_giao_dich IS NULL
+                AND hd.ky_cuoc = (SELECT MAX(ky_cuoc) FROM hoa_don WHERE phong_id=@p)
+              ORDER BY hd.ky_cuoc DESC LIMIT 1", new { p = phongId })
+        .ContinueWith(t => (Dictionary<string, object?>?)t.Result.SingleOrDefault());
+
+    /// <summary>Đánh dấu đã thu đúng một lần; mã giao dịch có UNIQUE KEY để chống dùng lại.</summary>
+    public async Task<int> MarkPaidBySePayAsync(int id, string maGiaoDich, int? nguoiThuId, DateTime ngayDong)
+    {
+        try
+        {
+            return await _db.ExecuteAsync(
+                @"UPDATE hoa_don SET trang_thai='DaThu', ngay_dong=@d, nguoi_thu_id=@n, ma_giao_dich=@gd
+                  WHERE id=@id AND trang_thai='ChuaThu' AND ma_giao_dich IS NULL",
+                new { d = ngayDong, n = nguoiThuId, gd = maGiaoDich, id });
+        }
+        catch (MySqlConnector.MySqlException ex) when (ex.Number == 1062) { return 0; }
+    }
+
     /// <summary>Hóa đơn chưa thu có nội dung khớp (soPhong + kyCuoc) — dùng bởi đối soát SePay.</summary>
     public Task<Dictionary<string, object?>?> TimChuaThuTheoNoiDungAsync(string soPhong, string kyCuoc) =>
         _db.QueryAsync(

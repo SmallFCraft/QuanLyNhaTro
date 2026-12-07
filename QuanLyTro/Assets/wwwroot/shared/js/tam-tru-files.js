@@ -45,30 +45,50 @@
     const urls = [];
     let files = [];
     let busy = false;
+    let loaded = false;
+    let loadFailed = false;
     let viewerOpen = false;
     let viewingId = null;
     const previousFocus = document.activeElement;
 
     back.innerHTML = `
       <div class="modal tam-tru-modal" role="dialog" aria-modal="true" aria-labelledby="tamTruTitle" aria-describedby="tamTruHint tamTruNote">
-        <div class="modal-hdr" id="tamTruTitle">Hồ sơ tạm trú</div>
-        <div class="modal-body">
-          <p class="helper-text" id="tamTruHint">Tối đa ${MAX_FILES} tệp · mỗi tệp không quá 1,5 MB · PDF, JPG hoặc PNG.</p>
-          <p id="tamTruStatus" role="status" aria-live="polite">Đang tải hồ sơ…</p>
-          <p class="helper-text" id="tamTruNote">Tệp gửi tại đây chỉ để chủ trọ đối chiếu; không thay thế thủ tục đăng ký tạm trú trên VNeID hoặc tại Công an cấp xã.</p>
-          <ul id="tamTruList" class="tam-tru-list"></ul>
-          ${canEdit ? `<div class="tam-tru-upload">
-            <label for="tamTruInput">Chọn tệp để nộp</label>
-            <input type="file" id="tamTruInput" multiple aria-describedby="tamTruHint tamTruNote tamTruError" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" />
-            <button type="button" class="btn btn-primary btn-sm" data-action="upload" disabled>Nộp tệp</button>
-          </div>` : ''}
+        <header class="tam-tru-header">
+          <div class="tam-tru-heading">
+            <svg class="tam-tru-icon tam-tru-heading-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 13h8M8 17h5"/></svg>
+            <div><h2 id="tamTruTitle">Hồ sơ tạm trú</h2><p>Gửi tài liệu để chủ trọ đối chiếu.</p></div>
+          </div>
+          <button type="button" class="icon-btn" data-cancel aria-label="Đóng hồ sơ tạm trú"><svg class="tam-tru-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+        </header>
+        <div class="tam-tru-body">
+          <section class="tam-tru-documents" aria-labelledby="tamTruListTitle">
+            <div class="tam-tru-section-title"><h3 id="tamTruListTitle">Tệp đã nộp</h3><span id="tamTruCount" class="tam-tru-count">0/${MAX_FILES} tệp</span></div>
+            <div id="tamTruEmpty" class="tam-tru-empty" hidden>
+              <svg class="tam-tru-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 7V5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2"/></svg>
+              <strong>Hồ sơ chưa có tệp</strong>
+            </div>
+            <p id="tamTruStatus" class="tam-tru-status" role="status" aria-live="polite">Đang tải hồ sơ…</p>
+            <ul id="tamTruList" class="tam-tru-list"></ul>
+          </section>
+          ${canEdit ? `<section class="tam-tru-upload" aria-labelledby="tamTruUploadTitle">
+            <h3 id="tamTruUploadTitle">Nộp tài liệu</h3>
+            <p class="helper-text" id="tamTruHint">Tối đa ${MAX_FILES} tệp · mỗi tệp không quá 1,5 MB · PDF, JPG hoặc PNG.</p>
+            <div class="tam-tru-picker">
+              <svg class="tam-tru-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+              <label for="tamTruInput">Chọn tệp để nộp</label>
+              <input type="file" id="tamTruInput" multiple disabled aria-describedby="tamTruHint tamTruSelection tamTruError" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" />
+            </div>
+            <div class="tam-tru-selection-row"><p id="tamTruSelection">Chưa chọn tệp.</p><button type="button" class="btn btn-primary" data-action="upload" disabled><svg class="tam-tru-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><span id="tamTruUploadText">Nộp tệp</span></button></div>
+            <ul id="tamTruSelected" class="tam-tru-selected" aria-label="Tệp đã chọn"></ul>
+          </section>` : `<p class="helper-text" id="tamTruHint">Tối đa ${MAX_FILES} tệp · mỗi tệp không quá 1,5 MB · PDF, JPG hoặc PNG.</p>`}
           <p id="tamTruError" class="tam-tru-error" role="alert" hidden></p>
           <div class="tam-tru-viewer" id="tamTruViewer" hidden>
             <button type="button" class="btn btn-outline btn-sm" data-action="close-view">Đóng xem tệp</button>
             <div id="tamTruFrame"></div>
           </div>
-          <div class="modal-ft"><button type="button" class="btn btn-outline btn-sm" data-cancel>Đóng</button></div>
+          <aside class="tam-tru-note"><svg class="tam-tru-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.1"/></svg><p id="tamTruNote">Tệp gửi tại đây chỉ để chủ trọ đối chiếu; không thay thế thủ tục đăng ký tạm trú trên VNeID hoặc tại Công an cấp xã.</p></aside>
         </div>
+        <footer class="tam-tru-footer"><button type="button" class="btn btn-outline" data-cancel>Đóng</button></footer>
       </div>`;
     root.appendChild(back);
 
@@ -81,38 +101,50 @@
     const setStatus = text => { $('#tamTruStatus').textContent = text; };
 
     function render() {
-      $('#tamTruList').innerHTML = files.length ? files.map(file => `
+      const remaining = MAX_FILES - files.length;
+      const selected = Array.from($('#tamTruInput')?.files || []);
+      const invalid = selected.map(validateFile).find(Boolean) || (selected.length > remaining ? `Chỉ được nộp tối đa ${MAX_FILES} tệp.` : '');
+      const uploadButton = $('[data-action="upload"]');
+      if (uploadButton) uploadButton.disabled = busy || loadFailed || !loaded || remaining <= 0 || !selected.length || !!invalid;
+      $('#tamTruCount').textContent = `${files.length}/${MAX_FILES} tệp`;
+      $('#tamTruEmpty').hidden = files.length > 0 || !loaded || loadFailed;
+      const selectedList = $('#tamTruSelected');
+      if (selectedList) selectedList.innerHTML = selected.map(file => `<li>${esc(file.name)} <span>${esc(sizeText(file.size))}</span></li>`).join('');
+      const selection = $('#tamTruSelection');
+      if (selection) selection.textContent = selected.length ? `Đã chọn ${selected.length} tệp.` : 'Chưa chọn tệp.';
+      const input = $('#tamTruInput');
+      if (input) {
+        input.disabled = busy || loadFailed || !loaded || remaining <= 0;
+        input.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+      }
+      const uploadText = $('#tamTruUploadText');
+      if (uploadText) uploadText.textContent = busy ? 'Đang nộp…' : 'Nộp tệp';
+      $('#tamTruStatus').textContent = loadFailed ? 'Không tải được hồ sơ tạm trú.' : !loaded ? 'Đang tải hồ sơ…' : files.length ? `Đã nộp ${files.length}/${MAX_FILES} tệp.` : canEdit ? 'Chưa có tệp nào. Chọn tệp bên dưới rồi bấm Nộp tệp để gửi chủ trọ.' : 'Chưa có tệp nào. Bạn chỉ xem được hồ sơ; người thuê tự nộp tệp bằng tài khoản người thuê.';
+      const hint = $('#tamTruHint');
+      if (hint) hint.textContent = `Tối đa ${MAX_FILES} tệp · còn nhận ${remaining} tệp · mỗi tệp không quá 1,5 MB · PDF, JPG hoặc PNG.`;
+      $('#tamTruList').innerHTML = files.map(file => `
         <li class="tam-tru-item">
-          <div class="tam-tru-meta"><strong>${esc(file.tenFile)}</strong>
-            <span>${esc(sizeText(file.kichThuoc))} · ${esc(String(file.ngayTao || '').slice(0, 10))}</span></div>
+          <svg class="tam-tru-icon tam-tru-file-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6"/></svg>
+          <div class="tam-tru-meta"><strong>${esc(file.tenFile)}</strong><span>${esc(sizeText(file.kichThuoc))} · ${esc(String(file.ngayTao || '').slice(0, 10))}</span></div>
           <div class="tam-tru-actions">
             <button type="button" class="btn btn-outline btn-sm" data-action="view" data-id="${Number(file.id)}"${busy ? ' disabled' : ''}>Xem</button>
             ${canEdit ? `<button type="button" class="btn btn-outline btn-sm" data-action="delete" data-id="${Number(file.id)}" aria-label="Xóa tệp ${esc(file.tenFile)}"${busy ? ' disabled' : ''}>Xóa</button>` : ''}
           </div>
-        </li>`).join('') : '';
-      const remaining = MAX_FILES - files.length;
-      setStatus(files.length
-        ? `Đã nộp ${files.length}/${MAX_FILES} tệp.`
-        : canEdit
-          ? 'Chưa có tệp nào. Chọn tệp bên dưới rồi bấm Nộp tệp để gửi chủ trọ.'
-          : 'Chưa có tệp nào. Bạn chỉ xem được hồ sơ; người thuê tự nộp tệp bằng tài khoản người thuê.');
-      const input = $('#tamTruInput');
-      if (input) {
-        const full = remaining <= 0;
-        input.disabled = busy || full;
-        $('[data-action="upload"]').disabled = busy || full || !input.files.length;
-      }
+        </li>`).join('');
     }
 
     async function load() {
+      loadFailed = false;
       try {
         const result = await global.bridge.call('TAM_TRU_FILE_DANH_SACH', taiKhoanId ? { taiKhoanId } : {});
         files = Array.isArray(result) ? result : [];
+        loaded = true;
         render();
       } catch (err) {
         files = [];
+        loaded = true;
+        loadFailed = true;
         render();
-        setStatus('Không tải được hồ sơ tạm trú.');
         setError(err.message);
       }
     }
@@ -238,7 +270,8 @@
     });
     $('#tamTruInput')?.addEventListener('change', () => {
       setError('');
-      const invalid = Array.from($('#tamTruInput').files || []).map(validateFile).find(Boolean);
+      const selected = Array.from($('#tamTruInput').files || []);
+      const invalid = selected.map(validateFile).find(Boolean) || (files.length + selected.length > MAX_FILES ? `Chỉ được nộp tối đa ${MAX_FILES} tệp.` : '');
       if (invalid) setError(invalid);
       render();
     });

@@ -271,7 +271,7 @@ test('Từ chối quyền hoặc rời tab không tải lại để mở camera'
   }
 });
 
-function paymentScreen(invoicesFor) {
+function paymentScreen(invoicesFor, check = () => ({ khaDung: false, thongBao: 'Chủ trọ chưa cấu hình API SePay. Chủ trọ hoặc quản lý cần xác nhận đã thu tiền.' })) {
   const ids = ['rc-total', 'rc-due-tag', 'rc-trang_thai-tag', 'pay-qr', 'btn-copy-transfer', 'pay-check-note', 'tenant-page-indicator', 'btnShowCheckin', 'btnBackToOverview'];
   const elements = Object.fromEntries(ids.map(id => [id, {}]));
   const clipboard = [], tones = [];
@@ -280,6 +280,7 @@ function paymentScreen(invoicesFor) {
     navigator: { clipboard: { writeText: text => clipboard.push(text) } }, URLSearchParams, TextEncoder,
     window: { bridge: { call: async (action, { page, soLuongMoiTrang }) => {
       if (action === 'CAU_HINH_LAY') return { tenNganHang: 'MBBank', soTaiKhoan: '0000123456', mauQr: 'compact' };
+      if (action === 'HOA_DON_KIEM_TRA') return check();
       assert.equal(action, 'HOA_DON_CUA_TOI');
       const rows = invoicesFor(page);
       return { danhSach: rows.slice((page - 1) * soLuongMoiTrang, page * soLuongMoiTrang), tongSo: rows.length, trang: page, soLuongMoiTrang, phongId: 1, soPhong: 'P01' };
@@ -290,6 +291,36 @@ function paymentScreen(invoicesFor) {
   ctx.toast = (_, tone) => tones.push(tone);
   return { ctx, elements, clipboard, tones };
 }
+
+test('Kiểm tra chuyển khoản gọi SePay trước khi nạp lại hóa đơn, không coi kết quả API là biên lai', async () => {
+  let calls = 0;
+  const { ctx, elements, tones } = paymentScreen(() => [latestBill], () => { calls++; return { khaDung: true, daThanhToan: true }; });
+  await ctx.loadTenantInvoices();
+  await ctx.kiemTraThanhToan();
+  assert.equal(calls, 1);
+  assert.match(elements['pay-check-note'].textContent, /Chưa có xác nhận/);
+  assert.equal(tones.includes('ok'), false, 'Chỉ DB đã thu đúng hóa đơn mới được báo thành công');
+});
+
+test('Lỗi SePay không bị đổi thành thông báo chưa nhận tiền hoặc mất icon refresh', async () => {
+  const { ctx, elements, tones } = paymentScreen(() => [latestBill], () => { throw new Error('SePay đang giới hạn tần suất'); });
+  elements['btn-kiem-tra'] = { disabled: false, setAttribute() {}, removeAttribute() {}, innerHTML: '<svg>refresh</svg>' };
+  await ctx.loadTenantInvoices();
+  await ctx.kiemTraThanhToan();
+  assert.match(elements['pay-check-note'].textContent, /SePay đang giới hạn/);
+  assert.equal(elements['btn-kiem-tra'].disabled, false);
+  assert.equal(elements['btn-kiem-tra'].innerHTML, '<svg>refresh</svg>');
+  assert.equal(tones.includes('ok'), false);
+});
+
+test('Nút kiểm tra có icon refresh và hai nút được thu gọn cạnh nhau', () => {
+  const check = html.match(/<button\b[^>]*id="btn-kiem-tra"[^>]*>[\s\S]*?<\/button>/)?.[0] || '';
+  assert.match(check, /<svg[^>]*aria-hidden="true"[^>]*><use href="#ti-refresh"/);
+  assert.match(html, /<symbol id="ti-refresh"/);
+  const css = readFileSync(join(root, 'khachthue.css'), 'utf8');
+  assert.match(css, /\.tenant-pay-actions\s*\{[^}]*display:\s*flex/);
+  assert.match(css, /\.pay-qr-img\s*\{[^}]*width:\s*300px/);
+});
 
 const latestBill = { id: 17, kyCuoc: '2026-11', tongTien: 100000, trangThai: 'ChuaThu' };
 const olderBill = { id: 16, kyCuoc: '2026-10', tongTien: 85000, trangThai: 'ChuaThu' };

@@ -49,7 +49,8 @@ const PERMISSION_GROUPS = [
   ['Điện nước', { DIEN_NUOC_LAY_KY_TRUOC: 'Xem chỉ số điện nước kỳ trước', DIEN_NUOC_GHI_SO: 'Ghi chỉ số điện nước' }, 'm13 2-9 12h7l-1 8 10-13h-7l1-7Z'],
   ['Hóa đơn & đối soát', {
     HOA_DON_TAO: 'Tạo hóa đơn', HOA_DON_LAY_TAT_CA: 'Xem danh sách hóa đơn', HOA_DON_THANH_TOAN: 'Ghi nhận thanh toán hóa đơn',
-    HOA_DON_CUA_TOI: 'Xem hóa đơn của mình', DOI_SOAT_CHAY: 'Chạy đối soát thanh toán'
+    HOA_DON_CUA_TOI: 'Xem hóa đơn của mình', HOA_DON_KIEM_TRA: 'Kiểm tra thanh toán của khách thuê',
+    DOI_SOAT_CHAY: 'Chạy đối soát thanh toán'
   }, 'M5 3h14v18l-3-2-4 2-4-2-3 2V3ZM9 7h6M9 11h6M9 15h3'],
   ['Đặt lịch & công việc', {
     PHONG_LAY_TRONG_PUBLIC: 'Xem phòng trống công khai', KHACH_THUE_DAT_LICH: 'Đặt lịch xem phòng',

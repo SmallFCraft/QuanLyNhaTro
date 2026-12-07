@@ -71,6 +71,8 @@ public static class ActionNames
     public const string HOA_DON_LAY_TAT_CA = "HOA_DON_LAY_TAT_CA";
     public const string HOA_DON_THANH_TOAN = "HOA_DON_THANH_TOAN";
     public const string HOA_DON_CUA_TOI = "HOA_DON_CUA_TOI";
+    // Khách thuê tự kiểm tra chuyển khoản cho đúng hóa đơn phòng mình (service chặn phạm vi theo token).
+    public const string HOA_DON_KIEM_TRA = "HOA_DON_KIEM_TRA";
     public const string DOI_SOAT_CHAY = "DOI_SOAT_CHAY";
     // M5 - dat lich public / lich kiem tra / luu tru cong an
     public const string PhongLayTrongPublic = "PHONG_LAY_TRONG_PUBLIC";

@@ -63,9 +63,26 @@ public static class Program
         var server = new TcpServer(opts, router.HandleAsync, sessions);
         await server.StartAsync(CancellationToken.None);
 
+        // Đối soát SePay mỗi phút: giao dịch chuyển khoản được tự ghi nhận, không cần bấm tay.
+        using var doiSoatCts = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(doiSoatCts.Token))
+                {
+                    try { await router.DoiSoatTuDongAsync(); }
+                    catch (Exception ex) { Console.Error.WriteLine($"Đối soát SePay lỗi: {ex.Message}"); }
+                }
+            }
+            catch (OperationCanceledException) { }
+        });
+
         var exit = new TaskCompletionSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; exit.TrySetResult(); };
         await exit.Task;
+        doiSoatCts.Cancel();
         await server.StopAsync();
         return 0;
     }
