@@ -48,7 +48,7 @@ public sealed class RoomService
     public async Task<object> CreateAsync(SessionInfo session, JsonElement data)
     {
         var khuTroId = AccountService.GetInt(data, "khuTroId");
-        var soPhong = AccountService.GetString(data, "soPhong") ?? throw new ValidationException("Thiếu số phòng.");
+        var soPhong = AccountService.GetString(data, "soPhong") ?? throw new ValidationException("Thiếu mã số phòng.");
         var giaThue = GetDecimal(data, "giaThue");
         var soNguoiToiDa = AccountService.GetInt(data, "soNguoiToiDa");
 
@@ -65,7 +65,7 @@ public sealed class RoomService
 
         if (giaThue <= 0) throw new ValidationException("Giá thuê phải lớn hơn 0.");
         if (soNguoiToiDa <= 0) throw new ValidationException("Số người tối đa phải lớn hơn 0.");
-        if (string.IsNullOrWhiteSpace(soPhong)) throw new ValidationException("Số phòng không được rỗng.");
+        if (string.IsNullOrWhiteSpace(soPhong)) throw new ValidationException("Mã số phòng không được rỗng.");
 
         var khuExists = await _siteRepo.CountRoomsAsync(khuTroId);
         var khuRow = await _siteRepo.ListAsync();
@@ -80,7 +80,7 @@ public sealed class RoomService
         }
         catch (MySqlConnector.MySqlException ex) when (ex.Number == 1062)
         {
-            throw new BusinessRuleException("Số phòng đã tồn tại trong khu này.");
+            throw new BusinessRuleException("Mã số phòng đã tồn tại trong khu này.");
         }
         return new { phongId = id };
     }
@@ -108,7 +108,7 @@ public sealed class RoomService
 
         var soPhong = AccountService.GetString(data, "soPhong");
         if (soPhong is not null && string.IsNullOrWhiteSpace(soPhong))
-            throw new ValidationException("Số phòng không được rỗng.");
+            throw new ValidationException("Mã số phòng không được rỗng.");
         try
         {
             await _repo.UpdatePhongAsync(id, soPhong?.Trim(), giaThue, soNguoiToiDa,
@@ -116,7 +116,7 @@ public sealed class RoomService
         }
         catch (MySqlConnector.MySqlException ex) when (ex.Number == 1062)
         {
-            throw new BusinessRuleException("Số phòng đã tồn tại trong khu này.");
+            throw new BusinessRuleException("Mã số phòng đã tồn tại trong khu này.");
         }
         return new { ok = true };
     }

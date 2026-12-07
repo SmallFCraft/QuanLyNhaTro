@@ -216,7 +216,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const soPhong = String(v.soPhong ?? '').trim();
     const giaThue = Number(v.giaThue);
     const soNguoiToiDa = Number(v.soNguoiToiDa);
-    if (!soPhong) throw Error('Vui lòng nhập số phòng.');
+    if (!soPhong) throw Error('Vui lòng nhập mã số phòng.');
     if (!Number.isFinite(giaThue) || giaThue <= 0) throw Error('Giá thuê phải là số lớn hơn 0.');
     if (!Number.isInteger(soNguoiToiDa) || soNguoiToiDa <= 0 || soNguoiToiDa > 2147483647)
       throw Error('Sức chứa phải là số nguyên dương hợp lệ.');
@@ -225,7 +225,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function managerRoomFields(room) {
     return [
-      { name: 'soPhong', label: 'Số phòng', value: room?.soPhong ?? room?.so_phong ?? '', required: true },
+      { name: 'soPhong', label: 'Mã số phòng', value: room?.soPhong ?? room?.so_phong ?? '', required: true },
       { name: 'giaThue', label: 'Giá thuê (đ)', type: 'number', value: room?.giaThue ?? room?.gia_thue ?? '', required: true },
       { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: room?.soNguoiToiDa ?? room?.so_nguoi_toi_da ?? 2, required: true },
       { name: 'moTa', label: 'Mô tả', type: 'textarea', value: room?.moTa ?? room?.mo_ta ?? '' },

@@ -26,7 +26,7 @@ public sealed class LuuTruService
         var hoTen = ValidateCriterion(data, "hoTen", minLength: 4, "Họ tên");
         var soDienThoai = ValidateCriterion(data, "soDienThoai", minLength: 4, "Số điện thoại");
         var tuKhoa = ValidateCriterion(data, "tuKhoa", minLength: 4, "Từ khóa");
-        var soPhong = ValidateCriterion(data, "soPhong", minLength: 1, "Số phòng");
+        var soPhong = ValidateCriterion(data, "soPhong", minLength: 1, "Mã số phòng");
 
         var rows = await _db.QueryAsync(
             @"SELECT tk.id, tk.ho_ten, hs.cccd, hs.ngay_sinh, hs.so_dien_thoai, hs.que_quan,
