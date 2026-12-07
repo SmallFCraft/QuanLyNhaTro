@@ -1,6 +1,6 @@
 // Tab Tổng quan: 4 thẻ KPI + 3 biểu đồ + bảng còn nợ + bảng HĐ sắp hết hạn.
 async function loadDash() {
-  const month = new Date().toISOString().slice(0, 7); // yyyy-MM
+  const month = currentBillingMonth(); // yyyy-MM theo giờ máy, không dùng UTC
   try {
     const [summary, hoaDon, hopDong] = await Promise.all([
       window.bridge.call('BAO_CAO_TONG_QUAN', { kyCuoc: month }),
