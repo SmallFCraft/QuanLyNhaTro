@@ -75,10 +75,10 @@ function openModal({ title, fields, onSubmit, description = '', submitLabel = 'L
       ).join('');
       ctrl = `<select class="inp" id="${id}" name="${esc(f.name)}"${f.disabled ? ' disabled' : ''}>${opts}</select>`;
     } else if (f.type === 'textarea') {
-      ctrl = `<textarea class="textarea" id="${id}" name="${esc(f.name)}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.required ? ' required' : ''}>${esc(f.value ?? '')}</textarea>`;
+      ctrl = `<textarea class="textarea" id="${id}" name="${esc(f.name)}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.required ? ' required' : ''}${f.maxlength ? ` maxlength="${Number(f.maxlength)}"` : ''}>${esc(f.value ?? '')}</textarea>`;
     } else {
       ctrl = `<input class="inp" id="${id}" name="${esc(f.name)}" type="${f.type || 'text'}"
-        value="${esc(f.value ?? '')}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.required ? ' required' : ''}>`;
+        value="${esc(f.value ?? '')}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.required ? ' required' : ''}${f.min !== undefined ? ` min="${Number(f.min)}"` : ''}${f.max !== undefined ? ` max="${Number(f.max)}"` : ''}${f.maxlength ? ` maxlength="${Number(f.maxlength)}"` : ''}>`;
     }
     const steps = f.type === 'date' && f.monthSteps ? `<div class="modal-date-steps">${f.monthSteps.map(months =>
       `<button type="button" class="btn btn-outline btn-sm" data-months="${months}" data-date-field="${id}">+${months} tháng</button>`).join('')}</div>` : '';
@@ -250,27 +250,63 @@ function tenantStatusTag(contractState, hasRoom) {
   return `<span class="tag warn" title="Người thuê vẫn có phòng nhưng hợp đồng không còn hiệu lực. Vui lòng kiểm tra để gia hạn hoặc làm thủ tục trả phòng."><i class="fas fa-exclamation-triangle"></i> Cần kiểm tra hợp đồng</span>`;
 }
 
-// Dựng URL ảnh QR SePay (https://qr.sepay.vn/img — public, không cần token).
-// Dùng chung cho tab Cài đặt của Chủ trọ và tab Kỳ này của Khách thuê.
-function sepayQrUrl(cfg, amount, des) {
-  const s = cfg || {};
-  const bank = s.nganHang || s.bank;
-  const acc = s.soTaiKhoan || s.acc;
-  if (!bank || !acc) return '';
-  const p = new URLSearchParams({
-    bank,
-    acc,
-    template: s.templateQr || s.template || 'compact'
-  });
-  if (Number.isFinite(amount) && amount >= 1000 && amount <= 499000000) {
-    p.set('amount', String(Math.round(amount)));
-  }
-  const memo = boDauMemo(des);
-  if (memo) p.set('des', memo);
-  return `https://qr.sepay.vn/img?${p.toString()}`;
+// QR dùng ảnh Quick Link của VietQR (img.vietqr.io) để có đúng giao diện thẻ
+// VietQR: logo ngân hàng, số tài khoản, số tiền, nội dung. Dịch vụ giới hạn
+// 10 ảnh/10 giây mỗi IP nên màn xem trước phải debounce khi người dùng gõ.
+// BIN đối chiếu bảng BIN NAPAS (vd: Vietcombank 970436, MBBank 970422,
+// Techcombank 970407, ACB 970416, BIDV 970418, VPBank 970432, TPBank 970423,
+// Sacombank 970403, VietinBank 970415, Agribank 970405, LPBank 970449,
+// SHB 970443, HDBank 970437, VIB 970441, SeABank 970440, MSB 970426,
+// OCB 970448, Eximbank 970431, KienLongBank 970452, NCB 970419).
+const VIETQR_BIN_BY_BANK = {
+  'vietcombank': '970436', 'vcb': '970436',
+  'mbbank': '970422', 'mb': '970422',
+  'techcombank': '970407', 'tcb': '970407',
+  'acb': '970416', 'bidv': '970418',
+  'vpbank': '970432', 'vpb': '970432',
+  'tpbank': '970423', 'tpb': '970423',
+  'sacombank': '970403', 'stb': '970403',
+  'vietinbank': '970415', 'ctg': '970415',
+  'agribank': '970405',
+  'lpbank': '970449', 'lpb': '970449',
+  'shb': '970443', 'hdbank': '970437', 'hdb': '970437',
+  'vib': '970441', 'seabank': '970440', 'seab': '970440',
+  'msb': '970426', 'ocb': '970448',
+  'eximbank': '970431', 'eib': '970431',
+  'kienlongbank': '970452', 'klb': '970452',
+  'ncb': '970419'
+};
+
+function vietQrBin(bank) {
+  if (!bank) return '';
+  const key = String(bank).toLowerCase().replace(/[^a-z0-9]/g, '');
+  return VIETQR_BIN_BY_BANK[key] || '';
 }
 
-// `des` của SePay chỉ nhận chữ/số không dấu — bỏ dấu rồi mới đưa vào URL.
+// Mẫu ảnh Quick Link. Giá trị cũ đã lưu trong DB (compact/qronly/standee)
+// vẫn được ánh xạ; rỗng hoặc lạ → Compact2 (đủ logo, QR và thông tin chuyển khoản).
+function vietQrTemplate(mau) {
+  return { compact: 'compact', qronly: 'qr_only', standee: 'print' }[mau] || 'compact2';
+}
+
+// URL ảnh VietQR; trả '' khi thiếu ngân hàng (không có trong bảng BIN) hoặc số tài khoản.
+function vietQrImageUrl(cfg, amount, des) {
+  const s = cfg || {};
+  const bin = vietQrBin(s.nganHang || s.bank);
+  const acc = String(s.soTaiKhoan || s.acc || '').trim();
+  if (!bin || !acc) return '';
+  const q = [];
+  const hasAmount = Number.isFinite(amount) && amount >= 1000 && amount <= 499000000;
+  if (hasAmount) q.push('amount=' + Math.round(amount));
+  const memo = boDauMemo(des);
+  if (memo) q.push('addInfo=' + encodeURIComponent(memo));
+  const name = String(s.chuTaiKhoan || '').trim();
+  if (name) q.push('accountName=' + encodeURIComponent(name));
+  const tpl = vietQrTemplate(s.templateQr ?? s.mauQr);
+  return `https://img.vietqr.io/image/${bin}-${encodeURIComponent(acc)}-${tpl}.svg${q.length ? '?' + q.join('&') : ''}`;
+}
+// Nội dung chuyển khoản chỉ nhận chữ/số không dấu — bỏ dấu trước khi đưa vào ảnh.
+
 function boDauMemo(text) {
   return String(text || '')
     .normalize('NFD').replace(/[̀-ͯ]/g, '')

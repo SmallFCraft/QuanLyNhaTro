@@ -47,6 +47,10 @@ function registrationError(id, message) {
   $(id).focus();
 }
 
+function localDate(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 function registrationData() {
   const data = {
     HoTen: $('regHoTen').value.trim(), NgaySinh: $('regNgaySinh').value,
@@ -56,10 +60,15 @@ function registrationData() {
   };
   const errors = [
     [!data.HoTen, 'regHoTen', 'Vui lòng nhập họ tên.'],
+    [data.HoTen.length > 100, 'regHoTen', 'Họ tên tối đa 100 ký tự.'],
     [!/^\d{12}$/.test(data.Cccd), 'regCccd', 'Số CCCD phải gồm đúng 12 chữ số.'],
     [!data.NgaySinh, 'regNgaySinh', 'Vui lòng chọn ngày sinh.'],
+    [!/^\d{4}-\d{2}-\d{2}$/.test(data.NgaySinh) || data.NgaySinh < '1000-01-01' || !Number.isFinite(Date.parse(data.NgaySinh)) || data.NgaySinh >= localDate(), 'regNgaySinh', 'Ngày sinh phải từ năm 1000 và là ngày trong quá khứ.'],
     [!/^\d{9,15}$/.test(data.SoDienThoai), 'regSdt', 'Số điện thoại phải gồm 9–15 chữ số.'],
     [!data.QueQuan, 'regQueQuan', 'Vui lòng nhập quê quán.'],
+    [data.QueQuan.length > 200, 'regQueQuan', 'Quê quán tối đa 200 ký tự.'],
+    [!data.matKhau.trim(), 'regMatKhau', 'Mật khẩu không được chỉ có khoảng trắng.'],
+    [data.matKhau.length > 200, 'regMatKhau', 'Mật khẩu tối đa 200 ký tự.'],
     [data.matKhau.length < 6, 'regMatKhau', 'Mật khẩu phải từ 6 ký tự trở lên.'],
     [data.email.length > 254 || !/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/.test(data.email), 'regEmail', 'Vui lòng nhập một địa chỉ email hợp lệ.']
   ];
@@ -156,7 +165,7 @@ async function doLogin() {
   showError('loginError');
   const tenDangNhap = $('loginUsername').value.trim();
   const matKhau = $('loginPassword').value;
-  if (!tenDangNhap || !matKhau) {
+  if (!tenDangNhap || !matKhau.trim()) {
     showError('loginError', 'Vui lòng nhập tài khoản và mật khẩu.');
     const first = !tenDangNhap ? $('loginUsername') : $('loginPassword');
     first.setAttribute('aria-invalid', 'true');
@@ -164,6 +173,7 @@ async function doLogin() {
     first.focus();
     return;
   }
+  if (tenDangNhap.length > 254 || matKhau.length > 200) return showError('loginError', 'Tài khoản tối đa 254 ký tự; mật khẩu tối đa 200 ký tự.');
   const btn = $('btnLogin');
   loginSubmitting = true; btn.disabled = true;
   try {
@@ -187,7 +197,10 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btnResendCode').addEventListener('click', sendRegistrationCode);
   $('btnChangeEmail').addEventListener('click', () => { changeRegistrationEmail(); $('regEmail').focus(); });
   // Giữ vị trí con trỏ khi loại ký tự khỏi giữa số điện thoại.
-  $('regSdt').addEventListener('input', e => {
+  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+  $('regNgaySinh').min = '1000-01-01';
+  $('regNgaySinh').max = localDate(yesterday);
+  for (const id of ['regSdt', 'regCccd']) $(id).addEventListener('input', e => {
     const field = e.target;
     const raw = field.value;
     const digits = raw.replace(/\D/g, '');

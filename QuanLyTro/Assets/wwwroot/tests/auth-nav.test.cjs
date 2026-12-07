@@ -97,7 +97,43 @@ test('Đăng ký giữ số 0 đầu và không nhắc tới mã QR/PIN khi thà
   assert.equal(auth.calls[1].data.email, 'guest@example.test');
   assert.match(auth.modal.body, /2 lịch/);
 });
- test('Đổi email hủy yêu cầu xác minh mà giữ thông tin đã nhập', async () => {
+ test('Ô đăng ký và đăng nhập khai báo đúng kiểu và giới hạn độ dài cột dữ liệu', () => {
+  const html = readFileSync(join(root, 'auth/index.html'), 'utf8');
+  const input = id => html.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`))?.[0] || '';
+  assert.match(input('loginUsername'), /maxlength="254"/);
+  assert.match(input('loginPassword'), /maxlength="200"/);
+  assert.match(input('regHoTen'), /maxlength="100"/);
+  assert.match(input('regSdt'), /maxlength="15"/);
+  assert.match(input('regQueQuan'), /maxlength="200"/);
+  assert.match(input('regMatKhau'), /maxlength="200"/);
+});
+
+test('Đăng ký từ chối mật khẩu toàn khoảng trắng, ngày sinh tương lai và chuỗi quá dài', async () => {
+  for (const [id, value, message] of [
+    ['regMatKhau', '      ', /khoảng trắng/],
+    ['regNgaySinh', new Date(Date.now() + 86400000).toISOString().slice(0, 10), /quá khứ/],
+    ['regHoTen', 'A'.repeat(101), /100/],
+    ['regQueQuan', 'B'.repeat(201), /200/],
+  ]) {
+    const { el, calls, register } = authEnv();
+    el(id).value = value;
+    await register();
+    assert.equal(calls.length, 0, id);
+    assert.match(el('registerError').textContent, message, id);
+  }
+});
+
+test('Ô CCCD chỉ nhận chữ số khi nhập', () => {
+  const { el } = authEnv();
+  const cccd = el('regCccd');
+  cccd.value = '01a23 456-789x';
+  cccd.selectionStart = 6;
+  cccd.listeners.input?.({ target: cccd });
+  assert.equal(cccd.value, '0123456789');
+  assert.equal(cccd.selectionStart, 4);
+});
+
+test('Đổi email hủy yêu cầu xác minh mà giữ thông tin đã nhập', async () => {
   const auth = authEnv();
   await auth.register();
   auth.el('regEmail').value = 'other@example.test';

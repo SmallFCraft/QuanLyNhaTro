@@ -30,6 +30,7 @@ public sealed class DatLichService
             soPhong = (string)r["so_phong"]!,
             tenKhu = (string)r["ten_khu"]!,
             giaThue = Convert.ToDecimal(r["gia_thue"]),
+            soNguoiToiDa = Convert.ToInt32(r["so_nguoi_toi_da"]),
         }).ToArray();
     }
 
@@ -37,6 +38,10 @@ public sealed class DatLichService
     {
         if (session is not null && session.VaiTro != VaiTroNguoiDung.KhachThue) throw new NotFoundOrDeniedException();
         var phongId = AccountService.GetInt(data, "phongId");
+        var soNguoi = 1;
+        if (data.TryGetProperty("soNguoi", out var count) &&
+            (count.ValueKind != JsonValueKind.Number || !count.TryGetInt32(out soNguoi)))
+            throw new ValidationException("Số người phải là số nguyên.");
         var hoTen = AccountService.GetString(data, "hoTen")?.Trim()
             ?? throw new ValidationException("Thiếu họ tên người đặt lịch.");
         var soDienThoai = AccountService.GetString(data, "soDienThoai")?.Trim()
@@ -45,7 +50,7 @@ public sealed class DatLichService
             ?? throw new ValidationException("Thiếu thời gian xem phòng.");
         if (string.IsNullOrWhiteSpace(hoTen) || hoTen.Length > 100)
             throw new ValidationException("Họ tên không hợp lệ.");
-        if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(c => char.IsAsciiDigit(c) || c == '+'))
+        if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(char.IsAsciiDigit))
             throw new ValidationException("Số điện thoại không hợp lệ.");
         if (!DateTime.TryParse(thoiGianStr, out var thoiGian))
             throw new ValidationException("Thời gian xem phòng không đúng định dạng.");
@@ -55,8 +60,10 @@ public sealed class DatLichService
         var phong = await _rooms.RoomByIdAsync(phongId) ?? throw new NotFoundOrDeniedException();
         if ((string)phong["trang_thai"]! != "Trong")
             throw new BusinessRuleException("Phòng không còn trống để đặt lịch xem.");
+        if (soNguoi < 1 || soNguoi > Convert.ToInt32(phong["so_nguoi_toi_da"]))
+            throw new ValidationException("Số người phải từ 1 đến sức chứa phòng.");
         var receipt = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
-        var (datLichId, lichKiemTraId, mail) = await _repo.CreateBookingAsync(phongId, hoTen, soDienThoai, thoiGian, session?.TaiKhoanId, HashReceipt(receipt), email);
+        var (datLichId, lichKiemTraId, mail) = await _repo.CreateBookingAsync(phongId, hoTen, soDienThoai, thoiGian, session?.TaiKhoanId, HashReceipt(receipt), email, soNguoi);
         if (mail is not null) _mail?.TryEnqueue(EmailTemplates.Received(mail, receipt));
         return new { id = lichKiemTraId, datLichId, lichId = lichKiemTraId, phongId, trangThai = "ChoDuyet", maTraCuu = receipt };
     }
@@ -72,14 +79,14 @@ public sealed class DatLichService
 
     private const string BookingSelect = @"SELECT d.id AS dat_lich_id, l.id AS lich_id, d.phong_id, p.so_phong, k.ten_khu_tro AS ten_khu,
         d.thoi_gian, l.trang_thai, d.tai_khoan_id, d.chuyen_thue_luc, d.xac_nhan_boi,
-        d.ho_ten, d.so_dien_thoai, d.email, h.id AS hop_dong_id, h.trang_thai AS hop_dong_trang_thai
+        d.ho_ten, d.so_dien_thoai, d.email, d.so_nguoi, h.id AS hop_dong_id, h.trang_thai AS hop_dong_trang_thai
         FROM dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id JOIN khu_tro k ON k.id=p.khu_tro_id
         JOIN lich_kiem_tra l ON l.dat_lich_id=d.id LEFT JOIN hop_dong h ON h.dat_lich_id=d.id ";
 
     private static object MapBooking(Dictionary<string, object?> r) => new
     {
         datLichId = Convert.ToInt32(r["dat_lich_id"]), lichId = Convert.ToInt32(r["lich_id"]), phongId = Convert.ToInt32(r["phong_id"]),
-        soPhong = (string)r["so_phong"]!, tenKhu = (string)r["ten_khu"]!,
+        soPhong = (string)r["so_phong"]!, tenKhu = (string)r["ten_khu"]!, soNguoi = Convert.ToInt32(r["so_nguoi"]),
         thoiGian = Convert.ToDateTime(r["thoi_gian"]).ToString("yyyy-MM-ddTHH:mm"),
         trangThai = (string)r["trang_thai"]!, hoTen = r["ho_ten"], soDienThoai = r["so_dien_thoai"], email = r["email"] as string,
         taiKhoanId = r["tai_khoan_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["tai_khoan_id"]),
@@ -120,7 +127,7 @@ public sealed class DatLichService
     public async Task<object?> MyContractAsync(SessionInfo session)
     {
         if (session.VaiTro != VaiTroNguoiDung.KhachThue) throw new NotFoundOrDeniedException();
-        var rows = await _repo.Db.QueryAsync(@"SELECT h.id, p.so_phong, h.trang_thai, h.ngay_bat_dau, h.ngay_ket_thuc, h.gia_thue
+        var rows = await _repo.Db.QueryAsync(@"SELECT h.id, p.so_phong, h.trang_thai, h.ngay_bat_dau, h.ngay_ket_thuc, h.gia_thue, h.so_nguoi
             FROM hop_dong h JOIN phong p ON p.id=h.phong_id
             WHERE h.nguoi_dai_dien_id=@who AND h.trang_thai IN ('ChoNhanPhong','HieuLuc') ORDER BY h.id DESC LIMIT 1",
             new { who = session.TaiKhoanId });
@@ -132,7 +139,7 @@ public sealed class DatLichService
               AND d.phien_ban=(SELECT MAX(x.phien_ban) FROM hop_dong_dieu_khoan x WHERE x.hop_dong_id=h.id)
             WHERE h.id=@id", new { id = row["id"] });
         var t = terms.SingleOrDefault();
-        return new { id = row["id"], soPhong = row["so_phong"], trangThai = row["trang_thai"],
+        return new { id = row["id"], soPhong = row["so_phong"], trangThai = row["trang_thai"], soNguoi = Convert.ToInt32(row["so_nguoi"]),
             ngayBatDau = Convert.ToDateTime(row["ngay_bat_dau"]).ToString("yyyy-MM-dd"),
             ngayKetThuc = Convert.ToDateTime(row["ngay_ket_thuc"]).ToString("yyyy-MM-dd"), giaThue = row["gia_thue"],
             phienBanDieuKhoan = t?["phien_ban"], dieuKhoan = t?["noi_dung"], hanPhanHoi = t?["han_phan_hoi"], phanHoi = t?["phan_hoi"], cocDaThu = t?["cocDaThu"] };

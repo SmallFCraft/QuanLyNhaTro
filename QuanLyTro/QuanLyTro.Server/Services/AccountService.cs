@@ -52,8 +52,7 @@ public sealed class AccountService
     {
         var matKhauCu = GetString(data, "matKhauCu") ?? throw new ValidationException("Thiếu mật khẩu cũ.");
         var matKhauMoi = GetString(data, "matKhauMoi") ?? throw new ValidationException("Thiếu mật khẩu mới.");
-        if (matKhauMoi.Length < 6)
-            throw new ValidationException("Mật khẩu mới phải có ít nhất 6 ký tự.");
+        RequirePassword(matKhauMoi);
         if (GetString(data, "xacNhanMatKhau") is { } xn && xn != matKhauMoi)
             throw new ValidationException("Nhập lại mật khẩu mới không khớp.");
 
@@ -137,6 +136,12 @@ public sealed class AccountService
         // MOD-02-04: KhachThue chỉ tự đăng ký qua action public, không phải qua quản trị tài khoản
         if (role == VaiTroNguoiDung.KhachThue)
             throw new ValidationException("Khách thuê chỉ được tạo qua đăng ký công khai.");
+        // Giới hạn khớp cột CSDL và input đăng nhập, tránh tài khoản không thể đăng nhập lại.
+        if (string.IsNullOrWhiteSpace(tenDangNhap) || tenDangNhap.Length > 50)
+            throw new ValidationException("Tên đăng nhập phải từ 1 đến 50 ký tự.");
+        if (string.IsNullOrWhiteSpace(hoTen) || hoTen.Length > 100)
+            throw new ValidationException("Họ tên phải từ 1 đến 100 ký tự.");
+        RequirePassword(matKhau);
         var khuTroId = GetOptionalInt(data, "khuTroId");
         var chuyenMon = GetString(data, "chuyenMon");
 
@@ -256,7 +261,7 @@ public sealed class AccountService
     {
         var tenDangNhap = GetString(data, "tenDangNhap") ?? throw new ValidationException("Thiếu tên đăng nhập.");
         var matKhauMoi = GetString(data, "matKhauMoi") ?? throw new ValidationException("Thiếu mật khẩu mới.");
-        if (matKhauMoi.Length < 6) throw new ValidationException("Mật khẩu mới phải có ít nhất 6 ký tự.");
+        RequirePassword(matKhauMoi);
         if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy))
             throw new NotFoundOrDeniedException();
         var n = await _db.ExecuteAsync(
@@ -288,6 +293,13 @@ public sealed class AccountService
             throw new BusinessRuleException("Không thể xóa: tài khoản còn dữ liệu liên quan. Dùng khóa tài khoản thay thế.");
         }
         return new { ok = true };
+    }
+
+    /// <summary>Mật khẩu phải nhập được ở trang đăng nhập (maxlength 200, không chỉ khoảng trắng).</summary>
+    private static void RequirePassword(string password)
+    {
+        if (string.IsNullOrWhiteSpace(password) || password.Length is < 6 or > 200)
+            throw new ValidationException("Mật khẩu phải từ 6 đến 200 ký tự, không chỉ khoảng trắng.");
     }
 
     // ---- Phân quyền ----

@@ -47,7 +47,7 @@
             if (Number(contract?.tienCoc) > 0 && !contract.cocDaThu) actions += `<button type="button" class="btn btn-secondary" data-rental="deposit" data-id="${cid}">Ghi nhận cọc đã thu</button>`;
             actions += `<button type="button" class="btn btn-secondary" data-rental="code" data-id="${cid}"${contract?.tinhTrangDongThuan === 'SanSangCapMa' ? '' : ' disabled'}>Cấp QR / PIN</button>`;
           }
-          return `<tr><td>${esc(row.hoTen)}<br>${esc(row.soDienThoai)}${row.email ? `<br><span style="overflow-wrap:anywhere">${esc(row.email)}</span>` : ''} · ${esc(row.tenKhu)} / ${esc(row.soPhong)}</td><td>${esc(fmtDate(row.thoiGian))}</td><td>${esc(consent || stage(row))}${contract?.phienBanDieuKhoan ? `<br>Điều khoản v${esc(contract.phienBanDieuKhoan)}` : ''}</td><td>${actions || '—'}</td></tr>`;
+          return `<tr><td>${esc(row.hoTen)}<br>${esc(row.soDienThoai)}${row.email ? `<br><span style="overflow-wrap:anywhere">${esc(row.email)}</span>` : ''} · ${esc(row.tenKhu)} / ${esc(row.soPhong)}<br>${esc(row.soNguoi ?? 1)} người dự kiến</td><td>${esc(fmtDate(row.thoiGian))}</td><td>${esc(consent || stage(row))}${contract?.phienBanDieuKhoan ? `<br>Điều khoản v${esc(contract.phienBanDieuKhoan)}` : ''}</td><td>${actions || '—'}</td></tr>`;
         }).join('') + (rows.length ? '' : '<tr><td colspan="4">Chưa có yêu cầu thuê.</td></tr>') + '</tbody></table></div>';
     } catch (error) {
       let message = error.message;
@@ -99,10 +99,13 @@
       { name: 'ngayBatDau', label: 'Ngày bắt đầu', type: 'date', value: iso(today), required: true },
       { name: 'ngayKetThuc', label: 'Ngày kết thúc', type: 'date', value: iso(end), required: true },
       { name: 'giaThue', label: 'Giá thuê (đ/tháng)', type: 'number', value: String(room.giaThue), required: true },
-      { name: 'tienCoc', label: 'Tiền cọc (đ)', type: 'number', value: '0' }
+      { name: 'tienCoc', label: 'Tiền cọc (đ)', type: 'number', value: '0' },
+      { name: 'soNguoi', label: `Số người ở (tối đa ${room.soNguoiToiDa})`, type: 'number', value: String(booking.soNguoi ?? 1), min: 1, max: room.soNguoiToiDa, required: true }
     ], onSubmit: async values => {
-      const terms = 'Giá thuê: ' + Number(values.giaThue).toLocaleString('vi-VN') + ' đồng/tháng. Tiền cọc: ' + Number(values.tienCoc || 0).toLocaleString('vi-VN') + ' đồng. Thời hạn: ' + values.ngayBatDau + ' đến ' + values.ngayKetThuc + '.';
-      const contract = await call('HOP_DONG_TAO', { datLichId: booking.datLichId, phongId: booking.phongId, nguoiDaiDienId: booking.taiKhoanId,
+      const soNguoi = Number(values.soNguoi);
+      if (!Number.isInteger(soNguoi) || soNguoi < 1 || soNguoi > Number(room.soNguoiToiDa)) throw new Error('Số người phải từ 1 đến sức chứa phòng.');
+      const terms = 'Số người ở: ' + soNguoi + '. Giá thuê: ' + Number(values.giaThue).toLocaleString('vi-VN') + ' đồng/tháng. Tiền cọc: ' + Number(values.tienCoc || 0).toLocaleString('vi-VN') + ' đồng. Thời hạn: ' + values.ngayBatDau + ' đến ' + values.ngayKetThuc + '.';
+      const contract = await call('HOP_DONG_TAO', { soNguoi, datLichId: booking.datLichId, phongId: booking.phongId, nguoiDaiDienId: booking.taiKhoanId,
         ngayBatDau: values.ngayBatDau, ngayKetThuc: values.ngayKetThuc, giaThue: Number(values.giaThue), tienCoc: Number(values.tienCoc || 0), trangThai: 'ChoNhanPhong', dieuKhoan: terms });
       await load();
       toast('Đã gửi điều khoản cho khách xác nhận. Chưa phát mã nhận phòng.', 'ok');

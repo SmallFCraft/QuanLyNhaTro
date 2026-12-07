@@ -195,10 +195,9 @@ body:has(> .win){height:100vh;overflow:hidden}
 .pie-legend .vl{margin-left:auto;font-family:'JetBrains Mono',Consolas,monospace;color:var(--cream-light)}
 .pie-empty{color:var(--dim);font-size:12px}
 
-/* Xem trước mã QR nhận tiền (tab Cài đặt) */
-.qr-preview{min-height:220px;display:flex;align-items:center;justify-content:center;
-  background:var(--base);border:1px dashed var(--hairline);border-radius:6px;padding:12px}
-.qr-preview .qr-img{max-width:240px;width:100%;height:auto;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+/* Xem trước thẻ VietQR (tab Cài đặt) — ảnh đã là thẻ hoàn chỉnh, không lồng thêm khung. */
+.qr-preview{min-height:220px;display:flex;align-items:center;justify-content:center;padding:12px}
+.qr-preview .qr-img{max-width:260px;width:100%;height:auto;border-radius:10px;box-shadow:0 10px 24px rgba(0,0,0,.28)}
 
 /* Compatibility for legacy panes inside the current light shell. */
 body:has(> .screen-view) {

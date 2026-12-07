@@ -277,9 +277,9 @@ function paymentScreen(invoicesFor) {
   const clipboard = [], tones = [];
   const ctx = {
     document: { addEventListener() {}, getElementById: id => elements[id] ?? null, querySelector: () => null },
-    navigator: { clipboard: { writeText: text => clipboard.push(text) } }, URLSearchParams,
+    navigator: { clipboard: { writeText: text => clipboard.push(text) } }, URLSearchParams, TextEncoder,
     window: { bridge: { call: async (action, { page, soLuongMoiTrang }) => {
-      if (action === 'CAU_HINH_LAY') return { tenNganHang: 'BANK_TEST', soTaiKhoan: 'ACCOUNT_TEST', mauQr: 'compact' };
+      if (action === 'CAU_HINH_LAY') return { tenNganHang: 'MBBank', soTaiKhoan: '0000123456', mauQr: 'compact' };
       assert.equal(action, 'HOA_DON_CUA_TOI');
       const rows = invoicesFor(page);
       return { danhSach: rows.slice((page - 1) * soLuongMoiTrang, page * soLuongMoiTrang), tongSo: rows.length, trang: page, soLuongMoiTrang, phongId: 1, soPhong: 'P01' };
@@ -294,14 +294,13 @@ function paymentScreen(invoicesFor) {
 const latestBill = { id: 17, kyCuoc: '2026-11', tongTien: 100000, trangThai: 'ChuaThu' };
 const olderBill = { id: 16, kyCuoc: '2026-10', tongTien: 85000, trangThai: 'ChuaThu' };
 
-test('QR chuyển khoản dùng đúng cấu hình công khai của máy chủ', async () => {
+test('QR chuyển khoản dùng ảnh VietQR theo đúng cấu hình công khai của máy chủ', async () => {
   const { ctx, elements } = paymentScreen(() => [latestBill]);
   await ctx.loadTenantInvoices();
   const qr = elements['pay-qr'].innerHTML;
   assert.match(qr, /class="pay-qr-img"/);
-  assert.match(qr, /bank=BANK_TEST/);
-  assert.match(qr, /acc=ACCOUNT_TEST/);
-  assert.match(qr, /amount=100000/);
+  assert.ok(qr.includes('src="https://img.vietqr.io/image/970422-0000123456-compact.svg?amount=100000&amp;addInfo=P01%202026%2011"'),
+    'Ảnh VietQR phải dùng đúng BIN, tài khoản, số tiền, nội dung kỳ mới nhất và mẫu QR đã lưu');
 });
 
 test('Hóa đơn chưa thu giải thích cần chủ trọ hoặc quản lý xác nhận, không hứa tự kiểm tra ngân hàng', async () => {
@@ -336,11 +335,13 @@ test('Sang trang lịch sử khác không đổi QR, nội dung sao chép hay k�
   const { ctx, elements, clipboard } = paymentScreen(() => rows);
   await ctx.loadTenantHistoryPage(1, 1);
   await ctx.loadTenantInvoices();
+  const paymentBefore = elements['pay-qr'].innerHTML;
   await ctx.changeTenantPage(1);
   assert.equal(elements['tenant-page-indicator'].textContent, 'Trang 2 / 2');
   assert.equal(elements['rc-total'].textContent, '100.000');
-  assert.match(elements['pay-qr'].innerHTML, /amount=100000/);
-  assert.match(elements['pay-qr'].innerHTML, /P01\+2026\+11/);
+  assert.match(elements['pay-qr'].innerHTML, /src="https:\/\/img\.vietqr\.io\/image\/970422-0000123456-compact\.svg\?amount=100000&amp;addInfo=/);
+  assert.match(elements['pay-qr'].innerHTML, /P01 2026-11/);
+  assert.equal(elements['pay-qr'].innerHTML, paymentBefore, 'Đổi trang lịch sử không đổi QR của kỳ mới nhất');
   await ctx.copyTransfer();
   assert.match(clipboard[0], /P01 2026-11: 100\.000 đ/);
 

@@ -266,3 +266,9 @@ test('Chọn nhanh tháng cập nhật ô ngày đang chọn, phát change và k
   assert.equal(changes, 2);
   assert.equal(submitted, false);
 });
+
+test('Modal dùng giới hạn native cho số người và chuỗi liên hệ', () => {
+  const html = openModalMarkup([{ name: 'soNguoi', label: 'Số người', type: 'number', min: 1, max: 3, required: true }, { name: 'hoTen', label: 'Họ tên', maxlength: 100 }]);
+  assert.match(html, /id="mf_soNguoi"[^>]*min="1"[^>]*max="3"/);
+  assert.match(html, /id="mf_hoTen"[^>]*maxlength="100"/);
+});

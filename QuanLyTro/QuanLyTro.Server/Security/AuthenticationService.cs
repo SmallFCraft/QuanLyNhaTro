@@ -30,6 +30,9 @@ public sealed class AuthenticationService
     {
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
             throw new ValidationException("Vui lòng nhập tên đăng nhập và mật khẩu.");
+        // Khớp maxlength của form đăng nhập; không đặt tối thiểu để giữ mật khẩu demo ngắn hiện có.
+        if (username.Length > 254 || password.Length > 200)
+            throw new ValidationException("Tên đăng nhập hoặc mật khẩu quá dài.");
 
         var rows = await _db.QueryAsync(
             @"SELECT id, ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id, chuyen_mon, bi_khoa

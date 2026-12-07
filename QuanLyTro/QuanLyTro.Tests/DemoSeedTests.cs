@@ -49,10 +49,10 @@ public class DemoSeedTests
     public async Task Seed_CreatesCoherentRental_AndRerunDoesNotRestoreUserEdits()
     {
         await Seed();
-        Assert.AreEqual(5, await Count("SELECT COUNT(*) FROM tai_khoan"), "No new login credentials");
+        Assert.AreEqual(11, await Count("SELECT COUNT(*) FROM tai_khoan"), "Only demo tenants cloned from the configured demo hash");
         Assert.AreEqual(2, await Count("SELECT COUNT(*) FROM khu_tro"));
-        Assert.AreEqual(6, await Count("SELECT COUNT(*) FROM phong"));
-        Assert.AreEqual(1, await Count(@"SELECT COUNT(*) FROM hop_dong h
+        Assert.AreEqual(30, await Count("SELECT COUNT(*) FROM phong"));
+        Assert.AreEqual(6, await Count(@"SELECT COUNT(*) FROM hop_dong h
             JOIN phong p ON p.id=h.phong_id
             JOIN ho_so_khach_thue t ON t.tai_khoan_id=h.nguoi_dai_dien_id AND t.phong_id=p.id
             JOIN hop_dong_dieu_khoan d ON d.hop_dong_id=h.id AND d.phan_hoi='DongY' AND d.phan_hoi_boi=t.tai_khoan_id
@@ -62,9 +62,9 @@ public class DemoSeedTests
             WHERE h.trang_thai='HieuLuc' AND p.trang_thai='DaThue'
             AND d.gui_luc<=d.phan_hoi_luc AND d.phan_hoi_luc<=c.ghi_nhan_luc
             AND c.ghi_nhan_luc<=h.ngay_bat_dau AND b.chuyen_thue_luc IS NOT NULL"));
-        Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM lich_su_cu_tru WHERE loai_bien_dong='NhanPhong'"));
+        Assert.AreEqual(6, await Count("SELECT COUNT(*) FROM lich_su_cu_tru WHERE loai_bien_dong='NhanPhong'"));
         Assert.AreEqual(0, await Count("SELECT COUNT(*) FROM ma_nhan_phong WHERE da_su_dung=0"));
-        Assert.AreEqual(2, await Count(@"SELECT COUNT(*) FROM hoa_don h
+        Assert.AreEqual(32, await Count(@"SELECT COUNT(*) FROM hoa_don h
             JOIN chi_so_dien_nuoc c ON c.phong_id=h.phong_id AND c.ky_cuoc=h.ky_cuoc
             JOIN hop_dong d ON d.phong_id=h.phong_id
             WHERE h.tien_phong=d.gia_thue AND h.tien_dien=(c.dien_moi-c.dien_cu)*c.gia_dien
@@ -75,21 +75,43 @@ public class DemoSeedTests
         Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM hoa_don WHERE tong_tien=2912000 AND trang_thai='DaThu'"));
         Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM hoa_don WHERE tong_tien=2962000 AND trang_thai='ChuaThu'"));
         Assert.AreEqual(3, await Count("SELECT COUNT(DISTINCT trang_thai) FROM de_xuat"));
+        Assert.AreEqual(6, await Count("SELECT COUNT(*) FROM de_xuat"));
         Assert.AreEqual(3, await Count("SELECT COUNT(DISTINCT trang_thai) FROM su_co"));
+        Assert.AreEqual(8, await Count("SELECT COUNT(*) FROM su_co"));
         Assert.AreEqual(0, await Count(@"SELECT COUNT(*) FROM de_xuat d JOIN tai_khoan t ON t.id=d.nguoi_gui_id
             WHERE t.vai_tro<>'QuanLy' OR t.khu_tro_id<>d.khu_tro_id"));
         Assert.AreEqual(0, await Count("SELECT COUNT(*) FROM cau_hinh_he_thong"), "Never invent a payment destination");
-        await _db.ExecuteAsync(@"UPDATE su_co SET trang_thai='DaXuLy',ket_qua='User resolved',xu_ly_xong_luc=NOW() WHERE trang_thai='Moi';
+        Assert.AreEqual(0, await Count(@"SELECT COUNT(*) FROM dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id
+            WHERE d.so_nguoi < 1 OR d.so_nguoi > p.so_nguoi_toi_da"));
+        Assert.AreEqual(0, await Count(@"SELECT COUNT(*) FROM hop_dong h JOIN phong p ON p.id=h.phong_id
+            WHERE h.so_nguoi < 1 OR h.so_nguoi > p.so_nguoi_toi_da"));
+        Assert.AreEqual(5, await Count(@"SELECT COUNT(*) FROM hop_dong h
+            WHERE h.trang_thai='HieuLuc' AND h.ghi_chu LIKE '[Mẫu v2]%' AND
+              (SELECT COUNT(*) FROM hoa_don i WHERE i.phong_id=h.phong_id AND i.trang_thai='DaThu')=5
+              AND (SELECT COUNT(*) FROM hoa_don i WHERE i.phong_id=h.phong_id AND i.trang_thai='ChuaThu')=1"));
+        Assert.AreEqual(1, await Count(@"SELECT COUNT(*) FROM hop_dong h JOIN phong p ON p.id=h.phong_id
+            JOIN ho_so_khach_thue t ON t.tai_khoan_id=h.nguoi_dai_dien_id
+            JOIN hop_dong_dieu_khoan d ON d.hop_dong_id=h.id
+            WHERE h.trang_thai='ChoNhanPhong' AND h.so_nguoi=2 AND p.trang_thai='Trong' AND t.phong_id IS NULL
+              AND d.phan_hoi IS NULL AND d.han_phan_hoi>NOW() AND h.ngay_bat_dau>CURDATE()
+              AND NOT EXISTS (SELECT 1 FROM hoa_don i WHERE i.phong_id=p.id)"));
+        Assert.AreEqual(0, await Count(@"SELECT COUNT(*) FROM hoa_don WHERE ngay_dong>NOW() OR
+              STR_TO_DATE(CONCAT(ky_cuoc,'-01'),'%Y-%m-%d') >= CURDATE() - INTERVAL (DAYOFMONTH(CURDATE())-1) DAY"));
+        Assert.AreEqual(5, await Count("SELECT COUNT(*) FROM ho_so_khach_thue h JOIN hop_dong d ON d.nguoi_dai_dien_id=h.tai_khoan_id AND d.phong_id=h.phong_id WHERE h.cccd LIKE '9%'"));
+        Assert.AreEqual(0, await Count(@"SELECT COUNT(*) FROM chi_so_dien_nuoc c JOIN chi_so_dien_nuoc n
+              ON n.phong_id=c.phong_id AND n.ky_cuoc=DATE_FORMAT(STR_TO_DATE(CONCAT(c.ky_cuoc,'-01'),'%Y-%m-%d') + INTERVAL 1 MONTH,'%Y-%m')
+            WHERE n.dien_cu<>c.dien_moi OR n.nuoc_cu<>c.nuoc_moi"));
+        await _db.ExecuteAsync(@"UPDATE su_co SET trang_thai='DaXuLy',ket_qua='User resolved',xu_ly_xong_luc=NOW() WHERE trang_thai='Moi' AND mo_ta LIKE '[Mẫu v1]%';
             UPDATE phong p JOIN tai_khoan t ON t.khu_tro_id=p.khu_tro_id
             SET p.gia_thue=3100000 WHERE p.so_phong='M102' AND t.vai_tro='QuanLy';");
         await Seed();
-        Assert.AreEqual(6, await Count("SELECT COUNT(*) FROM phong"));
-        Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM hop_dong"));
-        Assert.AreEqual(2, await Count("SELECT COUNT(*) FROM hoa_don"));
-        Assert.AreEqual(3, await Count("SELECT COUNT(*) FROM dat_lich_xem_phong"));
-        Assert.AreEqual(3, await Count("SELECT COUNT(*) FROM lich_kiem_tra"));
-        Assert.AreEqual(3, await Count("SELECT COUNT(*) FROM su_co"));
-        Assert.AreEqual(3, await Count("SELECT COUNT(*) FROM de_xuat"));
+        Assert.AreEqual(30, await Count("SELECT COUNT(*) FROM phong"));
+        Assert.AreEqual(7, await Count("SELECT COUNT(*) FROM hop_dong"));
+        Assert.AreEqual(32, await Count("SELECT COUNT(*) FROM hoa_don"));
+        Assert.AreEqual(12, await Count("SELECT COUNT(*) FROM dat_lich_xem_phong"));
+        Assert.AreEqual(12, await Count("SELECT COUNT(*) FROM lich_kiem_tra"));
+        Assert.AreEqual(8, await Count("SELECT COUNT(*) FROM su_co"));
+        Assert.AreEqual(6, await Count("SELECT COUNT(*) FROM de_xuat"));
         Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM su_co WHERE ket_qua='User resolved'"));
         Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM phong WHERE so_phong='M102' AND gia_thue=3100000"));
     }
@@ -107,13 +129,13 @@ public class DemoSeedTests
         Assert.AreEqual(1, await Count(@"SELECT COUNT(*) FROM khu_tro k JOIN tai_khoan t ON t.id=k.quan_ly_tai_khoan_id
             WHERE k.id=1 AND t.khu_tro_id=1 AND k.ten_khu_tro='Existing site' AND k.dia_chi='Existing address'"));
         Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM hop_dong WHERE ghi_chu='Existing contract'"));
-        Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM hop_dong"));
+        Assert.AreEqual(7, await Count("SELECT COUNT(*) FROM hop_dong"));
         Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM ho_so_khach_thue WHERE phong_id=1"));
-        Assert.AreEqual(0, await Count("SELECT COUNT(*) FROM hoa_don"));
+        Assert.AreEqual(0, await Count("SELECT COUNT(*) FROM hoa_don WHERE phong_id=1"));
         Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM phong WHERE id=1 AND gia_thue=1900000 AND trang_thai='DaThue'"));
-        Assert.AreEqual(3, await Count("SELECT COUNT(*) FROM de_xuat WHERE khu_tro_id=1"));
+        Assert.AreEqual(6, await Count("SELECT COUNT(*) FROM de_xuat WHERE khu_tro_id=1"));
         await Seed();
-        Assert.AreEqual(7, await Count("SELECT COUNT(*) FROM phong"));
+        Assert.AreEqual(31, await Count("SELECT COUNT(*) FROM phong"));
     }
 
     [TestMethod]
@@ -144,6 +166,6 @@ public class DemoSeedTests
         Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM ho_so_khach_thue WHERE phong_id IS NULL"));
         await _db.ExecuteAsync("DROP TRIGGER reject_demo_proposal");
         await Seed();
-        Assert.AreEqual(1, await Count("SELECT COUNT(*) FROM hop_dong"));
+        Assert.AreEqual(7, await Count("SELECT COUNT(*) FROM hop_dong"));
     }
 }

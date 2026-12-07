@@ -12,7 +12,7 @@ function auth(call) {
     classList: { toggle() {} }, attributes: {},
     setAttribute(key, value) { this.attributes[key] = value; }, focus() { this.focusCount = (this.focusCount || 0) + 1; },
     addEventListener(type, handler) { this.listeners[type] = handler; } };
-  const ctx = { Date: { now: () => now }, setInterval() {}, clearInterval() {},
+  const ctx = { Date: class extends Date { static now() { return now; } }, setInterval() {}, clearInterval() {},
     document: { getElementById: el, addEventListener(_, handler) { ready = handler; } },
     window: { bridge: { async call(action, data) { calls.push({ action, data }); return call(action, data); } } },
     UIChrome: { openModal() {} } };

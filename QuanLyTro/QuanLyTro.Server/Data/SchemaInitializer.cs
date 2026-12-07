@@ -309,7 +309,9 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
             ("dat_lich_xem_phong", "ma_tra_cuu_hash", "CHAR(64) NULL"),
             ("dat_lich_xem_phong", "chuyen_thue_luc", "DATETIME NULL"),
             ("dat_lich_xem_phong", "xac_nhan_boi", "INT NULL"),
-            ("hop_dong", "dat_lich_id", "INT NULL UNIQUE")
+            ("hop_dong", "dat_lich_id", "INT NULL UNIQUE"),
+            ("dat_lich_xem_phong", "so_nguoi", "INT NOT NULL DEFAULT 1"),
+            ("hop_dong", "so_nguoi", "INT NOT NULL DEFAULT 1")
         })
         {
             var exists = await _db.ScalarT<int>(@"SELECT COUNT(*) FROM information_schema.columns

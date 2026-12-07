@@ -229,7 +229,7 @@ public sealed class HoaDonService
     private async Task<object?> HopDongHieuLucCuaPhongAsync(int phongId, string soPhong)
     {
         var rows = await _repo.Db.QueryAsync(
-            @"SELECT id, ngay_bat_dau, ngay_ket_thuc, gia_thue, tien_coc
+            @"SELECT id, ngay_bat_dau, ngay_ket_thuc, gia_thue, tien_coc, so_nguoi
               FROM hop_dong
               WHERE phong_id = @p AND trang_thai = 'HieuLuc'
               ORDER BY id DESC LIMIT 1", new { p = phongId });
@@ -242,6 +242,7 @@ public sealed class HoaDonService
             ngayKetThuc = Convert.ToDateTime(hd["ngay_ket_thuc"]).ToString("yyyy-MM-dd"),
             giaThue = Convert.ToInt64(hd["gia_thue"]),
             tienCoc = Convert.ToInt64(hd["tien_coc"]),
+            soNguoi = Convert.ToInt32(hd["so_nguoi"]),
         };
     }
 

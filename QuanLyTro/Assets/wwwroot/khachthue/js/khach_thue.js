@@ -62,7 +62,7 @@ async function loadTenantOnboarding() {
   document.getElementById('btnTenantReportIssue').hidden = true;
   document.getElementById('checkin-booking-prompt').hidden = pending;
   host.innerHTML = (pending
-    ? `<div class="tenant-pending-contract"><h2>Hợp đồng chờ nhận phòng — ${esc(contract.soPhong)}</h2><p>${esc(contract.ngayBatDau)} đến ${esc(contract.ngayKetThuc)} · ${esc(fmtMoney(contract.giaThue))} đ/tháng.</p>${contract.dieuKhoan ? `<section class="tenant-contract-terms"><h3>Điều khoản phiên bản ${esc(contract.phienBanDieuKhoan)}</h3><p>${esc(contract.dieuKhoan)}</p><p>Phản hồi trước: ${esc(fmtDate(contract.hanPhanHoi))}</p>${contract.phanHoi === 'DongY' ? '<p role="status">Bạn đã đồng ý. Quản lý sẽ cấp mã sau khi xác nhận tiền cọc (nếu có).</p>' : contract.phanHoi ? '<p role="status">Yêu cầu của bạn đã được ghi nhận.</p>' : `<button class="btn btn-primary" type="button" data-contract-response="agree" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Đồng ý điều khoản</button> <button class="btn btn-secondary" type="button" data-contract-response="reject" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Từ chối hợp đồng</button>`}</section>` : '<p>Chưa có điều khoản để xác nhận. Vui lòng liên hệ quản lý để nhận điều khoản hợp đồng.</p>'}<p>Quản lý sẽ cấp QR/PIN nhận phòng sau khi bạn đồng ý điều khoản và quản lý xác nhận đã nhận đủ tiền cọc (nếu có).</p></div>`
+    ? `<div class="tenant-pending-contract"><h2>Hợp đồng chờ nhận phòng — ${esc(contract.soPhong)}</h2><p>${esc(contract.ngayBatDau)} đến ${esc(contract.ngayKetThuc)} · ${esc(fmtMoney(contract.giaThue))} đ/tháng · ${esc(contract.soNguoi ?? 1)} người.</p>${contract.dieuKhoan ? `<section class="tenant-contract-terms"><h3>Điều khoản phiên bản ${esc(contract.phienBanDieuKhoan)}</h3><p>${esc(contract.dieuKhoan)}</p><p>Phản hồi trước: ${esc(fmtDate(contract.hanPhanHoi))}</p>${contract.phanHoi === 'DongY' ? '<p role="status">Bạn đã đồng ý. Quản lý sẽ cấp mã sau khi xác nhận tiền cọc (nếu có).</p>' : contract.phanHoi ? '<p role="status">Yêu cầu của bạn đã được ghi nhận.</p>' : `<button class="btn btn-primary" type="button" data-contract-response="agree" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Đồng ý điều khoản</button> <button class="btn btn-secondary" type="button" data-contract-response="reject" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Từ chối hợp đồng</button>`}</section>` : '<p>Chưa có điều khoản để xác nhận. Vui lòng liên hệ quản lý để nhận điều khoản hợp đồng.</p>'}<p>Quản lý sẽ cấp QR/PIN nhận phòng sau khi bạn đồng ý điều khoản và quản lý xác nhận đã nhận đủ tiền cọc (nếu có).</p></div>`
     : '') + '<div class="tenant-section-heading"><h2>Lịch xem phòng của tôi</h2><span class="tenant-muted">Theo dõi tiến trình thuê</span></div><div id="tenant-bookings" role="status">Đang tải lịch…</div><details class="tenant-claim"><summary>Thêm lịch hẹn đã đặt</summary><form id="tenant-claim-form"><div class="field"><label for="tenant-claim-code">Mã tra cứu lịch đã đặt</label><input id="tenant-claim-code" class="input" name="maTraCuu" autocomplete="off" required placeholder="Nhập mã đã nhận khi đặt lịch" /></div><button class="btn btn-secondary" type="submit">Thêm vào lịch của tôi</button></form></details>';
   host.querySelectorAll('[data-contract-response]').forEach(button => button.addEventListener('click', async () => {
     button.disabled = true;
@@ -92,7 +92,7 @@ async function loadTenantOnboarding() {
       : row.daXacNhan ? 'Đã xác nhận tài khoản, chờ hợp đồng'
       : row.daChuyenThue ? 'Chờ quản lý xác nhận CCCD'
       : state[row.trangThai] || row.trangThai;
-    return `<li class="tenant-booking-row"><div><strong>Phòng ${esc(row.soPhong)}</strong><p>${esc(fmtDate(row.thoiGian))}</p></div><span class="tag">${esc(status)}</span></li>`;
+    return `<li class="tenant-booking-row"><div><strong>Phòng ${esc(row.soPhong)}</strong><p>${esc(fmtDate(row.thoiGian))} · ${esc(row.soNguoi ?? 1)} người dự kiến</p></div><span class="tag">${esc(status)}</span></li>`;
   }).join('') + '</ul>' : (pending
     ? '<p class="tenant-booking-empty">Chưa có lịch hẹn nào trong tài khoản này.</p>'
     : '<p class="tenant-booking-empty">Bạn chưa có lịch hẹn. Chọn “Đặt lịch xem phòng” để hẹn xem phòng phù hợp.</p>');
@@ -108,22 +108,34 @@ async function openTenantBooking() {
     openModal({ title: 'Đặt lịch xem phòng', description: 'Email dùng để nhận xác nhận và kết quả duyệt lịch; chỉ áp dụng cho lịch này.', submitLabel: 'Gửi yêu cầu', fields: [
       { name: 'phongId', label: 'Phòng muốn xem', type: 'select', required: true,
         options: rooms.map(room => ({ value: room.phongId, label: `${room.tenKhu} / ${room.soPhong} · ${fmtMoney(room.giaThue)} đ/tháng` })) },
-      { name: 'hoTen', label: 'Họ tên liên hệ', required: true },
-      { name: 'soDienThoai', label: 'Số điện thoại liên hệ', type: 'tel', required: true },
+      { name: 'soNguoi', label: 'Số người dự kiến', type: 'number', value: '1', min: 1, max: 1, required: true },
+      { name: 'hoTen', label: 'Họ tên liên hệ', required: true, maxlength: 100 },
+      { name: 'soDienThoai', label: 'Số điện thoại liên hệ', type: 'tel', required: true, maxlength: 15 },
       { name: 'email', label: 'Email *', type: 'email', required: true, value: profile?.email || '' },
       { name: 'thoiGian', label: 'Thời gian hẹn xem', type: 'datetime-local', required: true }
     ], onSubmit: async values => {
       const phongId = Number(values.phongId);
-      if (!rooms.some(room => room.phongId === phongId)) throw new Error('Vui lòng chọn phòng trong danh sách.');
+      const room = rooms.find(item => item.phongId === phongId);
+      if (!room) throw new Error('Vui lòng chọn phòng trong danh sách.');
+      const soNguoi = Number(values.soNguoi);
+      if (!Number.isInteger(soNguoi) || soNguoi < 1 || soNguoi > (room.soNguoiToiDa || 1)) throw new Error('Số người phải từ 1 đến sức chứa phòng.');
       const email = (values.email || '').trim();
       if (!email || email.length > 254 || !/^[^\s@<>;,]+@[^\s@<>;,]+$/.test(email) || /[^\x21-\x7e]/.test(email)) throw new Error('Vui lòng nhập một địa chỉ email hợp lệ.');
-      await window.bridge.call('KHACH_THUE_DAT_LICH', { email, phongId, hoTen: values.hoTen, soDienThoai: values.soDienThoai, thoiGian: values.thoiGian });
+      await window.bridge.call('KHACH_THUE_DAT_LICH', { email, soNguoi, phongId, hoTen: values.hoTen.trim(), soDienThoai: values.soDienThoai, thoiGian: values.thoiGian });
       toast('Đã gửi lịch xem phòng. Bạn có thể theo dõi lịch ngay bên dưới.', 'ok');
       await loadTenantOnboarding();
     } });
     const emailInput = document.getElementById('mf_email');
     emailInput?.setAttribute('autocomplete', 'email');
     emailInput?.setAttribute('maxlength', '254');
+    const roomSelect = document.getElementById('mf_phongId');
+    const countInput = document.getElementById('mf_soNguoi');
+    const syncCount = () => {
+      const room = rooms.find(item => String(item.phongId) === roomSelect?.value);
+      if (countInput && room) { countInput.max = String(room.soNguoiToiDa || 1); if (Number(countInput.value) > room.soNguoiToiDa) countInput.value = String(room.soNguoiToiDa || 1); }
+    };
+    roomSelect?.addEventListener('change', syncCount);
+    syncCount();
     const description = emailInput?.closest('form')?.querySelector('.helper-text');
     if (description) {
       description.id = 'tenantBookingEmailHint';
@@ -527,7 +539,8 @@ function normalizeHopDong(hd) {
     ngayBatDau: subField(hd, 'ngayBatDau', 'NgayBatDau') ?? null,
     ngayKetThuc: subField(hd, 'ngayKetThuc', 'NgayKetThuc') ?? null,
     giaThue: subNum(hd, 'giaThue', 'GiaThue'),
-    tienCoc: subNum(hd, 'tienCoc', 'TienCoc')
+    tienCoc: subNum(hd, 'tienCoc', 'TienCoc'),
+    soNguoi: subNum(hd, 'soNguoi', 'SoNguoi')
   };
 }
 
@@ -739,7 +752,7 @@ function renderTenantSummary(unpaid, csOverride) {
 
   // Khối Tổng quan — hợp đồng & hạn
   if (tenantHopDong) {
-    setText('tcontract-due', `HĐ đến ${fmtDateOnly(tenantHopDong.ngayKetThuc)} · ${fmtMoney(tenantHopDong.giaThue)} đ/tháng`);
+    setText('tcontract-due', `HĐ đến ${fmtDateOnly(tenantHopDong.ngayKetThuc)} · ${fmtMoney(tenantHopDong.giaThue)} đ/tháng · ${esc(tenantHopDong.soNguoi ?? 1)} người`);
   } else {
     setText('tcontract-due', 'Chưa có hợp đồng hiệu lực');
   }
@@ -983,10 +996,12 @@ function renderPaymentBlock() {
     return;
   }
 
-  const url = sepayQrUrl(cfg, Number(hoaDon.tongTien) || 0, noiDungChuyenKhoan(hoaDon));
+  const qrImg = vietQrImageUrl(cfg, Number(hoaDon.tongTien) || 0, noiDungChuyenKhoan(hoaDon));
+  const qrHtml = qrImg
+    ? `<img class="pay-qr-img" src="${esc(qrImg)}" alt="Thẻ VietQR chuyển khoản ${esc(cfg.nganHang)}">`
+    : '<p class="pay-empty">Không tạo được ảnh VietQR (kiểm tra ngân hàng và số tài khoản nhận tiền). Bạn vẫn có thể chuyển khoản theo thông tin bên dưới.</p>';
   box.innerHTML = `
-    <img class="pay-qr-img" src="${esc(url)}" alt="Mã QR chuyển khoản ${esc(cfg.nganHang)}"
-         onerror="this.replaceWith(Object.assign(document.createElement('p'),{className:'pay-empty',textContent:'Không tải được ảnh QR. Bạn vẫn có thể dùng thông tin bên dưới.'}))">
+    ${qrHtml}
     <div class="pay-info">
       <div class="pay-row"><span>Kỳ chuyển khoản</span><b>${esc(fmtKyCuoc(hoaDon.kyCuoc))}</b></div>
       <div class="pay-row"><span>Ngân hàng</span><b>${esc(cfg.nganHang)}</b></div>
@@ -996,6 +1011,10 @@ function renderPaymentBlock() {
       <div class="pay-row"><span>Nội dung</span><b class="mono">${esc(noiDungChuyenKhoan(hoaDon))}</b></div>
       <p class="pay-hint">Quét mã bằng ứng dụng ngân hàng hoặc chuyển khoản đúng nội dung để chủ trọ đối chiếu.</p>
     </div>`;
+  // Mất mạng thì ảnh VietQR không tải được — thay bằng lời nhắc, giữ thông tin chuyển khoản bên dưới.
+  box.querySelector?.('.pay-qr-img')?.addEventListener('error', function () {
+    this.outerHTML = '<p class="pay-empty">Không tải được ảnh VietQR. Bạn vẫn có thể chuyển khoản theo thông tin bên dưới.</p>';
+  });
 }
 
 // Nội dung chuyển khoản: "<SoPhong> <KyCuoc>" bỏ dấu — SePay không nhận dấu và dấu '/'.

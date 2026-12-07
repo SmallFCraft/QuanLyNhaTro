@@ -1,3 +1,21 @@
+/* Font Be Vietnam Pro dùng file TTF có sẵn trong repo (shared/fonts/),
+   không tải từ Google Fonts nữa. Chỉ có Regular 400 + Bold 700;
+   các weight 500/600 trình duyệt tự lấy weight gần nhất. */
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/be-vietnam-pro/BeVietnamPro-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/be-vietnam-pro/BeVietnamPro-Bold.ttf") format("truetype");
+}
+
 /* =========================================================================
        PURE WHITE GLASSMORPHISM ("TRẮNG KÍNH") — DESKTOP & MOBILE RESPONSIVE
        Apple-inspired Frosted White Glass · Airy Pearl Canvas · Minimalist Ink

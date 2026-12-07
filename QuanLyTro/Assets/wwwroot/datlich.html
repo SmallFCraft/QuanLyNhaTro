@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Đặt lịch xem phòng — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="shared/css/tokens.css?v=2" />
-  <link rel="stylesheet" href="shared/css/base.css?v=3" />
+  <link rel="stylesheet" href="shared/css/base.css?v=4" />
   <link rel="stylesheet" href="datlich.css?v=10" />
   <script src="datlich-nav.js?v=6" defer></script>
   <script src="shared/js/date-format.js?v=1" defer></script>
@@ -90,14 +90,15 @@
           <form id="publicBookingForm" novalidate>
             <fieldset id="bookingFields" disabled>
               <div class="booking-contact">
-                <div class="field"><label for="bookHoTen">Họ tên</label><input id="bookHoTen" class="input" autocomplete="name" required /></div>
-                <div class="field"><label for="bookSdt">SĐT</label><input id="bookSdt" class="input" type="tel" autocomplete="tel" required /></div>
+                <div class="field"><label for="bookHoTen">Họ tên</label><input id="bookHoTen" class="input" maxlength="100" autocomplete="name" required /></div>
+                <div class="field"><label for="bookSdt">SĐT</label><input id="bookSdt" class="input" type="tel" inputmode="numeric" minlength="9" maxlength="15" pattern="[0-9]{9,15}" title="Số điện thoại gồm 9–15 chữ số, không kèm dấu + hay dấu cách." aria-describedby="bookSdtHint bookingFeedback" autocomplete="tel" required /><small id="bookSdtHint">Nhập 9–15 chữ số, không kèm dấu + hay dấu cách.</small></div>
               </div>
               <div class="field"><label for="bookEmail">Email *</label><input id="bookEmail" class="input" type="email" autocomplete="email" maxlength="254" aria-describedby="bookEmailHint bookingFeedback" required /><small id="bookEmailHint">Dùng để nhận xác nhận và kết quả duyệt lịch.</small></div>
               <div class="field">
                 <label for="bookPhong">Chọn phòng</label>
                 <select id="bookPhong" class="select" required><option value="">Chưa có phòng để chọn</option></select>
               </div>
+              <div class="field"><label for="bookSoNguoi">Số người dự kiến *</label><input id="bookSoNguoi" class="input" type="number" min="1" step="1" value="1" aria-describedby="bookOccupancyHint bookingFeedback" required /><small id="bookOccupancyHint">Chọn phòng để xem sức chứa.</small></div>
               <div class="field"><label for="bookThoiGian">Thời gian</label><input id="bookThoiGian" class="input" type="datetime-local" required /></div>
               <p id="bookingFeedback" class="booking-feedback" role="status"></p>
               <button type="submit" class="booking-pill booking-submit" id="bookingSubmit">Gửi yêu cầu</button>
@@ -164,7 +165,7 @@
   </div>
 
   <script src="shared/js/bridge.js?v=3"></script>
-  <script src="shared/js/ui.js"></script>
+  <script src="shared/js/ui.js?v=7"></script>
   <script>
     (function () {
       const grid = document.getElementById("publicVacantGrid");
@@ -174,6 +175,8 @@
       const stateActions = document.getElementById("roomStateActions");
       const retry = document.getElementById("retryVacantRooms");
       const select = document.getElementById("bookPhong");
+      const countInput = document.getElementById("bookSoNguoi");
+      const countHint = document.getElementById("bookOccupancyHint");
       const fields = document.getElementById("bookingFields");
       const note = document.getElementById("bookingFormNote");
       const form = document.getElementById("publicBookingForm");
@@ -248,8 +251,14 @@
         timeInput.value = tomorrow.getFullYear() + "-" + pad(tomorrow.getMonth() + 1) + "-" + pad(tomorrow.getDate()) + "T09:30";
       }
 
+      function updateOccupancyLimit() {
+        const room = vacantRooms.find(room => String(room.phongId) === select.value);
+        countInput.max = room ? String(room.soNguoiToiDa) : "";
+        countHint.textContent = room ? "Sức chứa tối đa " + room.soNguoiToiDa + " người, tính cả người đại diện." : "Chọn phòng để xem sức chứa.";
+      }
+
       function renderVacantRooms(rooms) {
-        const snapshot = JSON.stringify(rooms.map(room => [room.phongId, room.soPhong, room.tenKhu, room.giaThue]));
+        const snapshot = JSON.stringify(rooms.map(room => [room.phongId, room.soPhong, room.tenKhu, room.giaThue, room.soNguoiToiDa]));
         if (snapshot === renderedRooms) return;
         renderedRooms = snapshot;
         const selected = select.value;
@@ -270,6 +279,7 @@
             '<button type="button" class="booking-pill booking-pill-outline" aria-label="Đặt lịch xem ' + esc(roomLabel) + '" data-pick-room="' + room.phongId + '">Đặt lịch xem</button></article>';
         }).join("");
         if (selected && !selectionLost) select.value = selected;
+        updateOccupancyLimit();
         grid.hidden = !ready;
         state.hidden = ready;
         if (!ready) {
@@ -299,7 +309,7 @@
           const res = await window.QuanLyTroBridge.invoke("PHONG_LAY_TRONG_PUBLIC", {});
           if (!res?.success || !Array.isArray(res.data) || !res.data.every(room =>
             Number.isInteger(room?.phongId) && room.phongId > 0 && typeof room.soPhong === "string" &&
-            typeof room.tenKhu === "string" && Number.isFinite(room.giaThue) && room.giaThue >= 0)) {
+            typeof room.tenKhu === "string" && Number.isFinite(room.giaThue) && room.giaThue >= 0 && Number.isInteger(room.soNguoiToiDa) && room.soNguoiToiDa > 0)) {
             throw new Error("Danh sách phòng không hợp lệ.");
           }
           vacantRooms = res.data;
@@ -327,6 +337,7 @@
         if (pendingRooms !== null) requestAnimationFrame(applyPendingRooms);
       });
       select.addEventListener("change", function () {
+        updateOccupancyLimit();
         if (vacantRooms.some(room => String(room.phongId) === select.value)) note.textContent = readyNote;
       });
 
@@ -337,6 +348,7 @@
         if (vacantRooms.some(room => String(room.phongId) === button.dataset.pickRoom)) {
           showBookingTab(0);
           select.value = button.dataset.pickRoom;
+          updateOccupancyLimit();
           note.textContent = readyNote;
           nameInput.focus({ preventScroll: true });
           document.getElementById("dat-lich").scrollIntoView({ block: "start" });
@@ -356,6 +368,7 @@
         const email = emailInput.value.trim();
         const phongId = Number(select.value);
         const thoiGian = timeInput.value.trim();
+        const soNguoi = Number(countInput.value);
         const picked = vacantRooms.find(room => room.phongId === phongId);
         feedback.dataset.tone = "error";
         if (!hoTen || !soDienThoai || !picked || !thoiGian) {
@@ -363,6 +376,18 @@
           return;
         }
 
+        if (hoTen.length > 100) {
+          feedback.textContent = "Họ tên tối đa 100 ký tự."; nameInput.focus(); return;
+        }
+        if (!/^\d{9,15}$/.test(soDienThoai)) {
+          feedback.textContent = "Số điện thoại phải gồm 9–15 chữ số."; document.getElementById("bookSdt").focus(); return;
+        }
+        if (!Number.isInteger(soNguoi) || soNguoi < 1 || soNguoi > picked.soNguoiToiDa) {
+          feedback.textContent = "Số người phải từ 1 đến sức chứa phòng."; countInput.focus(); return;
+        }
+        if (!Number.isFinite(Date.parse(thoiGian)) || new Date(thoiGian) <= new Date()) {
+          feedback.textContent = "Thời gian hẹn xem phòng phải ở tương lai."; timeInput.focus(); return;
+        }
         if (!email || email.length > 254 || !/^[^\s@<>;,]+@[^\s@<>;,]+$/.test(email) || /[^\x21-\x7e]/.test(email)) {
           feedback.textContent = "Vui lòng nhập một địa chỉ email hợp lệ.";
           emailInput.focus();
@@ -372,7 +397,7 @@
         submit.textContent = "Đang gửi…";
         feedback.textContent = "";
         try {
-          const res = await window.QuanLyTroBridge.invoke("KHACH_THUE_DAT_LICH", { phongId, hoTen, soDienThoai, email, thoiGian });
+          const res = await window.QuanLyTroBridge.invoke("KHACH_THUE_DAT_LICH", { soNguoi, phongId, hoTen, soDienThoai, email, thoiGian });
           if (!res?.success) throw new Error(res?.message || "Không thể đặt lịch xem phòng.");
           feedback.dataset.tone = "success";
           feedback.textContent = "Đã gửi yêu cầu xem phòng " + picked.soPhong + ". Lịch đang chờ duyệt.";

@@ -127,6 +127,7 @@ function renderContracts() {
       <tr data-id="${c.id}"${c.id === selectedId ? ' class="sel"' : ''} onclick="this.parentNode.querySelectorAll('tr').forEach(r=>r.classList.remove('sel'));this.classList.add('sel');updateContractFoot()">
         <td><button type="button" class="contract-select" aria-label="Chọn hợp đồng phòng ${esc(c.soPhong ?? c.phongId)}">${esc(c.soPhong ?? c.phongId)}</button></td>
         <td>${esc(c.representativeName ?? '—')}${extra}</td>
+        <td class="num">${esc(c.soNguoi ?? 1)}</td>
         <td class="mono">${fmtDateOnly(c.ngayBatDau)}</td>
         <td class="mono">${fmtDateOnly(c.ngayKetThuc)}</td>
         <td class="num ${urgent ? 'due-red' : ''}">${esc(leftText)}</td>
@@ -134,7 +135,7 @@ function renderContracts() {
         <td class="num">${esc(fmtMoney(c.tienCoc))}</td>
         <td><span class="tag ${tag}">${esc(label)}</span></td>
       </tr>`;
-  }).join('') || `<tr><td colspan="8" class="contract-empty">${contractCache.length
+  }).join('') || `<tr><td colspan="9" class="contract-empty">${contractCache.length
     ? '<b>Không có hợp đồng phù hợp.</b><p>Thử đổi trạng thái hoặc xóa từ khóa tìm kiếm.</p>'
     : '<b>Chưa có hợp đồng.</b><p>Chọn “Lập hợp đồng” để bắt đầu từ yêu cầu thuê đã xác nhận.</p>'}</td></tr>`;
   updateContractFoot();

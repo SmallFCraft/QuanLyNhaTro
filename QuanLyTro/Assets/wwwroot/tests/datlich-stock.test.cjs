@@ -7,7 +7,7 @@ const { runInNewContext } = require('node:vm');
 
 const root = join(__dirname, '..');
 const html = readFileSync(join(root, 'datlich.html'), 'utf8');
-const room = { phongId: 11, soPhong: '103', tenKhu: 'Khu A', giaThue: 2500000 };
+const room = { phongId: 11, soPhong: '103', tenKhu: 'Khu A', giaThue: 2500000, soNguoiToiDa: 3 };
 const other = { ...room, phongId: 12, soPhong: '106' };
 const success = data => ({ success: true, data });
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -37,6 +37,7 @@ async function openPage(initial) {
   };
   doc.getElementById('bookSdt');
   doc.getElementById('bookEmail').value = 'guest@example.test';
+  doc.getElementById('bookSoNguoi').value = '2';
   const page = { read: () => success(initial), book: () => success({}), lookup: () => success({}), lookups: [], loads: 0, elements, doc, listeners, timers, bookings };
   const ctx = { document: doc, requestAnimationFrame: setImmediate, setInterval: (tick, ms) => timers.push({ tick, ms }),
     Option: class { constructor(text, value) { this.text = text; this.value = String(value); } },
@@ -63,7 +64,7 @@ test('Khách giữ mã riêng và tra cứu đúng trạng thái kể cả từ 
   assert.equal(e.bookingReceipt.hidden, false);
   assert.ok(e.bookingReceipt.textContent.includes(code));
   assert.match(e.bookingReceipt.textContent, /không phải mã nhận phòng/);
-  assert.deepEqual(Object.keys(p.bookings[0]).sort(), ['email', 'hoTen', 'phongId', 'soDienThoai', 'thoiGian']);
+  assert.deepEqual(Object.keys(p.bookings[0]).sort(), ['email', 'hoTen', 'phongId', 'soDienThoai', 'soNguoi', 'thoiGian']);
   e.bookingLookupCode.value = '  ' + code + '  ';
   for (const [data, expected] of [
     [{ trangThai: 'ChoDuyet' }, /Chờ duyệt lịch/],
@@ -76,6 +77,22 @@ test('Khách giữ mã riêng và tra cứu đúng trạng thái kể cả từ 
     assert.match(e.bookingLookupResult.textContent, expected);
     assert.deepEqual(p.lookups.at(-1), { maTraCuu: code });
   }
+});
+
+test('Số điện thoại sai định dạng được báo tại ô nhập trước khi gửi', async () => {
+  const p = await openPage([room]), e = p.elements;
+  e.bookHoTen.value = 'Khách kiểm thử'; e.bookPhong.value = '11';
+  for (const invalid of ['0900 123 456', '0900-123-456', '+84900123456', '12345678', '0123456789012345']) {
+    e.bookSdt.value = invalid;
+    await e.publicBookingForm.submit({ preventDefault() {} });
+    assert.equal(p.bookings.length, 0);
+    assert.match(e.bookingFeedback.textContent, /số điện thoại.*9–15 chữ số/i);
+    assert.equal(p.doc.activeElement, e.bookSdt);
+  }
+  e.bookSdt.value = '0900123456';
+  await e.publicBookingForm.submit({ preventDefault() {} });
+  assert.equal(p.bookings.length, 1);
+  assert.equal(p.bookings[0].soDienThoai, '0900123456');
 });
 
 test('Hai tab chỉ hiện một form, giữ bản nhập và chuyển được bằng bàn phím', async () => {

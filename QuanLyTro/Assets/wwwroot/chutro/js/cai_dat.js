@@ -1,4 +1,4 @@
-// Tab Cài đặt: tài khoản nhận tiền → ảnh QR SePay (https://qr.sepay.vn/img, public, không cần token).
+// Tab Cài đặt: tài khoản nhận tiền → thẻ VietQR xem trước từ ảnh Quick Link.
 
 // Mã ngắn SePay chấp nhận cho tham số `bank`. Không phải lựa chọn sẵn thì cho phép nhập tay.
 const NGAN_HANG_SEPAY = [
@@ -7,7 +7,7 @@ const NGAN_HANG_SEPAY = [
   'SeABank', 'MSB', 'OCB', 'Eximbank', 'KienLongBank', 'NCB'
 ];
 
-// sepayQrUrl()/boDauMemo() nằm ở shared/js/ui.js — dùng chung với shell khách thuê.
+// vietQrImageUrl()/boDauMemo() nằm ở shared/js/ui.js — dùng chung với shell khách thuê.
 
 let _cauHinh = null;
 
@@ -48,7 +48,7 @@ async function loadCaiDat() {
     const chu = document.getElementById('cfg-chu_tai_khoan');
     if (chu) chu.value = _cauHinh.chuTaiKhoan || '';
     const tpl = document.getElementById('cfg-template_qr');
-    if (tpl) tpl.value = _cauHinh.mauQr ?? 'compact';
+    if (tpl) tpl.value = _cauHinh.mauQr ?? '';
   }
   renderCauHinhPreview();
 }
@@ -58,18 +58,30 @@ function docFormCauHinh() {
     nganHang: document.getElementById('cfg-ngan_hang')?.value || '',
     soTaiKhoan: (document.getElementById('cfg-so_tai_khoan')?.value || '').trim(),
     chuTaiKhoan: (document.getElementById('cfg-chu_tai_khoan')?.value || '').trim(),
-    templateQr: document.getElementById('cfg-template_qr')?.value ?? 'compact'
+    templateQr: document.getElementById('cfg-template_qr')?.value ?? ''
   };
 }
 
+let _qrPreviewTimer = 0;
+
 function renderCauHinhPreview() {
+  // Quick Link giới hạn 10 ảnh/10 giây mỗi IP: chờ ngừng gõ rồi mới tải ảnh.
+  clearTimeout(_qrPreviewTimer);
+  _qrPreviewTimer = setTimeout(veAnhXemTruoc, 400);
+}
+
+function veAnhXemTruoc() {
   const box = document.getElementById('cfg-qr-preview');
   if (!box) return;
-  const url = sepayQrUrl(docFormCauHinh());
-  box.innerHTML = url
-    ? `<img class="qr-img" src="${esc(url)}" alt="Mã QR nhận tiền"
-         onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'pie-empty',textContent:'Không tải được ảnh QR — kiểm tra ngân hàng và số tài khoản.'}))">`
-    : '<div class="pie-empty">Nhập ngân hàng và số tài khoản để xem trước.</div>';
+  const url = vietQrImageUrl(docFormCauHinh());
+  if (!url) {
+    box.innerHTML = '<div class="pie-empty">Nhập ngân hàng và số tài khoản để xem trước.</div>';
+    return;
+  }
+  box.innerHTML = `<img class="qr-img" src="${esc(url)}" alt="Thẻ VietQR nhận tiền">`;
+  box.querySelector('.qr-img').addEventListener('error', () => {
+    box.innerHTML = '<div class="pie-empty">Không tải được ảnh VietQR. Kiểm tra kết nối mạng.</div>';
+  });
 }
 
 async function saveCauHinh() {

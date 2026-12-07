@@ -13,7 +13,7 @@ public sealed class DatLichRepository
 
     public Task<List<Dictionary<string, object?>>> VacantRoomsPublicAsync() =>
         _db.QueryAsync(
-            @"SELECT p.id AS phong_id, p.so_phong, k.ten_khu_tro AS ten_khu, p.gia_thue
+            @"SELECT p.id AS phong_id, p.so_phong, k.ten_khu_tro AS ten_khu, p.gia_thue, p.so_nguoi_toi_da
               FROM phong p
               JOIN khu_tro k ON k.id = p.khu_tro_id
               WHERE p.trang_thai = 'Trong' AND k.bi_ngung_hoat_dong = 0
@@ -35,7 +35,7 @@ public sealed class DatLichRepository
     /// </summary>
     public async Task<(int DatLichId, int LichKiemTraId, BookingEmailData? Mail)> CreateBookingAsync(
         int phongId, string hoTen, string soDienThoai, DateTime thoiGian, int? taiKhoanId = null, string? receiptHash = null,
-        string? email = null)
+        string? email = null, int soNguoi = 1)
     {
         var (conn, tx) = await _db.BeginAsync();
         var phoneLock = "qlt-booking-" + Convert.ToHexString(
@@ -61,13 +61,14 @@ public sealed class DatLichRepository
             await using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = "SELECT trang_thai FROM phong WHERE id = @p FOR UPDATE";
+                cmd.CommandText = "SELECT trang_thai, so_nguoi_toi_da FROM phong WHERE id = @p FOR UPDATE";
                 cmd.Parameters.AddWithValue("@p", phongId);
-                var raw = await cmd.ExecuteScalarAsync();
-                if (raw is null or DBNull)
-                    throw new NotFoundOrDeniedException();
-                if ((string)raw != "Trong")
+                await using var reader = await cmd.ExecuteReaderAsync();
+                if (!await reader.ReadAsync()) throw new NotFoundOrDeniedException();
+                if (reader.GetString(0) != "Trong")
                     throw new BusinessRuleException("Phòng không còn trống để đặt lịch xem.");
+                if (soNguoi < 1 || soNguoi > reader.GetInt32(1))
+                    throw new ValidationException("Số người phải từ 1 đến sức chứa phòng.");
             }
 
             await using (var reserved = conn.CreateCommand())
@@ -107,8 +108,8 @@ public sealed class DatLichRepository
             await using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = @"INSERT INTO dat_lich_xem_phong (phong_id, ho_ten, so_dien_thoai, thoi_gian, trang_thai, tai_khoan_id, ma_tra_cuu_hash, email)
-                                    VALUES (@p, @ht, @sdt, @tg, 'ChoDuyet', @owner, @receipt, @email)";
+                cmd.CommandText = @"INSERT INTO dat_lich_xem_phong (phong_id, ho_ten, so_dien_thoai, thoi_gian, trang_thai, tai_khoan_id, ma_tra_cuu_hash, email, so_nguoi)
+                                    VALUES (@p, @ht, @sdt, @tg, 'ChoDuyet', @owner, @receipt, @email, @count)";
                 cmd.Parameters.AddWithValue("@p", phongId);
                 cmd.Parameters.AddWithValue("@ht", hoTen);
                 cmd.Parameters.AddWithValue("@sdt", soDienThoai);
@@ -116,6 +117,7 @@ public sealed class DatLichRepository
                 cmd.Parameters.AddWithValue("@owner", (object?)taiKhoanId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@receipt", (object?)receiptHash ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@email", (object?)email ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@count", soNguoi);
                 await cmd.ExecuteNonQueryAsync();
                 datLichId = (int)cmd.LastInsertedId;
             }

@@ -43,8 +43,14 @@ public sealed class TenantService
         int? phongId = session is not null && data.TryGetProperty("phongId", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var roomId) && roomId > 0
             ? roomId : null;
         bool daDangKyTamTru = session is not null && data.TryGetProperty("daDangKyTamTru", out var tt) && tt.ValueKind == JsonValueKind.True;
-        if (string.IsNullOrWhiteSpace(tenDangNhap) || string.IsNullOrWhiteSpace(hoTen) || string.IsNullOrWhiteSpace(queQuan))
-            throw new ValidationException("Tên đăng nhập, họ tên và quê quán không được rỗng.");
+        if (string.IsNullOrWhiteSpace(tenDangNhap) || tenDangNhap.Length > 50)
+            throw new ValidationException("Tên đăng nhập phải từ 1 đến 50 ký tự.");
+        if (string.IsNullOrWhiteSpace(hoTen) || hoTen.Length > 100)
+            throw new ValidationException("Họ tên phải từ 1 đến 100 ký tự.");
+        if (string.IsNullOrWhiteSpace(queQuan) || queQuan.Length > 200)
+            throw new ValidationException("Quê quán phải từ 1 đến 200 ký tự.");
+        if (noiLamViec?.Length > 200)
+            throw new ValidationException("Nơi làm việc tối đa 200 ký tự.");
         if (phongId is not null)
         {
             var room = await _rooms.RoomByIdAsync(phongId.Value) ?? throw new NotFoundOrDeniedException();
@@ -53,12 +59,13 @@ public sealed class TenantService
             if ((string)room["trang_thai"]! == "BaoTri") throw new BusinessRuleException("Phòng đang bảo trì, không thể gán khách.");
         }
 
-        if (matKhau.Length < 6) throw new ValidationException("Mật khẩu phải có ít nhất 6 ký tự.");
+        if (string.IsNullOrWhiteSpace(matKhau) || matKhau.Length is < 6 or > 200)
+            throw new ValidationException("Mật khẩu phải từ 6 đến 200 ký tự, không chỉ khoảng trắng.");
         if (cccd.Length != 12 || !cccd.All(char.IsAsciiDigit))
             throw new ValidationException("CCCD phải gồm đúng 12 chữ số.");
-        if (!DateOnly.TryParse(ngaySinhStr, out var ngaySinh) || ngaySinh >= DateOnly.FromDateTime(DateTime.Today))
-            throw new ValidationException("Ngày sinh phải là ngày trong quá khứ.");
-        if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(c => char.IsAsciiDigit(c) || c == '+'))
+        if (!DateOnly.TryParse(ngaySinhStr, out var ngaySinh) || ngaySinh.Year < 1000 || ngaySinh >= DateOnly.FromDateTime(DateTime.Today))
+            throw new ValidationException("Ngày sinh phải từ năm 1000 và là ngày trong quá khứ.");
+        if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(char.IsAsciiDigit))
             throw new ValidationException("Số điện thoại không hợp lệ.");
 
         var email = session is null ? EmailAddress.Normalize(AccountService.GetString(data, "email")) : null;
@@ -118,13 +125,17 @@ public sealed class TenantService
         var sdt = AccountService.GetString(data, "soDienThoai") ?? throw new ValidationException("Thiếu số điện thoại.");
         var queQuan = AccountService.GetString(data, "queQuan")?.Trim() ?? throw new ValidationException("Thiếu quê quán.");
         var noiLamViec = AccountService.GetString(data, "noiLamViec");
-        if (string.IsNullOrWhiteSpace(hoTen) || string.IsNullOrWhiteSpace(queQuan))
-            throw new ValidationException("Họ tên và quê quán không được rỗng.");
+        if (string.IsNullOrWhiteSpace(hoTen) || hoTen.Length > 100)
+            throw new ValidationException("Họ tên phải từ 1 đến 100 ký tự.");
+        if (string.IsNullOrWhiteSpace(queQuan) || queQuan.Length > 200)
+            throw new ValidationException("Quê quán phải từ 1 đến 200 ký tự.");
+        if (noiLamViec?.Length > 200)
+            throw new ValidationException("Nơi làm việc tối đa 200 ký tự.");
         if (cccd.Length != 12 || !cccd.All(char.IsAsciiDigit))
             throw new ValidationException("CCCD phải gồm đúng 12 chữ số.");
-        if (!DateOnly.TryParse(ngaySinhText, out var ngaySinh) || ngaySinh >= DateOnly.FromDateTime(DateTime.Today))
-            throw new ValidationException("Ngày sinh phải là ngày trong quá khứ.");
-        if (sdt.Length < 9 || sdt.Length > 15 || !sdt.All(c => char.IsAsciiDigit(c) || c == '+'))
+        if (!DateOnly.TryParse(ngaySinhText, out var ngaySinh) || ngaySinh.Year < 1000 || ngaySinh >= DateOnly.FromDateTime(DateTime.Today))
+            throw new ValidationException("Ngày sinh phải từ năm 1000 và là ngày trong quá khứ.");
+        if (sdt.Length < 9 || sdt.Length > 15 || !sdt.All(char.IsAsciiDigit))
             throw new ValidationException("Số điện thoại không hợp lệ.");
         if (await _repo.ScalarCountAsync("SELECT COUNT(*) FROM ho_so_khach_thue WHERE cccd=@c AND tai_khoan_id<>@id", new { c = cccd, id }) > 0)
             throw new ValidationException("Số CCCD đã được đăng ký.");
@@ -154,8 +165,8 @@ public sealed class TenantService
         {
             if (session.VaiTro != VaiTroNguoiDung.ChuTro)
                 throw new NotFoundOrDeniedException();
-            if (resetPassword.Length < 6)
-                throw new ValidationException("Mật khẩu mới phải có ít nhất 6 ký tự.");
+            if (string.IsNullOrWhiteSpace(resetPassword) || resetPassword.Length is < 6 or > 200)
+                throw new ValidationException("Mật khẩu mới phải từ 6 đến 200 ký tự, không chỉ khoảng trắng.");
         }
         await _repo.UpdateProfileAsync(id, hoTen, cccd, ngaySinh, sdt, queQuan, noiLamViec, tamTru,
             phongId == currentRoom ? null : phongId, session.TaiKhoanId,

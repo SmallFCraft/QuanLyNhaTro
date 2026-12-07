@@ -30,8 +30,8 @@ test('Bảng thuê gửi đúng lịch đã xác nhận vào hợp đồng chờ
   Object.assign(ctx, { window: {}, toast() {},
     openModal: value => { form = value; }, esc: s => String(s ?? ''), fmtMoney: String, fmtDate: String });
   ctx.window.bridge = { call: async (action, data) => { calls.push({ action, data });
-    if (action === 'DAT_LICH_LAY') return [{ datLichId: 12, phongId: 5, taiKhoanId: 9, soPhong: 'T1', daXacNhan: true }];
-    if (action === 'PHONG_LAY_TAT_CA') return [{ id: 5, giaThue: 1000000 }];
+    if (action === 'DAT_LICH_LAY') return [{ datLichId: 12, phongId: 5, taiKhoanId: 9, soPhong: 'T1', soNguoi: 2, daXacNhan: true }];
+    if (action === 'PHONG_LAY_TAT_CA') return [{ id: 5, giaThue: 1000000, soNguoiToiDa: 3 }];
     if (action === 'HOP_DONG_TAO') return { hopDongId: 7, phienBanDieuKhoan: 1 };
     return [];
   } };
@@ -39,13 +39,40 @@ test('Bảng thuê gửi đúng lịch đã xác nhận vào hợp đồng chờ
   runInNewContext(read('shared/js/rental-workflow.js'), ctx);
   await ctx.window.RentalWorkflow.create(12);
   assert.ok(form);
-  await form.onSubmit({ ngayBatDau: '2026-12-01', ngayKetThuc: '2027-12-01', giaThue: '1000000', tienCoc: '0' });
+  await form.onSubmit({ ngayBatDau: '2026-12-01', ngayKetThuc: '2027-12-01', giaThue: '1000000', tienCoc: '0', soNguoi: '2' });
   const payload = calls.find(c => c.action === 'HOP_DONG_TAO').data;
   assert.equal(payload.datLichId, 12);
   assert.equal(payload.nguoiDaiDienId, 9);
+  assert.equal(payload.soNguoi, 2);
   assert.equal(payload.trangThai, 'ChoNhanPhong');
   assert.match(payload.dieuKhoan, /Giá thuê.*1\.000\.000/);
   assert.ok(!calls.some(c => c.action === 'HOP_DONG_SINH_QR'));
+});
+
+test('Số người trong hợp đồng không vượt sức chứa phòng', async () => {
+  const calls = [];
+  let form;
+  const { ctx } = codeDialogContext();
+  Object.assign(ctx, { window: {}, toast() {},
+    openModal: value => { form = value; }, esc: s => String(s ?? ''), fmtMoney: String, fmtDate: String });
+  ctx.window.bridge = { call: async (action, data) => { calls.push({ action, data });
+    if (action === 'DAT_LICH_LAY') return [{ datLichId: 12, phongId: 5, taiKhoanId: 9, soPhong: 'T1', soNguoi: 2, daXacNhan: true }];
+    if (action === 'PHONG_LAY_TAT_CA') return [{ id: 5, giaThue: 1000000, soNguoiToiDa: 2 }];
+    return [];
+  } };
+  runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+  await ctx.window.RentalWorkflow.create(12);
+  await assert.rejects(
+    form.onSubmit({ ngayBatDau: '2026-12-01', ngayKetThuc: '2027-12-01', giaThue: '1000000', tienCoc: '0', soNguoi: '3' }),
+    /sức chứa|Số người/);
+  assert.ok(!calls.some(c => c.action === 'HOP_DONG_TAO'));
+});
+
+test('Trang đặt lịch công khai hỏi số người dự kiến và gửi kèm khi đặt', () => {
+  const html = read('datlich.html');
+  assert.match(html, /id="bookSoNguoi"/);
+  assert.match(html, /Số người dự kiến/);
+  assert.match(html, /KHACH_THUE_DAT_LICH[\s\S]{0,160}soNguoi/);
 });
 
 function tenant(contract, bookings = [], rooms = []) {
@@ -160,7 +187,7 @@ test('Chủ trọ thêm hồ sơ không gửi phòng hoặc công khai mật kh�
 
 
 test('Đặt lịch mở modal chọn phòng và hẹn giờ, không gửi danh tính tài khoản từ form', async () => {
-  const { ctx, calls } = tenant(null, [], [{ phongId: 5, soPhong: 'A101', tenKhu: 'Khu A', giaThue: 2000000 }]);
+  const { ctx, calls } = tenant(null, [], [{ phongId: 5, soPhong: 'A101', tenKhu: 'Khu A', giaThue: 2000000, soNguoiToiDa: 3 }]);
   let form, payload;
   ctx.openModal = value => { form = value; };
   const call = ctx.window.bridge.call;
@@ -175,7 +202,8 @@ test('Đặt lịch mở modal chọn phòng và hẹn giờ, không gửi danh 
   assert.match(room.options[0].label, /Khu A.*A101/);
   assert.ok(form.fields.some(f => f.name === 'thoiGian' && f.type === 'datetime-local'));
   assert.equal(form.fields.find(f => f.name === 'email').value, 'own@example.test');
-  await form.onSubmit({ email: 'book@example.test', phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
+  await form.onSubmit({ soNguoi: '2', email: 'book@example.test', phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
+  assert.equal(payload.soNguoi, 2);
   assert.equal(payload.email, 'book@example.test');
   assert.equal(payload.phongId, 5);
   assert.equal(payload.taiKhoanId, undefined);

@@ -35,6 +35,10 @@ public sealed class HopDongService
         if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy))
             throw new NotFoundOrDeniedException();
         var phongId = AccountService.GetInt(data, "phongId");
+        var soNguoi = 1;
+        if (data.TryGetProperty("soNguoi", out var count) &&
+            (count.ValueKind != JsonValueKind.Number || !count.TryGetInt32(out soNguoi)))
+            throw new ValidationException("Số người phải là số nguyên.");
         var nguoiDaiDienId = AccountService.GetInt(data, "nguoiDaiDienId");
         var datLichId = AccountService.GetOptionalInt(data, "datLichId");
         var ngayBatDauStr = AccountService.GetString(data, "ngayBatDau") ?? throw new ValidationException("Thiếu ngày bắt đầu.");
@@ -60,6 +64,8 @@ public sealed class HopDongService
         var phong = await _rooms.RoomByIdAsync(phongId) ?? throw new NotFoundOrDeniedException();
         if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId != Convert.ToInt32(phong["khu_tro_id"]))
             throw new NotFoundOrDeniedException();
+        if (soNguoi < 1 || soNguoi > Convert.ToInt32(phong["so_nguoi_toi_da"]))
+            throw new ValidationException("Số người phải từ 1 đến sức chứa phòng.");
         var phongStatus = (string)phong["trang_thai"]!;
         if (phongStatus != "Trong")
         {
@@ -86,7 +92,7 @@ public sealed class HopDongService
         var hetHanMa = DateOnly.FromDateTime(DateTime.Today).AddDays(7);
         var (hopDongId, _) = await _repo.TaoHopDongAsync(
             phongId, nguoiDaiDienId, ngayBatDau, ngayKetThuc,
-            giaThue, tienCoc, trangThai, ghiChu, hetHanMa, session.TaiKhoanId, datLichId);
+            giaThue, tienCoc, trangThai, ghiChu, hetHanMa, session.TaiKhoanId, datLichId, soNguoi);
         if (trangThai == "ChoNhanPhong")
             await _repo.TaoDieuKhoanAsync(hopDongId, dieuKhoan!, session.TaiKhoanId, DateTime.Now.AddDays(7));
         return new { hopDongId, phienBanDieuKhoan = trangThai == "ChoNhanPhong" ? 1 : (int?)null };
@@ -227,6 +233,7 @@ public sealed class HopDongService
                 ngayBatDau = Convert.ToDateTime(r["ngay_bat_dau"]).ToString("yyyy-MM-dd"),
                 ngayKetThuc = Convert.ToDateTime(r["ngay_ket_thuc"]).ToString("yyyy-MM-dd"),
                 giaThue = Convert.ToDecimal(r["gia_thue"]),
+                soNguoi = Convert.ToInt32(r["so_nguoi"]),
                 tienCoc = coc,
                 trangThai = (string)r["trang_thai"]!,
                 ghiChu = r["ghi_chu"] as string,

@@ -41,6 +41,11 @@ public sealed partial class Form1 : Form
         await _web.EnsureCoreWebView2Async();
 
         var wwwroot = FindWwwroot();
+        // WebView2 ở đây chỉ là khung hiển thị giao diện: dòng dưới ánh xạ tên
+        // "app.quanlytro.local" tới thư mục wwwroot trên ổ đĩa — KHÔNG có máy chủ
+        // web, KHÔNG mở socket HTTP/HTTPS, KHÔNG có lưu lượng mạng. Mọi dữ liệu
+        // client <-> server đều đi qua TCP thuần (Bridge/TcpClient, cổng 8888).
+        // NavigationStarting bên dưới chặn mọi điều hướng ra ngoài tên miền local này.
         _web.CoreWebView2.SetVirtualHostNameToFolderMapping(
             "app.quanlytro.local", wwwroot, CoreWebView2HostResourceAccessKind.Allow);
         _web.CoreWebView2.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);

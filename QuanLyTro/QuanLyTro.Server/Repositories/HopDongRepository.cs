@@ -31,7 +31,7 @@ public sealed class HopDongRepository
     public Task<List<Dictionary<string, object?>>> GetAllAsync(int? khuTroId) =>
         _db.QueryAsync(
             @"SELECT hd.id, hd.phong_id, hd.nguoi_dai_dien_id, hd.ngay_bat_dau, hd.ngay_ket_thuc,
-                     hd.gia_thue, hd.tien_coc, hd.trang_thai, hd.ghi_chu,
+                     hd.gia_thue, hd.tien_coc, hd.trang_thai, hd.ghi_chu, hd.so_nguoi,
                      p.so_phong, p.khu_tro_id, tk.ho_ten AS ten_nguoi_dai_dien
               FROM hop_dong hd
               JOIN phong p ON p.id = hd.phong_id
@@ -111,7 +111,7 @@ public sealed class HopDongRepository
     /// <summary>Tạo hợp đồng + mã nhận phòng PIN trong 1 transaction, nguyên tử.</summary>
     public async Task<(int HopDongId, string? Pin)> TaoHopDongAsync(
         int phongId, int nguoiDaiDienId, DateOnly ngayBatDau, DateOnly ngayKetThuc,
-        decimal giaThue, decimal tienCoc, string trangThai, string? ghiChu, DateOnly hetHanMa, int nguoiThucHienId, int? datLichId = null)
+        decimal giaThue, decimal tienCoc, string trangThai, string? ghiChu, DateOnly hetHanMa, int nguoiThucHienId, int? datLichId = null, int soNguoi = 1)
     {
         var (conn, tx) = await _db.BeginAsync();
         try
@@ -130,6 +130,8 @@ public sealed class HopDongRepository
                 capacity = reader.GetInt32(1);
                 await reader.CloseAsync();
             }
+            if (soNguoi < 1 || soNguoi > capacity)
+                throw new ValidationException("Số người phải từ 1 đến sức chứa phòng.");
             await using (var open = conn.CreateCommand())
             {
                 open.Transaction = tx;
@@ -179,8 +181,8 @@ public sealed class HopDongRepository
             {
                 cmd.Transaction = tx;
                 cmd.CommandText = @"INSERT INTO hop_dong
-                    (phong_id, nguoi_dai_dien_id, ngay_bat_dau, ngay_ket_thuc, gia_thue, tien_coc, trang_thai, ghi_chu, dat_lich_id)
-                    VALUES (@p, @n, @bd, @kt, @g, @c, @t, @gc, @booking)";
+                    (phong_id, nguoi_dai_dien_id, ngay_bat_dau, ngay_ket_thuc, gia_thue, tien_coc, trang_thai, ghi_chu, dat_lich_id, so_nguoi)
+                    VALUES (@p, @n, @bd, @kt, @g, @c, @t, @gc, @booking, @count)";
                 cmd.Parameters.AddWithValue("@p", phongId);
                 cmd.Parameters.AddWithValue("@n", nguoiDaiDienId);
                 cmd.Parameters.AddWithValue("@bd", ngayBatDau.ToDateTime(TimeOnly.MinValue));
@@ -190,6 +192,7 @@ public sealed class HopDongRepository
                 cmd.Parameters.AddWithValue("@t", trangThai);
                 cmd.Parameters.AddWithValue("@gc", (object?)ghiChu ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@booking", (object?)datLichId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@count", soNguoi);
                 await cmd.ExecuteNonQueryAsync();
                 hopDongId = (int)cmd.LastInsertedId;
             }
@@ -214,7 +217,7 @@ public sealed class HopDongRepository
         var (conn, tx) = await _db.BeginAsync();
         try
         {
-            int hopDongId, phongId;
+            int hopDongId, phongId, soNguoi;
             await using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
@@ -247,9 +250,9 @@ public sealed class HopDongRepository
             await using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = "SELECT id FROM hop_dong WHERE id=@h FOR UPDATE";
+                cmd.CommandText = "SELECT so_nguoi FROM hop_dong WHERE id=@h FOR UPDATE";
                 cmd.Parameters.AddWithValue("@h", hopDongId);
-                await cmd.ExecuteScalarAsync();
+                soNguoi = Convert.ToInt32(await cmd.ExecuteScalarAsync());
                 cmd.CommandText = @"SELECT id FROM ma_nhan_phong
                     WHERE hop_dong_id=@h AND da_su_dung=0 AND het_han>=@today
                       AND ((ma_qr_token_hash=@hash AND @isQr=1) OR (ma_pin_hash=@hash AND @isQr=0)) FOR UPDATE";
@@ -271,6 +274,8 @@ public sealed class HopDongRepository
                 room.Parameters.AddWithValue("@p", phongId);
                 var capacity = await room.ExecuteScalarAsync();
                 if (capacity is null) throw new BusinessRuleException("Phòng không còn sẵn sàng bàn giao.");
+                if (soNguoi > Convert.ToInt32(capacity))
+                    throw new BusinessRuleException("Sức chứa phòng đã giảm so với số người trong hợp đồng.");
                 await using var count = conn.CreateCommand();
                 count.Transaction = tx;
                 count.CommandText = "SELECT COUNT(*) FROM ho_so_khach_thue WHERE phong_id=@p";

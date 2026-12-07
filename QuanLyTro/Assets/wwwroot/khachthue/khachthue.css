@@ -132,7 +132,7 @@
 .cur { font-size: 18px; }
 .pay-card { min-width: 0; }
 .pay-body { display: flex; flex-wrap: wrap; gap: 19px; align-items: flex-start; }
-.pay-qr-img { display: block; width: 150px; max-width: 100%; height: auto; padding: 5px; margin-inline: auto; background: #fff; border: 1px solid var(--tenant-line); border-radius: 12px; }
+.pay-qr-img { display: block; width: 170px; max-width: 100%; height: auto; margin-inline: auto; border-radius: 10px; box-shadow: 0 8px 22px rgba(30, 58, 138, .16); }
 .pay-info { flex: 1 1 190px; min-width: 0; }
 .pay-row { display: flex; justify-content: space-between; align-items: baseline; gap: 15px; padding-block: 9px; font-size: 12px; border-bottom: 1px solid var(--tenant-line); }
 .pay-row > span { color: var(--tenant-muted); flex-shrink: 0; }
@@ -308,7 +308,7 @@ body.tenant-page #modal-root > .toast { animation: tenant-toast-in .25s cubic-be
   .tenant-bill-art { width: 225px; right: -75px; }
   .tenant-page .tenant-bill-amount { font-size: 30px; }
   .tenant-payment-grid { grid-template-columns: 1fr; }
-  .pay-qr-img { width: 180px; }
+  .pay-qr-img { width: 190px; }
   .tenant-checkin-layout { gap: 25px; }
   .tenant-page .kpis { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .tenant-page .kpi { margin-block: 10px; }
