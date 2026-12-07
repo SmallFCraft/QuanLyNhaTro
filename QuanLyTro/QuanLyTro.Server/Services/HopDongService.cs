@@ -17,17 +17,19 @@ public sealed class HopDongService
     private readonly HopDongRepository _repo;
     private readonly RoomRepository _rooms;
     private readonly TenantRepository _tenants;
-    private static readonly object _nhanPhongLock = new();
+    private readonly TimeProvider _clock;
+    private readonly object _nhanPhongLock = new();
     // ponytail: lockout nhận phòng in-memory theo taiKhoanId; Redis/kỷ lục bền khi cần cluster
-    private static readonly Dictionary<int, (int Count, DateTimeOffset LockUntil)> _nhanPhongFails = new();
+    private readonly Dictionary<int, (int Count, DateTimeOffset LockUntil)> _nhanPhongFails = new();
     private const int MaxNhanPhongFails = 5;
     private static readonly TimeSpan NhanPhongLockDuration = TimeSpan.FromMinutes(1);
 
-    public HopDongService(HopDongRepository repo, RoomRepository rooms, TenantRepository tenants)
+    public HopDongService(HopDongRepository repo, RoomRepository rooms, TenantRepository tenants, TimeProvider? clock = null)
     {
         _repo = repo;
         _rooms = rooms;
         _tenants = tenants;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<object> CreateAsync(SessionInfo session, JsonElement data)
@@ -129,7 +131,7 @@ public sealed class HopDongService
         // lockout đoán mã: 5 sai liên tiếp trong 1 phút → khóa 1 phút (pattern AuthenticationService)
         lock (_nhanPhongLock)
         {
-            var now = DateTimeOffset.UtcNow;
+            var now = _clock.GetUtcNow();
             if (_nhanPhongFails.TryGetValue(session.TaiKhoanId, out var f) && f.LockUntil > now)
                 throw new BusinessRuleException("Nhập mã sai quá nhiều lần, thử lại sau 1 phút.");
         }
@@ -139,14 +141,18 @@ public sealed class HopDongService
         {
             lock (_nhanPhongLock)
             {
-                var now = DateTimeOffset.UtcNow;
-                // đếm tiếp chuỗi sai đang chạy (chưa bị khóa); sau 5 lần sai liên tiếp khóa 1 phút
-                var count = _nhanPhongFails.TryGetValue(session.TaiKhoanId, out var prev) && prev.LockUntil <= now
-                    ? prev.Count + 1
-                    : 1;
-                _nhanPhongFails[session.TaiKhoanId] = count >= MaxNhanPhongFails
-                    ? (count, now.Add(NhanPhongLockDuration))
-                    : (count, DateTimeOffset.MinValue);
+                var now = _clock.GetUtcNow();
+                if (!_nhanPhongFails.TryGetValue(session.TaiKhoanId, out var prev) || prev.LockUntil <= now)
+                {
+                    // Sau khi hết hạn khóa (LockUntil != MinValue) phải reset bộ đếm về 1;
+                    // chỉ cộng dồn khi đang trong chuỗi sai chưa bị khóa.
+                    var count = prev.LockUntil == DateTimeOffset.MinValue && prev.Count > 0
+                        ? prev.Count + 1
+                        : 1;
+                    _nhanPhongFails[session.TaiKhoanId] = count >= MaxNhanPhongFails
+                        ? (count, now.Add(NhanPhongLockDuration))
+                        : (count, DateTimeOffset.MinValue);
+                }
             }
             throw new BusinessRuleException("Mã nhận phòng sai, đã hết hạn hoặc đã được sử dụng.");
         }
