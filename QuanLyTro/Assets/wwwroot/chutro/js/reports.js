@@ -1,51 +1,73 @@
 // ChuTro "Thống kê" tab — KPI + biểu đồ + xuất tạm trú (US-04/18/19, US-08).
-// Dùng esc/fmtMoney/toast (ui.js) và toBillingMonth (js/utils.js).
+// Dùng esc/fmtMoney/toast (ui.js) và toBillingMonth/currentBillingMonth (js/utils.js).
 const repEl = id => document.getElementById(id);
 
-// KPI trong index.html không có id ổn định → lấy theo thứ tự thẻ (đã thu, còn nợ, lấp đầy).
-function reportKpiVals() {
-  return [...document.querySelectorAll('#tab-reports .kpis .kpi .val')];
+// Bộ chọn kỳ: 12 tháng gần nhất tính tới kỳ đang chọn. Trước đây HTML cứng 09/2026, 08/2026.
+function fillReportMonths() {
+  const sel = repEl('rep-month');
+  if (!sel) return '';
+  const current = toBillingMonth(sel.value) || currentBillingMonth();
+  sel.innerHTML = lastMonths(current, 12).reverse()
+    .map(m => `<option value="${toMonthText(m)}">${toMonthText(m)}</option>`).join('');
+  sel.value = toMonthText(current);
+  return current;
 }
 
 async function loadReports() {
-  const month = toBillingMonth(repEl('rep-month')?.value);
+  const month = fillReportMonths() || currentBillingMonth();
   try {
     const summary = await window.bridge.call('BAO_CAO_TONG_QUAN', { kyCuoc: month }) || {};
-    fillReportKpis(summary);
+    fillReportKpis(summary, month);
     await renderChartbar(month);
   } catch (err) {
     toast(err.message, 'err');
   }
 }
 
-function fillReportKpis(s) {
-  const vals = reportKpiVals();
+function fillReportKpis(s, month) {
   const phong = Number(s.tongSoPhong ?? s.totalRooms) || 0;
   const daThue = Number(s.phongDaThue ?? s.rentedRooms) || 0;
   const fill = phong > 0 ? Math.round(daThue / phong * 100) : 0;
-  const texts = [
-    `${fmtMoney(s.soTienDaThu ?? s.paidAmount)} đ`,
-    `${fmtMoney(s.soTienChuaThu ?? s.unpaidAmount)} đ`,
-    `${fill}%`
-  ];
-  vals.slice(0, 3).forEach((el, i) => { el.textContent = texts[i]; });
+  const label = repEl('rep-paid-label');
+  if (label) label.textContent = `Đã thu ${toMonthText(month)}`;
+  const money = v => `${fmtMoney(v)} <span style="font-size:11px;font-weight:400;color:var(--muted)">đ</span>`;
+  const paid = repEl('rep-paid');
+  const unpaid = repEl('rep-unpaid');
+  const fillEl = repEl('rep-fill');
+  if (paid) paid.innerHTML = money(s.soTienDaThu ?? s.paidAmount);
+  if (unpaid) unpaid.innerHTML = money(s.soTienChuaThu ?? s.unpaidAmount);
+  if (fillEl) fillEl.textContent = `${fill}%`;
   const meter = document.querySelector('#tab-reports .kpi .meter i');
   if (meter) meter.style.width = `${fill}%`;
 }
 
-// US-19: server chỉ trả 1 kỳ → client hỏi 4 kỳ gần nhất và vẽ cột theo tỷ lệ đã thu lớn nhất.
+// US-19: server chỉ trả 1 kỳ → client hỏi 4 kỳ gần nhất, vẽ cột theo tỷ lệ đã thu lớn nhất.
+// Bảng tổng hợp bên dưới dựng từ cùng dữ liệu; trước đây là các dòng HTML cứng 09/2026, 08/2026.
 async function renderChartbar(month) {
   const bar = document.querySelector('#tab-reports .chartbar');
-  if (!bar) return;
+  const tbody = repEl('rep-table-body');
   const months = lastMonths(month, 4);
   const sums = await Promise.all(months.map(m =>
     window.bridge.call('BAO_CAO_TONG_QUAN', { kyCuoc: m }).catch(() => null)));
   const paids = sums.map(s => Number(s?.soTienDaThu ?? s?.paidAmount) || 0);
+  const unpaids = sums.map(s => Number(s?.soTienChuaThu ?? s?.unpaidAmount) || 0);
   const max = Math.max(...paids, 1);
-  bar.innerHTML = months.map((m, i) => `
-    <div class="b ${m === month ? 'on' : ''}" style="height:${Math.round(paids[i] / max * 100)}%">
-      <i>${fmtMoney(paids[i])}</i><b>${esc(m.slice(5))}</b>
-    </div>`).join('');
+  if (bar) {
+    bar.innerHTML = months.map((m, i) => `
+      <div class="b ${m === month ? 'on' : ''}" style="height:${Math.max(2, Math.round(paids[i] / max * 100))}%"
+        title="${toMonthText(m)}: ${fmtMoney(paids[i])} đ">
+        <i>${fmtMoney(paids[i])}</i><b>${esc(m.slice(5))}</b>
+      </div>`).join('');
+  }
+  if (!tbody) return;
+  let totalPaid = 0;
+  let totalUnpaid = 0;
+  const rows = months.map((m, i) => ({ m, paid: paids[i], unpaid: unpaids[i] })).reverse();
+  tbody.innerHTML = rows.map(r => {
+    totalPaid += r.paid;
+    totalUnpaid += r.unpaid;
+    return `<tr><td class="mono">${toMonthText(r.m)}</td><td class="num">${fmtMoney(r.paid)}</td><td class="num ${r.unpaid ? 'due-red' : ''}">${fmtMoney(r.unpaid)}</td><td class="num">${fmtMoney(r.paid + r.unpaid)}</td></tr>`;
+  }).join('') + `<tr style="font-weight:700"><td>Tổng</td><td class="num">${fmtMoney(totalPaid)}</td><td class="num ${totalUnpaid ? 'due-red' : ''}">${fmtMoney(totalUnpaid)}</td><td class="num">${fmtMoney(totalPaid + totalUnpaid)}</td></tr>`;
 }
 
 // `yyyy-MM` lùi n tháng (mốc cuối là tháng đang chọn).
