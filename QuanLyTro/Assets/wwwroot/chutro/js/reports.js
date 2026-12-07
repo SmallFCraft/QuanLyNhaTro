@@ -68,7 +68,7 @@ async function exportResidenceCsv() {
   try {
     const rows = await window.bridge.call('XUAT_HO_SO_TAM_TRU', {}) || [];
     const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const csv = ['Họ tên,Ngày sinh,CCCD,Quê quán,Số phòng']
+    const csv = ['Họ tên,Ngày sinh,CCCD,Quê quán,Mã số phòng']
       .concat(rows.map(r => [r.hoTen, fmtDateOnly(r.ngaySinh), r.cccd, r.queQuan ?? r.que_quan, r.soPhong]
         .map(cell).join(',')))
       .join('\r\n');

@@ -139,7 +139,7 @@ async function addRoom() {
     title: 'Thêm phòng mới',
     fields: [
       { name: 'khuTroId', label: 'Khu trọ', type: 'select', value: String(khuTros[0].id), options: khuTros.map(k => ({ value: String(k.id), label: k.tenKhuTro })) },
-      { name: 'soPhong', label: 'Số phòng', type: 'text', required: true },
+      { name: 'soPhong', label: 'Mã số phòng', type: 'text', required: true },
       { name: 'giaThue', label: 'Giá thuê (đ)', type: 'number', required: true },
       { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: '2', required: true },
       { name: 'moTa', label: 'Mô tả', type: 'text' }
@@ -168,7 +168,7 @@ function editRoom(id) {
   openModal({
     title: 'Sửa phòng ' + r.soPhong,
     fields: [
-      { name: 'soPhong', label: 'Số phòng', type: 'text', value: r.soPhong, required: true },
+      { name: 'soPhong', label: 'Mã số phòng', type: 'text', value: r.soPhong, required: true },
       { name: 'giaThue', label: 'Giá thuê (đ)', type: 'number', value: gia, required: true },
       { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: r.soNguoiToiDa, required: true },
       { name: 'trangThai', label: 'Trạng thái', type: 'select', value: st, options: [

@@ -33,7 +33,7 @@ async function exportResidence() {
     toast('Không có bản ghi phù hợp bộ lọc để xuất.', 'info');
     return;
   }
-  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Số phòng', 'Trạng thái'];
+  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Trạng thái'];
   const rows = pending.map(t => [
     t.hoTen || '',
     fmtDateOnly(t.ngaySinh),
