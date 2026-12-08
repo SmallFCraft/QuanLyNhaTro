@@ -14,6 +14,12 @@ namespace QuanLyTro.Server.Services;
 public sealed class BaoCaoService
 {
     private static readonly Regex KyCuocRegex = new(@"^\d{4}-(0[1-9]|1[0-2])$", RegexOptions.Compiled);
+    // Hóa đơn cũ không có ngày đóng vẫn được ghi nhận ở kỳ hóa đơn.
+    private const string ThangThuSql = "COALESCE(DATE_FORMAT(hd.ngay_dong, '%Y-%m'), hd.ky_cuoc)";
+    private const string ThuTrongKySql = $@"hd.trang_thai='DaThu'
+        AND (@tu IS NULL OR {ThangThuSql} >= @tu)
+        AND (@den IS NULL OR {ThangThuSql} <= @den)";
+    private const string HoaDonTrongKySql = "(@tu IS NULL OR hd.ky_cuoc >= @tu) AND (@den IS NULL OR hd.ky_cuoc <= @den)";
     private readonly Database _db;
 
     public BaoCaoService(Database db) => _db = db;
@@ -23,16 +29,22 @@ public sealed class BaoCaoService
         if (session.VaiTro != VaiTroNguoiDung.ChuTro)
             throw new NotFoundOrDeniedException(); // fail-safe thêm tầng 2
 
-        var tuThang = AccountService.GetString(data, "tuThang");
-        var denThang = AccountService.GetString(data, "denThang");
-        var kyCuoc = AccountService.GetString(data, "kyCuoc");
+        string? DocThang(string ten)
+        {
+            var thang = AccountService.GetString(data, ten);
+            if (string.IsNullOrWhiteSpace(thang)) return null;
+            if (!KyCuocRegex.IsMatch(thang)) throw new ValidationException($"{ten} phải theo định dạng yyyy-MM.");
+            return thang;
+        }
 
-        if (!string.IsNullOrWhiteSpace(tuThang) && !KyCuocRegex.IsMatch(tuThang))
-            throw new ValidationException("tuThang phải theo định dạng yyyy-MM.");
-        if (!string.IsNullOrWhiteSpace(denThang) && !KyCuocRegex.IsMatch(denThang))
-            throw new ValidationException("denThang phải theo định dạng yyyy-MM.");
-        if (!string.IsNullOrWhiteSpace(kyCuoc) && !KyCuocRegex.IsMatch(kyCuoc))
-            throw new ValidationException("kyCuoc phải theo định dạng yyyy-MM.");
+        var tuThang = DocThang("tuThang");
+        var denThang = DocThang("denThang");
+        var kyCuoc = DocThang("kyCuoc");
+        if (kyCuoc != null)
+        {
+            if (tuThang == null || string.CompareOrdinal(tuThang, kyCuoc) < 0) tuThang = kyCuoc;
+            if (denThang == null || string.CompareOrdinal(denThang, kyCuoc) > 0) denThang = kyCuoc;
+        }
 
         // KPI phòng
         var phongRows = await _db.QueryAsync(
@@ -62,9 +74,9 @@ public sealed class BaoCaoService
             : 0.0;
 
         // Phòng thủ: bảng hoa_don có thể chưa merge hoặc chưa có dữ liệu → không crash
-        var (tongHoaDonChuaThu, soTienDaThu, soTienChuaThu) = await LayThongKeHoaDonAsync(kyCuoc);
+        var (tongHoaDonChuaThu, soTienDaThu, soTienChuaThu) = await LayThongKeHoaDonAsync(tuThang, denThang);
         var doanhThu6Thang = await LayDoanhThu6ThangAsync(tuThang, denThang);
-        var chiTietHoaDon = await LayChiTietHoaDonAsync(tuThang, denThang, kyCuoc);
+        var chiTietHoaDon = await LayChiTietHoaDonAsync(tuThang, denThang);
         var doanhThuTheoKhu = await LayDoanhThuTheoKhuAsync(tuThang, denThang);
         var hieuSuatQuanLy = await LayHieuSuatQuanLyAsync(tuThang, denThang);
         var duBaoKyToi = await LayDuBaoKyToiAsync();
@@ -95,32 +107,25 @@ public sealed class BaoCaoService
         };
     }
 
-    private async Task<object> LayChiTietHoaDonAsync(string? tuThang, string? denThang, string? kyCuoc)
+    private async Task<object> LayChiTietHoaDonAsync(string? tuThang, string? denThang)
     {
         var rows = await _db.QueryAsync(
-            @"SELECT
-                COUNT(*) AS so_hoa_don,
-                COALESCE(SUM(tong_tien), 0) AS tong_tien_lap,
-                COALESCE(SUM(CASE WHEN trang_thai='DaThu' THEN tien_phong ELSE 0 END), 0) AS phong_da_thu,
-                COALESCE(SUM(CASE WHEN trang_thai='DaThu' THEN tien_dien ELSE 0 END), 0) AS dien_da_thu,
-                COALESCE(SUM(CASE WHEN trang_thai='DaThu' THEN tien_nuoc ELSE 0 END), 0) AS nuoc_da_thu,
-                COALESCE(SUM(CASE WHEN trang_thai='DaThu' THEN phi_khac ELSE 0 END), 0) AS phi_da_thu,
-                COALESCE(SUM(CASE WHEN trang_thai='ChuaThu' THEN tien_phong ELSE 0 END), 0) AS phong_con_no,
-                COALESCE(SUM(CASE WHEN trang_thai='ChuaThu' THEN tien_dien ELSE 0 END), 0) AS dien_con_no,
-                COALESCE(SUM(CASE WHEN trang_thai='ChuaThu' THEN tien_nuoc ELSE 0 END), 0) AS nuoc_con_no,
-                COALESCE(SUM(CASE WHEN trang_thai='ChuaThu' THEN phi_khac ELSE 0 END), 0) AS phi_con_no,
-                COALESCE(SUM(CASE WHEN trang_thai='DaThu' THEN tong_tien ELSE 0 END), 0) AS tong_da_thu,
-                COALESCE(SUM(CASE WHEN trang_thai='ChuaThu' THEN tong_tien ELSE 0 END), 0) AS tong_con_no
-              FROM hoa_don
-              WHERE (@ky IS NULL OR ky_cuoc=@ky)
-                AND (@tu IS NULL OR ky_cuoc>=@tu)
-                AND (@den IS NULL OR ky_cuoc<=@den)",
-            new
-            {
-                ky = string.IsNullOrWhiteSpace(kyCuoc) ? null : kyCuoc,
-                tu = string.IsNullOrWhiteSpace(tuThang) ? null : tuThang,
-                den = string.IsNullOrWhiteSpace(denThang) ? null : denThang
-            });
+            $@"SELECT
+                COALESCE(SUM(CASE WHEN trong_ky THEN 1 ELSE 0 END),0) AS so_hoa_don,
+                COALESCE(SUM(CASE WHEN trong_ky THEN tong_tien ELSE 0 END),0) AS tong_tien_lap,
+                COALESCE(SUM(CASE WHEN da_thu THEN tien_phong ELSE 0 END),0) AS phong_da_thu,
+                COALESCE(SUM(CASE WHEN da_thu THEN tien_dien ELSE 0 END),0) AS dien_da_thu,
+                COALESCE(SUM(CASE WHEN da_thu THEN tien_nuoc ELSE 0 END),0) AS nuoc_da_thu,
+                COALESCE(SUM(CASE WHEN da_thu THEN phi_khac ELSE 0 END),0) AS phi_da_thu,
+                COALESCE(SUM(CASE WHEN trong_ky AND trang_thai='ChuaThu' THEN tien_phong ELSE 0 END),0) AS phong_con_no,
+                COALESCE(SUM(CASE WHEN trong_ky AND trang_thai='ChuaThu' THEN tien_dien ELSE 0 END),0) AS dien_con_no,
+                COALESCE(SUM(CASE WHEN trong_ky AND trang_thai='ChuaThu' THEN tien_nuoc ELSE 0 END),0) AS nuoc_con_no,
+                COALESCE(SUM(CASE WHEN trong_ky AND trang_thai='ChuaThu' THEN phi_khac ELSE 0 END),0) AS phi_con_no,
+                COALESCE(SUM(CASE WHEN da_thu THEN tong_tien ELSE 0 END),0) AS tong_da_thu,
+                COALESCE(SUM(CASE WHEN trong_ky AND trang_thai='ChuaThu' THEN tong_tien ELSE 0 END),0) AS tong_con_no
+              FROM (SELECT hd.*, ({HoaDonTrongKySql}) AS trong_ky, ({ThuTrongKySql}) AS da_thu
+                    FROM hoa_don hd) AS hoa_don",
+            new { tu = tuThang, den = denThang });
         var r = rows.Single();
         return new
         {
@@ -139,43 +144,24 @@ public sealed class BaoCaoService
         };
     }
 
-    private async Task<(int TongChuaThu, long SoTienDaThu, long SoTienChuaThu)> LayThongKeHoaDonAsync(string? kyCuoc)
+    private async Task<(int TongChuaThu, long SoTienDaThu, long SoTienChuaThu)> LayThongKeHoaDonAsync(string? tuThang, string? denThang)
     {
-        try
-        {
-            var tongChuaThu = await _db.ScalarT<int>(
-                "SELECT COUNT(*) FROM hoa_don WHERE trang_thai = 'ChuaThu'");
-
-            var ky = string.IsNullOrWhiteSpace(kyCuoc)
-                ? DateTime.Now.ToString("yyyy-MM")
-                : kyCuoc;
-
-            var rows = await _db.QueryAsync(
-                @"SELECT trang_thai, COALESCE(SUM(tong_tien), 0) AS tong
-                  FROM hoa_don
-                  WHERE ky_cuoc = @ky
-                  GROUP BY trang_thai",
-                new { ky });
-
-            long daThu = 0, chuaThu = 0;
-            foreach (var r in rows)
-            {
-                var st = (string)r["trang_thai"]!;
-                var val = Convert.ToInt64(r["tong"]);
-                if (st == "DaThu") daThu = val;
-                else if (st == "ChuaThu") chuaThu = val;
-            }
-            return (tongChuaThu, daThu, chuaThu);
-        }
-        catch
-        {
-            return (0, 0, 0);
-        }
+        var tongChuaThu = await _db.ScalarT<int>(
+            "SELECT COUNT(*) FROM hoa_don WHERE trang_thai='ChuaThu'");
+        // Shell không truyền bộ lọc vẫn cần KPI của tháng hiện tại.
+        if (tuThang == null && denThang == null)
+            tuThang = denThang = DateTime.Now.ToString("yyyy-MM");
+        var rows = await _db.QueryAsync(
+            $@"SELECT COALESCE(SUM(CASE WHEN {ThuTrongKySql} THEN hd.tong_tien ELSE 0 END),0) AS da_thu,
+                      COALESCE(SUM(CASE WHEN hd.trang_thai='ChuaThu' AND {HoaDonTrongKySql} THEN hd.tong_tien ELSE 0 END),0) AS con_no
+               FROM hoa_don hd", new { tu = tuThang, den = denThang });
+        var r = rows.Single();
+        return (tongChuaThu, Convert.ToInt64(r["da_thu"]), Convert.ToInt64(r["con_no"]));
     }
 
     private async Task<(int KhuTroId, string TenKhuTro, long TongThu, double TyLeLapDay)[]> LayDoanhThuTheoKhuAsync(string? tuThang, string? denThang)
     {
-        var where = "hd.trang_thai='DaThu' AND (@tu IS NULL OR hd.ky_cuoc>=@tu) AND (@den IS NULL OR hd.ky_cuoc<=@den)";
+        var where = ThuTrongKySql;
         var param = new { tu = string.IsNullOrWhiteSpace(tuThang) ? null : tuThang, den = string.IsNullOrWhiteSpace(denThang) ? null : denThang };
         var khuRows = await _db.QueryAsync(
             @"SELECT k.id, k.ten_khu_tro,
@@ -196,10 +182,9 @@ public sealed class BaoCaoService
     private async Task<object[]> LayHieuSuatQuanLyAsync(string? tuThang, string? denThang)
     {
         var rows = await _db.QueryAsync(
-            @"SELECT tk.id, tk.ho_ten,
+            $@"SELECT tk.id, tk.ho_ten,
                      (SELECT COUNT(*) FROM hoa_don hd JOIN phong p ON p.id=hd.phong_id
-                      WHERE hd.nguoi_thu_id=tk.id AND hd.trang_thai='DaThu'
-                        AND (@tu IS NULL OR hd.ky_cuoc>=@tu) AND (@den IS NULL OR hd.ky_cuoc<=@den)) AS so_thu,
+                      WHERE hd.nguoi_thu_id=tk.id AND {ThuTrongKySql}) AS so_thu,
                      (SELECT COUNT(*) FROM chi_so_dien_nuoc cs JOIN phong p ON p.id=cs.phong_id
                       WHERE p.khu_tro_id=tk.khu_tro_id
                         AND (@tu IS NULL OR cs.ky_cuoc>=@tu) AND (@den IS NULL OR cs.ky_cuoc<=@den)) AS so_chi_so,
@@ -231,8 +216,9 @@ public sealed class BaoCaoService
     private async Task<object> LayDuBaoKyToiAsync()
     {
         var rows = await _db.QueryAsync(
-            @"SELECT ky_cuoc, SUM(tong_tien) AS tong FROM hoa_don WHERE trang_thai='DaThu'
-              GROUP BY ky_cuoc ORDER BY ky_cuoc DESC LIMIT 3");
+            $@"SELECT {ThangThuSql} AS thang_thu, SUM(hd.tong_tien) AS tong
+               FROM hoa_don hd WHERE hd.trang_thai='DaThu'
+               GROUP BY thang_thu ORDER BY thang_thu DESC LIMIT 3");
         var vals = rows.Select(r => Convert.ToInt64(r["tong"])).ToArray();
         var avg = vals.Length > 0 ? vals.Sum() / vals.Length : 0;
         return new { giaTri = avg, congThuc = $"Trung bình {vals.Length} kỳ gần nhất: SUM(tổng thu đã thu) / {vals.Length}" };
@@ -240,25 +226,14 @@ public sealed class BaoCaoService
 
     private async Task<object[]> LayDoanhThu6ThangAsync(string? tuThang, string? denThang)
     {
-        // Doanh thu ghi nhận theo tháng nhận tiền (ngay_dong). Dữ liệu cũ thiếu
-        // ngay_dong được fallback về kỳ hóa đơn để không làm mất số liệu lịch sử.
         var rows = await _db.QueryAsync(
-            @"SELECT COALESCE(DATE_FORMAT(ngay_dong, '%Y-%m'), ky_cuoc) AS thang_thu,
-                     COALESCE(SUM(tong_tien), 0) AS tong_thu
-              FROM hoa_don
-              WHERE trang_thai = 'DaThu'
-                AND (@tu IS NULL OR COALESCE(DATE_FORMAT(ngay_dong, '%Y-%m'), ky_cuoc) >= @tu)
-                AND (@den IS NULL OR COALESCE(DATE_FORMAT(ngay_dong, '%Y-%m'), ky_cuoc) <= @den)
-                AND ((@tu IS NOT NULL OR @den IS NOT NULL)
-                     OR COALESCE(DATE_FORMAT(ngay_dong, '%Y-%m'), ky_cuoc) >=
-                        DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 5 MONTH), '%Y-%m'))
-              GROUP BY thang_thu
-              ORDER BY thang_thu ASC",
-            new
-            {
-                tu = string.IsNullOrWhiteSpace(tuThang) ? null : tuThang,
-                den = string.IsNullOrWhiteSpace(denThang) ? null : denThang
-            });
+            $@"SELECT {ThangThuSql} AS thang_thu, COALESCE(SUM(hd.tong_tien),0) AS tong_thu
+               FROM hoa_don hd
+               WHERE {ThuTrongKySql}
+                 AND ((@tu IS NOT NULL OR @den IS NOT NULL)
+                      OR {ThangThuSql} >= DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 5 MONTH), '%Y-%m'))
+               GROUP BY thang_thu ORDER BY thang_thu ASC",
+            new { tu = tuThang, den = denThang });
 
         return rows.Select(r => (object)new
         {

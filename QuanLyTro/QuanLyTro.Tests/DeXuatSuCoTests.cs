@@ -474,6 +474,67 @@ public class DeXuatSuCoTests
     }
 
     [TestMethod]
+    public async Task BaoCao_ThuLechKy_DongBoThangThuVaGiuCongNoTheoKy()
+    {
+        var managerId = await _db.ScalarT<int>("SELECT id FROM tai_khoan WHERE ten_dang_nhap='quanly'");
+        await _db.ExecuteAsync(@"INSERT INTO hoa_don
+            (phong_id, ky_cuoc, tien_phong, tien_dien, tien_nuoc, phi_khac, tong_tien, trang_thai, ngay_dong, nguoi_thu_id)
+            VALUES
+            (@p1,'2026-10',2500000,150000,50000,50000,2750000,'DaThu','2026-11-02 10:00:00',@m),
+            (@p1,'2026-11',1000000,100000,50000,50000,1200000,'DaThu','2026-12-01 00:00:00',@m),
+            (@p1,'2026-12',500000,50000,25000,25000,600000,'DaThu','2026-11-30 23:59:59',@m),
+            (@p2,'2026-09',200000,50000,25000,25000,300000,'DaThu',NULL,@m),
+            (@p2,'2026-10',600000,50000,25000,25000,700000,'ChuaThu',NULL,NULL),
+            (@p2,'2026-11',700000,50000,25000,25000,800000,'ChuaThu',NULL,NULL),
+            (@p2,'2026-12',800000,50000,25000,25000,900000,'ChuaThu',NULL,NULL)",
+            new { p1 = _phong1Id, p2 = _phong2Id, m = managerId });
+
+        var months = new (string Month, long Paid, long Rent, long Electricity, long Water, long Fee,
+            long Debt, long Issued, int Invoices, int Receipts)[]
+        {
+            ("2026-11", 3350000L, 3000000L, 200000L, 75000L, 75000L, 800000L, 2000000L, 2, 2),
+            ("2026-09", 300000L, 200000L, 50000L, 25000L, 25000L, 0L, 300000L, 1, 1),
+            ("2026-10", 0L, 0L, 0L, 0L, 0L, 700000L, 3450000L, 2, 0),
+            ("2026-12", 1200000L, 1000000L, 100000L, 50000L, 50000L, 900000L, 1500000L, 2, 1),
+        };
+        foreach (var month in months)
+        foreach (var filter in new object[]
+        {
+            new { kyCuoc = month.Month },
+            new { tuThang = month.Month, denThang = month.Month },
+        })
+        {
+            var result = await Call(ActionNames.BaoCaoTongQuan, _chuTroToken, filter);
+            Assert.IsTrue(result.Success, result.Message);
+            var report = ToJson(result);
+            var context = JsonSerializer.Serialize(filter);
+            Assert.AreEqual(month.Paid, report.GetProperty("tongDoanhThu").GetInt64(), context);
+            Assert.AreEqual(month.Paid, report.GetProperty("soTienDaThu").GetInt64(), context);
+            Assert.AreEqual(month.Debt, report.GetProperty("soTienChuaThu").GetInt64(), context);
+            Assert.AreEqual(3, report.GetProperty("tongHoaDonChuaThu").GetInt32(), context);
+            var trend = report.GetProperty("doanhThu6Thang").EnumerateArray().ToArray();
+            Assert.AreEqual(month.Paid == 0 ? 0 : 1, trend.Length, context);
+            Assert.AreEqual(month.Paid, trend.Sum(x => x.GetProperty("tongThu").GetInt64()), context);
+            if (trend.Length > 0)
+                Assert.AreEqual(month.Month, trend[0].GetProperty("kyCuoc").GetString(), context);
+            var sites = report.GetProperty("doanhThuTheoKhu").EnumerateArray().ToArray();
+            Assert.AreEqual(month.Paid, sites.Single(x => x.GetProperty("khuTroId").GetInt32() == _khuId).GetProperty("tongThu").GetInt64(), context);
+            Assert.AreEqual(0L, sites.Single(x => x.GetProperty("khuTroId").GetInt32() == _khuB_Id).GetProperty("tongThu").GetInt64(), context);
+            var detail = report.GetProperty("chiTietHoaDon");
+            Assert.AreEqual(month.Paid, detail.GetProperty("tongThu").GetInt64(), context);
+            Assert.AreEqual(month.Rent, detail.GetProperty("tienPhongDaThu").GetInt64(), context);
+            Assert.AreEqual(month.Electricity, detail.GetProperty("tienDienDaThu").GetInt64(), context);
+            Assert.AreEqual(month.Water, detail.GetProperty("tienNuocDaThu").GetInt64(), context);
+            Assert.AreEqual(month.Fee, detail.GetProperty("phiDichVuDaThu").GetInt64(), context);
+            Assert.AreEqual(month.Debt, detail.GetProperty("tongCongNo").GetInt64(), context);
+            Assert.AreEqual(month.Issued, detail.GetProperty("tongTienHoaDon").GetInt64(), context);
+            Assert.AreEqual(month.Invoices, detail.GetProperty("soHoaDon").GetInt32(), context);
+            Assert.AreEqual(month.Receipts, report.GetProperty("hieuSuatQuanLy")[0].GetProperty("soGiaoDichThuTien").GetInt32(), context);
+            Assert.AreEqual(1616666L, report.GetProperty("duBaoKyToi").GetProperty("giaTri").GetInt64(), context);
+        }
+    }
+
+    [TestMethod]
     public void RBAC_MaTranQuyen_M4b_DungTheoSpec()
     {
         var m4bActions = new[]
