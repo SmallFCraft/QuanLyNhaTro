@@ -69,7 +69,7 @@
               <div class="field"><label for="regHoTen">Họ tên *</label><input id="regHoTen" class="input" maxlength="100" placeholder="Nguyễn Văn A" required /></div>
               <div class="field-row">
                 <div class="field"><label for="regNgaySinh">Ngày sinh *</label><input id="regNgaySinh" class="input" type="date" required /></div>
-                <div class="field"><label for="regSdt">Số điện thoại *</label><input id="regSdt" class="input mono" type="tel" inputmode="numeric" autocomplete="tel" maxlength="15" placeholder="09xxxxxxxx" required /></div>
+                <div class="field"><label for="regSdt">Số điện thoại *</label><input id="regSdt" class="input mono" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" aria-describedby="regSdtHint registerError" required /><small id="regSdtHint">Di động 10 số; cố định 11 số, gồm mã vùng. Có thể dùng +84 thay cho số 0 đầu.</small></div>
               </div>
               <div class="field"><label for="regCccd">Số CCCD (12 số, dùng làm tên đăng nhập) *</label><input id="regCccd" class="input mono" maxlength="12" inputmode="numeric" placeholder="12 chữ số" required /></div>
               <div class="field"><label for="regQueQuan">Quê quán *</label><input id="regQueQuan" class="input" maxlength="200" placeholder="Xã/Phường, Quận/Huyện, Tỉnh" required /></div>
@@ -100,6 +100,6 @@
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=7"></script>
   <script src="../shared/js/chrome.js?v=3"></script>
-  <script src="auth.js?v=7"></script>
+  <script src="auth.js?v=8"></script>
 </body>
 </html>

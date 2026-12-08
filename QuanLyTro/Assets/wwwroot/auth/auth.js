@@ -40,7 +40,7 @@ let resendTimer;
 
 function registrationError(id, message) {
   showError('registerError', message);
-  $(id).setAttribute('aria-describedby', id === 'regEmail' ? 'regEmailHint registerError' : 'registerError');
+  $(id).setAttribute('aria-describedby', ['regEmail', 'regSdt'].includes(id) ? `${id}Hint registerError` : 'registerError');
   $(id).setAttribute('aria-invalid', 'true');
   $(id).closest('.field').append($('registerError'));
   errorFields.registerError = $(id);
@@ -54,7 +54,7 @@ function localDate(date = new Date()) {
 function registrationData() {
   const data = {
     HoTen: $('regHoTen').value.trim(), NgaySinh: $('regNgaySinh').value,
-    Cccd: $('regCccd').value.trim(), SoDienThoai: $('regSdt').value.trim(),
+    Cccd: $('regCccd').value.trim(), SoDienThoai: $('regSdt').value.trim().replace(/[ ().-]/g, '').replace(/^\+84/, '0'),
     QueQuan: $('regQueQuan').value.trim(),
     matKhau: $('regMatKhau').value, email: $('regEmail').value.trim()
   };
@@ -64,7 +64,7 @@ function registrationData() {
     [!/^\d{12}$/.test(data.Cccd), 'regCccd', 'Số CCCD phải gồm đúng 12 chữ số.'],
     [!data.NgaySinh, 'regNgaySinh', 'Vui lòng chọn ngày sinh.'],
     [!/^\d{4}-\d{2}-\d{2}$/.test(data.NgaySinh) || data.NgaySinh < '1000-01-01' || !Number.isFinite(Date.parse(data.NgaySinh)) || data.NgaySinh >= localDate(), 'regNgaySinh', 'Ngày sinh phải từ năm 1000 và là ngày trong quá khứ.'],
-    [!/^\d{9,15}$/.test(data.SoDienThoai), 'regSdt', 'Số điện thoại phải gồm 9–15 chữ số.'],
+    [!/^0(?:[35789][0-9]{8}|2[0-9]{9})$/.test(data.SoDienThoai), 'regSdt', 'Số điện thoại không hợp lệ: di động 10 số hoặc cố định 11 số, tính cả số 0 đầu.'],
     [!data.QueQuan, 'regQueQuan', 'Vui lòng nhập quê quán.'],
     [data.QueQuan.length > 200, 'regQueQuan', 'Quê quán tối đa 200 ký tự.'],
     [!data.matKhau.trim(), 'regMatKhau', 'Mật khẩu không được chỉ có khoảng trắng.'],
@@ -196,11 +196,11 @@ document.addEventListener('DOMContentLoaded', () => {
   $('regEmail').addEventListener('input', changeRegistrationEmail);
   $('btnResendCode').addEventListener('click', sendRegistrationCode);
   $('btnChangeEmail').addEventListener('click', () => { changeRegistrationEmail(); $('regEmail').focus(); });
-  // Giữ vị trí con trỏ khi loại ký tự khỏi giữa số điện thoại.
+  // Giữ vị trí con trỏ khi loại ký tự khỏi giữa số CCCD.
   const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
   $('regNgaySinh').min = '1000-01-01';
   $('regNgaySinh').max = localDate(yesterday);
-  for (const id of ['regSdt', 'regCccd']) $(id).addEventListener('input', e => {
+  $('regCccd').addEventListener('input', e => {
     const field = e.target;
     const raw = field.value;
     const digits = raw.replace(/\D/g, '');
