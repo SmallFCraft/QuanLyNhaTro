@@ -95,6 +95,9 @@ public static class DefaultPermissions
         m[VaiTroNguoiDung.NhanVien] = new HashSet<string>(StringComparer.Ordinal)
         {
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
+            ActionNames.PHONG_LAY_TAT_CA,
+            ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
+            ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.HOA_DON_THANH_TOAN,
             ActionNames.LichKiemTraCuaToi,
             // Nhân viên tiếp nhận và xử lý sự cố trong phạm vi phòng được giao.
             ActionNames.DeXuatTao, ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,

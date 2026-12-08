@@ -31,7 +31,6 @@
               <li><button type="button" class="nav-btn" data-tab="khu_tro"><span>Khu trọ</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="phong"><span>Phòng</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="hop_dong"><span>Hợp đồng</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="hoa_don"><span>Hóa đơn</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="de_xuat"><span>Đề xuất</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="su_co"><span>Sự cố</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="tai_khoan"><span>Tài khoản</span></button></li>
@@ -216,28 +215,6 @@
           </div>
         </div>
         </section>
-      </div>
-
-      <!-- INVOICES -->
-<div id="tab-hoa_don" hidden>
-        <div class="toolbar">
-          <label for="inv-month">Kỳ cước</label>
-          <input class="inp" type="month" lang="vi-VN" id="inv-month" onchange="changeInvoicePeriod()">
-          <label for="inv-room">Phòng</label>
-          <select class="inp" id="inv-room" style="width:112px" onchange="loadInvoices()"><option value="">Tất cả</option></select>
-          <span class="spacer"></span>
-          <button class="btn btn-primary btn-sm" id="inv-create-open" onclick="createInvoice()"><i class="fas fa-file-invoice"></i> Lập hóa đơn tháng</button>
-        </div>
-
-        <div class="tblwrap">
-        <table class="tbl">
-          <thead><tr><th>Phòng</th><th class="num">Tiền phòng</th><th class="num">Điện</th><th class="num">Nước</th><th class="num">Khác</th><th class="num">Tổng</th><th>Trạng thái</th><th></th></tr></thead>
-          <tbody id="hoa_don-body">
-            <tr><td colspan="8" style="color:var(--dim)">Đang tải hóa đơn…</td></tr>
-          </tbody>
-        </table>
-        <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span></span></div>
-        </div>
       </div>
 
       <!-- REPORTS -->
@@ -452,63 +429,6 @@
           </div>
         </div>
   </section>
-  <div id="inv-create-holder" hidden>
-    <div class="modal-back" id="inv-create" hidden>
-      <div class="modal invoice-modal" role="dialog" aria-modal="true" aria-labelledby="inv-create-title" aria-describedby="inv-create-status" tabindex="-1">
-        <form class="calc" onsubmit="event.preventDefault(); saveInvoiceReadings(true)" oninput="recalcInvoiceReadings()">
-          <h2 class="modal-hdr" id="inv-create-title">Lập hóa đơn tháng <span id="inv-create-period"></span></h2>
-          <p id="inv-create-status" role="status"></p>
-          <label for="inv-cs-room">Phòng</label>
-          <select class="inp" id="inv-cs-room" onchange="fillInvoiceReadings()"></select>
-          <fieldset id="inv-create-fields" disabled>
-            <legend class="sr-only">Nhập điện nước và phí khác</legend>
-            <div class="inv-reading-grid">
-              <fieldset>
-                <legend>Điện</legend>
-                <label for="inv-cs-elec-old">Chỉ số cũ (kWh)</label>
-                <input class="inp mono" type="number" min="0" step="1" id="inv-cs-elec-old" required>
-                <label for="inv-cs-elec-new">Chỉ số mới (kWh)</label>
-                <input class="inp mono" type="number" min="0" step="1" id="inv-cs-elec-new" required>
-                <label for="inv-cs-elec-rate">Đơn giá điện (đ/kWh)</label>
-                <input class="inp mono" type="number" min="0" step="1" id="inv-cs-elec-rate" required>
-                <output id="inv-cs-elec-total"></output>
-              </fieldset>
-              <fieldset>
-                <legend>Nước</legend>
-                <label for="inv-cs-water-mode">Cách tính nước</label>
-                <select class="inp" id="inv-cs-water-mode" onchange="recalcInvoiceReadings()">
-                  <option value="Khoi">Theo khối (m³)</option>
-                  <option value="Nguoi">Theo người</option>
-                </select>
-                <div id="inv-cs-water-block-khoi">
-                  <label for="inv-cs-water-old">Chỉ số cũ (m³)</label>
-                  <input class="inp mono" type="number" min="0" step="1" id="inv-cs-water-old">
-                  <label for="inv-cs-water-new">Chỉ số mới (m³)</label>
-                  <input class="inp mono" type="number" min="0" step="1" id="inv-cs-water-new">
-                </div>
-                <div id="inv-cs-water-block-nguoi" hidden>
-                  <label for="inv-cs-water-people">Số người dùng nước</label>
-                  <input class="inp mono" type="number" min="1" step="1" id="inv-cs-water-people" value="1">
-                </div>
-                <label id="inv-cs-water-rate-lbl" for="inv-cs-water-rate">Đơn giá nước (đ/m³)</label>
-                <input class="inp mono" type="number" min="0" step="1" id="inv-cs-water-rate" required>
-                <output id="inv-cs-water-total"></output>
-              </fieldset>
-            </div>
-            <label for="inv-cs-fee">Phí khác (đ)</label>
-            <input class="inp mono" type="number" min="0" step="1" id="inv-cs-fee" value="0">
-            <p class="inv-note">Điện và nước hiển thị là tạm tính. Server tính tổng từ tiền phòng, chỉ số và phí khác.</p>
-            <div class="inv-actions">
-              <button class="btn btn-primary" type="submit">Lưu &amp; lập hóa đơn</button>
-              <button class="btn btn-outline" type="button" onclick="saveInvoiceReadings(false)">Chỉ lưu chỉ số</button>
-            </div>
-          </fieldset>
-          <p id="inv-create-error" role="alert" tabindex="-1"></p>
-          <button class="btn btn-outline" id="inv-create-cancel" type="button" onclick="closeInvoiceForm()">Hủy</button>
-        </form>
-      </div>
-    </div>
-  </div>
   <div class="modal-backdrop" id="appModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-box">
       <div class="card-header" style="margin-bottom:12px;"><h2 class="card-title" id="modalTitle">Thông báo</h2><button type="button" class="icon-btn" id="closeModalBtn" aria-label="Đóng">✕</button></div>
@@ -784,7 +704,6 @@
   <script src="js/phong.js?v=5"></script>
   <script src="js/hop_dong.js?v=5"></script>
   <script src="js/utils.js?v=4"></script>
-  <script src="js/hoa_don.js?v=4"></script>
   <script src="js/reports.js?v=5"></script>
   <script src="js/su_co.js?v=2"></script>
   <script src="js/tai_khoan.js?v=9"></script>

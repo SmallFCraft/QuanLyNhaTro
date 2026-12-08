@@ -7,9 +7,11 @@ function loadNhanVienTab(key) {
   _activeTab = key;
   document.getElementById('pane-tasks').hidden = key !== 'tasks';
   document.getElementById('pane-incidents').hidden = key !== 'incidents';
+  document.getElementById('pane-billing').hidden = key !== 'billing';
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
   if (key === 'tasks') { document.getElementById('ptitle').textContent = 'Phòng phụ trách'; return napViec(); }
   else if (key === 'incidents') return napSuCo();
+  else if (key === 'billing') return loadInvoices();
 }
 
 async function napViec() {
@@ -132,6 +134,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const hoTen = new URLSearchParams(window.location.search).get('u');
   if (hoTen) document.getElementById('pname').textContent = hoTen;
   document.getElementById('btnStaffReportIssue')?.addEventListener('click', openStaffIssueModal);
+  const billingMonth = document.getElementById('inv-month');
+  if (billingMonth && !billingMonth.value) billingMonth.value = currentBillingMonth();
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b =>
     b.addEventListener('click', () => loadNhanVienTab(b.dataset.tab)));
   loadNhanVienTab('tasks');
