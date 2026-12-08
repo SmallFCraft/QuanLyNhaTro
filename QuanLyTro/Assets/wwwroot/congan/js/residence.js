@@ -13,14 +13,16 @@ function renderResidence(rows) {
   const pending = residenceRows(rows);
   body.innerHTML = pending.map(t => `
     <tr>
-      <td><b>${esc(t.hoTen)}</b></td>
+      <td><b>${esc(t.hoTen)}</b><small style="display:block;color:var(--dim)">${t.laNguoiDaiDien ? 'Đại diện hợp đồng' : 'Người ở cùng'}</small></td>
       <td class="mono">${fmtDateOnly(t.ngaySinh)}</td>
       <td class="mono">${esc(t.cccd)}</td>
       <td>${esc(t.queQuan ?? t.que_quan)}</td>
       <td><b>${esc(t.soPhong)}</b></td>
-      <td class="mono">—</td>
+      <td class="mono">${fmtDateOnly(t.ngayBatDauTamTru)}</td>
       <td><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'}</span></td>
-    </tr>`).join('') || `<tr class="empty"><td colspan="7">Không có bản ghi nào</td></tr>`;
+      <td class="num">${t.soNguoiHopDong ?? '—'}</td>
+      <td>${esc(policeContractLabel(t.trangThaiHopDong))}</td>
+    </tr>`).join('') || `<tr class="empty"><td colspan="9">Không có bản ghi nào</td></tr>`;
 
   const foot = document.querySelector('#ptab-residence .tblfoot span');
   if (foot) foot.textContent = `Tổng: ${pending.length} bản ghi`;
@@ -33,14 +35,17 @@ async function exportResidence() {
     toast('Không có bản ghi phù hợp bộ lọc để xuất.', 'info');
     return;
   }
-  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Trạng thái'];
+  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Ngày vào', 'Trạng thái', 'Số người hợp đồng', 'Tình trạng hợp đồng'];
   const rows = pending.map(t => [
     t.hoTen || '',
     fmtDateOnly(t.ngaySinh),
     t.cccd || '',
     t.queQuan ?? t.que_quan ?? '',
     t.soPhong || '',
-    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'
+    t.ngayBatDauTamTru || '',
+    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký',
+    t.soNguoiHopDong ?? '',
+    policeContractLabel(t.trangThaiHopDong)
   ]);
   const csv = '﻿' + [header, ...rows]
     .map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(','))

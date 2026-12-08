@@ -61,10 +61,56 @@ public class OccupancyValidationTests
         foreach (var count in new object?[] { 0, -1, 4, 1.5, "2", null })
             await Assert.ThrowsExceptionAsync<ValidationException>(() => _contracts.CreateAsync(_owner, Json(new { phongId = _room, nguoiDaiDienId = _tenant, soNguoi = count, ngayBatDau = "2026-01-01", ngayKetThuc = "2027-12-31", giaThue = 2000000, trangThai = "HieuLuc" })));
         Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM hop_dong"));
-        await _contracts.CreateAsync(_owner, Json(new { phongId = _room, nguoiDaiDienId = _tenant, soNguoi = 2, ngayBatDau = "2026-01-01", ngayKetThuc = "2027-12-31", giaThue = 2000000, trangThai = "HieuLuc" }));
+        var created = Json(await _contracts.CreateAsync(_owner, Json(new { phongId = _room, nguoiDaiDienId = _tenant, soNguoi = 2, ngayBatDau = "2026-01-01", ngayKetThuc = "2027-12-31", giaThue = 2000000, trangThai = "HieuLuc" })));
+        var contractId = created.GetProperty("hopDongId").GetInt32();
         Assert.AreEqual(2, Json(await _contracts.GetAllAsync(_owner, Json(new { })))[0].GetProperty("soNguoi").GetInt32());
         var tenant = new SessionInfo(_tenant, "fixture", VaiTroNguoiDung.KhachThue, null, null, "fixture");
         Assert.AreEqual(2, Json((await _bookings.MyContractAsync(tenant))!).GetProperty("soNguoi").GetInt32());
+
+        var occupantsPayload = Json(new
+        {
+            hopDongId = contractId,
+            nguoiOCung = new[] { new { hoTen = "Người ở cùng", cccd = "000000000099", ngaySinh = "2001-02-03", queQuan = "Đà Nẵng", noiLamViec = "Sinh viên", soDienThoai = "0900000009" } }
+        });
+        await _contracts.PhuLucCapNhatAsync(_owner, occupantsPayload);
+        await _contracts.PhuLucCapNhatAsync(_owner, occupantsPayload); // Lưu lại không được tạo người ở chung trùng lặp.
+        Assert.AreEqual(1, await _db.ScalarT<int>(@"SELECT COUNT(*) FROM phu_luc_hop_dong
+            WHERE hop_dong_id=@id AND loai='ThemNguoi' AND trang_thai='HieuLuc'", new { id = contractId }));
+        var police = new SessionInfo(99, "police", VaiTroNguoiDung.CongAn, null, null, "police");
+        var residents = Json(await new LuuTruService(_db).XuatHoSoTamTruAsync(police, Json(new { })));
+        Assert.AreEqual(2, residents.GetArrayLength(), "Công an phải thấy người đại diện và người ở chung của hợp đồng hiệu lực.");
+        Assert.IsTrue(residents.EnumerateArray().Any(x => x.GetProperty("hoTen").GetString() == "Người ở cùng"));
+        Assert.IsTrue(residents.EnumerateArray().All(x => x.GetProperty("trangThaiHopDong").GetString() == "HieuLuc"));
+        Assert.IsTrue(residents.EnumerateArray().All(x => x.GetProperty("soNguoiHopDong").GetInt32() == 2));
+    }
+
+    [TestMethod]
+    public async Task BookingOccupancy_MustMatchContract_AndIsPersisted()
+    {
+        var tenantSession = new SessionInfo(_tenant, "fixture", VaiTroNguoiDung.KhachThue, null, null, "fixture");
+        var booking = Json(await _bookings.BookPublicAsync(Json(new
+        {
+            phongId = _room, soNguoi = 2, hoTen = "Fixture", soDienThoai = "0000000001",
+            email = "fixture@example.test", thoiGian = DateTime.Now.AddDays(1)
+        }), tenantSession));
+        var bookingId = booking.GetProperty("datLichId").GetInt32();
+        await _db.ExecuteAsync(@"UPDATE dat_lich_xem_phong SET xac_nhan_boi=@owner, chuyen_thue_luc=NOW() WHERE id=@id",
+            new { owner = _owner.TaiKhoanId, id = bookingId });
+        await _db.ExecuteAsync("UPDATE lich_kiem_tra SET trang_thai='HoanThanh' WHERE dat_lich_id=@id", new { id = bookingId });
+
+        await Assert.ThrowsExceptionAsync<BusinessRuleException>(() => _contracts.CreateAsync(_owner, Json(new
+        {
+            phongId = _room, datLichId = bookingId, nguoiDaiDienId = _tenant, soNguoi = 1,
+            ngayBatDau = "2026-01-01", ngayKetThuc = "2027-12-31", giaThue = 2000000, trangThai = "ChoNhanPhong"
+        })));
+        Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM hop_dong"));
+        var valid = Json(await _contracts.CreateAsync(_owner, Json(new
+        {
+            phongId = _room, datLichId = bookingId, nguoiDaiDienId = _tenant, soNguoi = 2,
+            ngayBatDau = "2026-01-01", ngayKetThuc = "2027-12-31", giaThue = 2000000, trangThai = "ChoNhanPhong"
+        })));
+        Assert.AreEqual(2, await _db.ScalarT<int>("SELECT so_nguoi FROM hop_dong WHERE id=@id",
+            new { id = valid.GetProperty("hopDongId").GetInt32() }));
     }
 
     [TestMethod]
@@ -88,6 +134,8 @@ public class OccupancyValidationTests
             (hop_dong_id,phien_ban,noi_dung,nguoi_gui_id,han_phan_hoi,phan_hoi,phan_hoi_boi,phan_hoi_luc)
             VALUES (@h,1,'Fixture',@t,NOW()+INTERVAL 7 DAY,'DongY',@t,NOW())",
             new { h = id, t = _tenant });
+        await repo.ThemPhuLucAsync(id, "ThemNguoi", "Them nguoi o chung: A | CCCD: 000000000091 | NS: 2001-01-01 | QQ: Test | NLV: - | SDT: 0900000001", null);
+        await repo.ThemPhuLucAsync(id, "ThemNguoi", "Them nguoi o chung: B | CCCD: 000000000092 | NS: 2002-02-02 | QQ: Test | NLV: - | SDT: 0900000002", null);
         await repo.ThemMaAsync(id, "00000000", "QLT|fixture");
         await _db.ExecuteAsync("UPDATE phong SET so_nguoi_toi_da=2 WHERE id=@p", new { p = _room });
         await Assert.ThrowsExceptionAsync<BusinessRuleException>(() => repo.NhanPhongAsync("00000000", _tenant));

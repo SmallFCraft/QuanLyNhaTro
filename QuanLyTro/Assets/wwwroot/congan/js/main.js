@@ -45,7 +45,7 @@ async function loadPoliceTab(tabKey) {
 
 /** Xóa mọi dòng mẫu và hiện đúng một dòng lý do cho cả 3 tab. */
 function renderPoliceError(message) {
-  const cols = { citizens: 6, residence: 7, history: 6 };
+  const cols = { citizens: 8, residence: 9, history: 6 };
   for (const [tab, span] of Object.entries(cols)) {
     const body = document.querySelector(`#ptab-${tab} tbody`);
     if (body) {
@@ -57,17 +57,13 @@ function renderPoliceError(message) {
 
 async function ensurePoliceCache() {
   if (policeCache && policeRoomsCache) return;
-  // ponytail: KHACH_THUE_LAY_THEO_PHONG là hanh_dong đọc duy nhất cho Công an (BR-16) nên phải hỏi
-  // từng phòng (N+1). Thêm TENANT_GET_ALL vào ma trận quyền khi số phòng lớn.
-  const phong = (await window.bridge.call('PHONG_LAY_TAT_CA', {})) || [];
-  const all = [];
-  for (const r of phong) {
-    const khach_thue = (await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: r.id })) || [];
-    // KhachThueDto không có soPhong -> gắn từ phòng đang lặp.
-    for (const t of khach_thue) all.push({ ...t, soPhong: r.soPhong });
-  }
-  policeCache = all;
-  policeRoomsCache = phong;
+  // Một request tra cứu cư trú trả cả hồ sơ người đại diện và người ở chung từ phụ lục hợp đồng hiệu lực.
+  const [phong, residents] = await Promise.all([
+    window.bridge.call('PHONG_LAY_TAT_CA', {}),
+    window.bridge.call('XUAT_HO_SO_TAM_TRU', {})
+  ]);
+  policeRoomsCache = phong || [];
+  policeCache = residents || [];
 }
 
 /**
@@ -75,6 +71,10 @@ async function ensurePoliceCache() {
  * "Người đang lưu trú" = khách có phòng (không tính khách tự đăng ký chờ gán phòng,
  * vì server chặn Công an không đọc được danh sách đó — BR-16).
  */
+function policeContractLabel(status) {
+  return ({ HieuLuc: 'Đang hiệu lực', ChoNhanPhong: 'Chờ nhận phòng', ChamDut: 'Đã chấm dứt' })[status] || 'Chưa có hợp đồng';
+}
+
 function renderPoliceKpis() {
   const all = policeCache || [];
   const phong = policeRoomsCache || [];
@@ -100,7 +100,10 @@ function syncRoomDropdowns() {
   const phong = policeRoomsCache || [];
   const opts = [
     '<option value="">Tất cả phòng</option>',
-    ...phong.map(r => `<option value="${esc(r.soPhong)}">${esc(r.soPhong)} (${r.soNguoiHienTai ?? 0}/${r.soNguoiToiDa})</option>`)
+    ...phong.map(r => {
+      const residents = (policeCache || []).filter(t => String(t.soPhong) === String(r.soPhong)).length;
+      return `<option value="${esc(r.soPhong)}">${esc(r.soPhong)} (${residents}/${r.soNguoiToiDa})</option>`;
+    })
   ].join('');
   for (const id of ['p-room-filter', 'p-res-room-filter', 'p-hist-room']) {
     const sel = document.getElementById(id);

@@ -23,14 +23,16 @@ function renderCitizens(rows) {
   const list = filterCitizens(rows);
   body.innerHTML = list.map(t => `
     <tr>
-      <td><b>${esc(t.hoTen)}</b></td>
+      <td><b>${esc(t.hoTen)}</b><small style="display:block;color:var(--dim)">${t.laNguoiDaiDien ? 'Đại diện hợp đồng' : 'Người ở cùng'}</small></td>
       <td class="mono">${fmtDateOnly(t.ngaySinh)}</td>
       <td class="mono">${esc(t.cccd)}</td>
       <td>${esc(t.queQuan ?? t.que_quan)}</td>
       <td><b>${esc(t.soPhong)}</b></td>
       <td class="num"><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">
         ${t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'}</span></td>
-    </tr>`).join('') || `<tr class="empty"><td colspan="6">Không có công dân nào</td></tr>`;
+      <td class="num">${t.soNguoiHopDong ?? '—'}</td>
+      <td>${esc(policeContractLabel(t.trangThaiHopDong))}</td>
+    </tr>`).join('') || `<tr class="empty"><td colspan="8">Không có công dân nào</td></tr>`;
 
   const foot = document.querySelector('#ptab-citizens .tblfoot span');
   if (foot) foot.textContent = `Tổng: ${list.length} bản ghi`;
@@ -44,14 +46,16 @@ async function exportCitizens() {
     return;
   }
 
-  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Trạng thái'];
+  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Trạng thái', 'Số người hợp đồng', 'Tình trạng hợp đồng'];
   const rows = list.map(t => [
     t.hoTen || '',
     fmtDateOnly(t.ngaySinh),
     t.cccd || '',
     t.queQuan ?? t.que_quan ?? '',
     t.soPhong || '',
-    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'
+    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký',
+    t.soNguoiHopDong ?? '',
+    policeContractLabel(t.trangThaiHopDong)
   ]);
 
   const csv = '﻿' + [header, ...rows]

@@ -24,6 +24,27 @@ public class PermissionMatrixTests
     }
 
     [TestMethod]
+    public void NhanVien_CanManageAllElectricityWaterAndInvoices()
+    {
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.PHONG_LAY_TAT_CA));
+        foreach (var action in new[]
+        {
+            ActionNames.DIEN_NUOC_LAY_KY_TRUOC,
+            ActionNames.DIEN_NUOC_GHI_SO,
+            ActionNames.HOA_DON_TAO,
+            ActionNames.HOA_DON_LAY_TAT_CA,
+            ActionNames.HOA_DON_THANH_TOAN,
+            ActionNames.DOI_SOAT_CHAY,
+        })
+        {
+            Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, action), action);
+            Assert.IsTrue(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.NhanVien).Contains(action), action);
+            Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, action), action);
+            Assert.IsFalse(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.QuanLy).Contains(action), action);
+        }
+    }
+
+    [TestMethod]
     public void ChuTro_HasEveryRegisteredAction()
     {
         foreach (var action in DefaultPermissions.AllActionNames)

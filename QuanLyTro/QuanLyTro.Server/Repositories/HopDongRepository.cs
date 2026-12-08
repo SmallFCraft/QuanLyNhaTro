@@ -50,6 +50,45 @@ public sealed class HopDongRepository
               VALUES (@h, @l, @n, @d, 'HieuLuc')",
             new { h = hopDongId, l = loai, n = noiDung, d = ngayApDung });
 
+    public Task<int> DemNguoiOCungAsync(int hopDongId) =>
+        _db.ScalarT<int>(@"SELECT COUNT(*) FROM phu_luc_hop_dong
+            WHERE hop_dong_id=@h AND loai='ThemNguoi' AND trang_thai='HieuLuc'", new { h = hopDongId });
+
+    public async Task ThayTheNguoiOCungAsync(int hopDongId, IReadOnlyList<string> noiDung)
+    {
+        var (conn, tx) = await _db.BeginAsync();
+        try
+        {
+            await using (var deactivate = conn.CreateCommand())
+            {
+                deactivate.Transaction = tx;
+                // Schema chỉ cho phép trạng thái Nhap/HieuLuc; chuyển phụ lục cũ về Nhap để giữ lịch sử.
+                deactivate.CommandText = @"UPDATE phu_luc_hop_dong SET trang_thai='Nhap'
+                    WHERE hop_dong_id=@h AND loai='ThemNguoi' AND trang_thai='HieuLuc'";
+                deactivate.Parameters.AddWithValue("@h", hopDongId);
+                await deactivate.ExecuteNonQueryAsync();
+            }
+            foreach (var item in noiDung)
+            {
+                await using var insert = conn.CreateCommand();
+                insert.Transaction = tx;
+                insert.CommandText = @"INSERT INTO phu_luc_hop_dong
+                    (hop_dong_id, loai, noi_dung, trang_thai)
+                    VALUES (@h, 'ThemNguoi', @n, 'HieuLuc')";
+                insert.Parameters.AddWithValue("@h", hopDongId);
+                insert.Parameters.AddWithValue("@n", item);
+                await insert.ExecuteNonQueryAsync();
+            }
+            await tx.CommitAsync();
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            throw;
+        }
+        finally { await conn.CloseAsync(); }
+    }
+
     public async Task<int> TaoDieuKhoanAsync(int hopDongId, string noiDung, int nguoiGuiId, DateTime hanPhanHoi)
     {
         var (conn, tx) = await _db.BeginAsync();
@@ -155,7 +194,7 @@ public sealed class HopDongRepository
                     throw new BusinessRuleException("Khách phải chưa có phòng và phòng phải còn trống.");
                 await using var booking = conn.CreateCommand();
                 booking.Transaction = tx;
-                booking.CommandText = @"SELECT d.id FROM dat_lich_xem_phong d
+                booking.CommandText = @"SELECT d.id, d.so_nguoi FROM dat_lich_xem_phong d
                     JOIN lich_kiem_tra l ON l.dat_lich_id=d.id
                     JOIN tai_khoan t ON t.id=d.tai_khoan_id
                     WHERE d.id=@id AND d.phong_id=@p AND d.tai_khoan_id=@who
@@ -165,8 +204,13 @@ public sealed class HopDongRepository
                 booking.Parameters.AddWithValue("@id", (object?)datLichId ?? DBNull.Value);
                 booking.Parameters.AddWithValue("@p", phongId);
                 booking.Parameters.AddWithValue("@who", nguoiDaiDienId);
-                if (await booking.ExecuteScalarAsync() is null)
+                await using var bookingReader = await booking.ExecuteReaderAsync();
+                if (!await bookingReader.ReadAsync())
                     throw new BusinessRuleException("Cần lịch đã chuyển thuê và quản lý xác nhận CCCD đúng tài khoản trước khi lập hợp đồng.");
+                var soNguoiDatLich = bookingReader.GetInt32(1);
+                await bookingReader.CloseAsync();
+                if (soNguoiDatLich != soNguoi)
+                    throw new BusinessRuleException($"Số người trong hợp đồng ({soNguoi}) phải khớp số người đã đặt lịch ({soNguoiDatLich}).");
                 await using var count = conn.CreateCommand();
                 count.Transaction = tx;
                 count.CommandText = "SELECT COUNT(*) FROM ho_so_khach_thue WHERE phong_id=@p";
@@ -253,6 +297,11 @@ public sealed class HopDongRepository
                 cmd.CommandText = "SELECT so_nguoi FROM hop_dong WHERE id=@h FOR UPDATE";
                 cmd.Parameters.AddWithValue("@h", hopDongId);
                 soNguoi = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+                cmd.CommandText = @"SELECT COUNT(*) FROM phu_luc_hop_dong
+                    WHERE hop_dong_id=@h AND loai='ThemNguoi' AND trang_thai='HieuLuc'";
+                var soNguoiOCung = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+                if (soNguoiOCung != soNguoi - 1)
+                    throw new BusinessRuleException($"Hợp đồng ghi {soNguoi} người nhưng phụ lục mới khai báo {soNguoiOCung} người ở chung.");
                 cmd.CommandText = @"SELECT id FROM ma_nhan_phong
                     WHERE hop_dong_id=@h AND da_su_dung=0 AND het_han>=@today
                       AND ((ma_qr_token_hash=@hash AND @isQr=1) OR (ma_pin_hash=@hash AND @isQr=0)) FOR UPDATE";
