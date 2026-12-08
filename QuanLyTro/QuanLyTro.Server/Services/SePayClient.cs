@@ -12,8 +12,7 @@ public sealed record SePayGiaoDich(string Ma, string NoiDung, long SoTien, DateT
 /// <summary>
 /// Đọc giao dịch ngân hàng qua SePay API v2 bằng API token lưu ở cau_hinh_he_thong.
 /// Token chỉ đi từ server ra SePay, không lộ xuống client.
-/// ponytail: chỉ quét tiền vào 90 ngày gần nhất, tối đa 10 trang × 100 giao dịch;
-/// nếu cơ sở có lượng giao dịch lớn hơn thì nâng giới hạn hoặc lọc theo ngày khi gọi.
+/// ponytail: quét 90 ngày trong ngân sách 12 giây; dùng cursor lưu bền khi lưu lượng vượt ngân sách.
 /// </summary>
 public class SePayClient
 {
@@ -32,8 +31,9 @@ public class SePayClient
         var ketQua = new List<SePayGiaoDich>();
         var tuNgay = DateTime.Now.AddDays(-90).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var conTrang = false;
+        var daDoc = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-        for (var page = 1; page <= 10; page++)
+        for (var page = 1; ; page++)
         {
             var url = new StringBuilder(BaseUrl)
                 .Append("?transfer_type=in&per_page=100&transaction_date_from=").Append(tuNgay);
@@ -51,7 +51,7 @@ public class SePayClient
                 doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(timeout.Token));
             }
             catch (BusinessRuleException) { throw; }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
             {
                 throw new BusinessRuleException("Không kết nối được SePay. Kiểm tra mạng rồi thử lại.");
             }
@@ -68,6 +68,7 @@ public class SePayClient
                 if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
                     throw new BusinessRuleException("SePay trả phản hồi không hợp lệ. Vui lòng thử lại sau.");
 
+                var soMoi = 0;
                 foreach (var t in data.EnumerateArray())
                 {
                     if (t.TryGetProperty("transfer_type", out var tt) && tt.GetString() != "in") continue;
@@ -76,6 +77,8 @@ public class SePayClient
                     var ma = t.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
                     if (string.IsNullOrWhiteSpace(ma) || ma.Length > 64)
                         throw new BusinessRuleException("SePay trả giao dịch thiếu mã không hợp lệ. Vui lòng thử lại sau.");
+                    if (!daDoc.Add(ma!)) continue;
+                    soMoi++;
                     var ngayText = t.TryGetProperty("transaction_date", out var td) ? td.GetString() : null;
                     if (!DateTime.TryParseExact(ngayText, "yyyy-MM-dd HH:mm:ss",
                             CultureInfo.InvariantCulture, DateTimeStyles.None, out var ngay))
@@ -90,11 +93,11 @@ public class SePayClient
                     || !pg.TryGetProperty("has_more", out var hm) || hm.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     throw new BusinessRuleException("SePay trả phân trang không hợp lệ. Vui lòng thử lại sau.");
                 conTrang = hm.GetBoolean();
+                if (conTrang && soMoi == 0)
+                    throw new BusinessRuleException("SePay trả phân trang không tiến triển. Vui lòng thử lại sau.");
             }
             if (!conTrang) break;
         }
-        if (conTrang)
-            throw new BusinessRuleException("SePay có quá nhiều giao dịch để đối soát một lượt. Hãy thử lại sau.");
         return ketQua;
     }
 
@@ -118,17 +121,17 @@ public class SePayClient
         foreach (var c in text.Normalize(NormalizationForm.FormD))
         {
             if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
-            sb.Append(c is 'đ' or 'Đ' ? 'd' : c);
+            var ascii = c is 'đ' or 'Đ' ? 'd' : c;
+            sb.Append(ascii is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' ? ascii : ' ');
         }
-        var parts = sb.ToString().ToUpperInvariant()
-            .Split(new[] { ' ', '-', '_', '.', ',', '/', ':', ';', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        var parts = sb.ToString().ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return string.Join(' ', parts);
     }
 
-    /// <summary>Nội dung giao dịch có chứa "&lt;phòng&gt; &lt;kỳ&gt;" không, kể cả khi ngân hàng bỏ hết dấu phân cách.</summary>
-    public static bool KhopNoiDung(string? noiDungGiaoDich, string soPhong, string kyCuoc)
+    /// <summary>So khớp cả mã và kỳ theo ranh giới từ, kể cả khi ngân hàng bỏ dấu phân cách trong memo.</summary>
+    public static bool KhopNoiDung(string? noiDungGiaoDich, string maThanhToan, string kyCuoc)
     {
-        var memo = ChuanHoa($"{soPhong} {kyCuoc}");
+        var memo = ChuanHoa($"{maThanhToan} {kyCuoc}");
         if (memo.Length == 0) return false;
         var noiDung = ChuanHoa(noiDungGiaoDich);
         if (noiDung.Length == 0) return false;

@@ -60,6 +60,9 @@ public class SePayDoiSoatTests
         string taiKhoan = "0000123456", string nganHang = "MBBank") =>
         new(ma, memo, tien, new DateTime(2026, 11, 30, 12, 0, 0), taiKhoan, nganHang);
 
+    private Task<int> IdHoaDonAsync(int phongId) => _db.ScalarT<int>(
+        "SELECT id FROM hoa_don WHERE phong_id = @p", new { p = phongId });
+
     private async Task<string?> TrangThaiAsync(int phongId) => (string?)await _db.ScalarAsync(
         "SELECT trang_thai FROM hoa_don WHERE phong_id = @p", new { p = phongId });
 
@@ -68,9 +71,9 @@ public class SePayDoiSoatTests
     {
         var (_, phong1) = await TaoPhongAsync("Khu A", "M101", 2962000);
         var (_, phong2) = await TaoPhongAsync("Khu B", "M102", 2962000);
-        _giaoDichs.Add(GiaoDich("gd-1", "MB.M101 2026 11.FT1", 2962000));
-        _giaoDichs.Add(GiaoDich("gd-2", "M102 2026 11", 2962000, taiKhoan: "999999999"));
-        _giaoDichs.Add(GiaoDich("gd-3", "M102 2026 11", 2962000, nganHang: "Vietcombank"));
+        _giaoDichs.Add(GiaoDich("gd-1", $"MB.THANHTOANHOADONNHATRO{await IdHoaDonAsync(phong1)} 2026 11.FT1", 2962000));
+        _giaoDichs.Add(GiaoDich("gd-2", $"THANHTOANHOADONNHATRO{await IdHoaDonAsync(phong2)} 2026 11", 2962000, taiKhoan: "999999999"));
+        _giaoDichs.Add(GiaoDich("gd-3", $"THANHTOANHOADONNHATRO{await IdHoaDonAsync(phong2)} 2026 11", 2962000, nganHang: "Vietcombank"));
 
         Assert.IsTrue(await _hoaDon.DoiSoatTuDongAsync());
         Assert.AreEqual("DaThu", await TrangThaiAsync(phong1));
@@ -128,7 +131,7 @@ public class SePayDoiSoatTests
     {
         var (_, phong1) = await TaoPhongAsync("Khu A", "M101", 2962000);
         var (_, phong2) = await TaoPhongAsync("Khu A", "M102", 2962000);
-        _giaoDichs.Add(GiaoDich("gd-101", "M101 2026 11", 2962000));
+        _giaoDichs.Add(GiaoDich("gd-101", $"THANHTOANHOADONNHATRO{await IdHoaDonAsync(phong1)} 2026 11", 2962000));
 
         var tk2 = await TaoKhachAsync(phong2);
         var kq2 = await _hoaDon.KhachThueKiemTraAsync(Session(tk2));
@@ -139,6 +142,41 @@ public class SePayDoiSoatTests
         var kq1 = await _hoaDon.KhachThueKiemTraAsync(Session(tk1));
         Assert.IsTrue((bool)kq1.GetType().GetProperty("daThanhToan")!.GetValue(kq1)!);
         Assert.AreEqual("DaThu", await TrangThaiAsync(phong1));
+    }
+
+    [TestMethod]
+    public async Task DoiSoat_RenamedRoomDoesNotAssignHistoricalTransferToReusedCode()
+    {
+        var (_, original) = await TaoPhongAsync("Old", "P01", 2962000);
+        await _db.ExecuteAsync("UPDATE phong SET so_phong='P02' WHERE id=@p", new { p = original });
+        var (_, reused) = await TaoPhongAsync("New", "P01", 2962000);
+        _giaoDichs.Add(GiaoDich("old-transfer", "P01 2026 11", 2962000));
+        await _hoaDon.DoiSoatTuDongAsync();
+        Assert.AreEqual("ChuaThu", await TrangThaiAsync(reused));
+        var id = await _db.ScalarT<int>("SELECT id FROM hoa_don WHERE phong_id=@p", new { p = original });
+        _giaoDichs.Add(GiaoDich("stable-transfer", $"THANHTOANHOADONNHATRO{id} 2026 11", 2962000));
+        await _hoaDon.DoiSoatTuDongAsync();
+        Assert.AreEqual("DaThu", await TrangThaiAsync(original));
+        Assert.AreEqual("ChuaThu", await TrangThaiAsync(reused));
+    }
+
+    [TestMethod]
+    public async Task DoiSoat_QrCuDaiNhatCungKhongTheTrungMaHoaDonMoi()
+    {
+        var (_, phongDich) = await TaoPhongAsync("New", "A+1", 2962000);
+        var id = await IdHoaDonAsync(phongDich);
+        // Phần mã phòng trong memo cũ có tối đa 20 ký tự; tiền tố mã mới có 21 chữ cái.
+        var (_, phongCu) = await TaoPhongAsync("Old", "THANHTOANHOADONNHATR", 2962000);
+        _giaoDichs.Add(GiaoDich("old-qr", "THANHTOANHOADONNHATR 2026 11", 2962000));
+
+        await _hoaDon.DoiSoatTuDongAsync();
+        Assert.AreEqual("ChuaThu", await TrangThaiAsync(phongDich));
+        Assert.AreEqual("ChuaThu", await TrangThaiAsync(phongCu), "Memo cũ không được suy thành mã hóa đơn");
+
+        _giaoDichs.Add(GiaoDich("new-qr", $"THANHTOANHOADONNHATRO{id} 2026 11", 2962000));
+        await _hoaDon.DoiSoatTuDongAsync();
+        Assert.AreEqual("DaThu", await TrangThaiAsync(phongDich));
+        Assert.AreEqual("ChuaThu", await TrangThaiAsync(phongCu));
     }
 
     private async Task<int> TaoKhachAsync(int phongId)

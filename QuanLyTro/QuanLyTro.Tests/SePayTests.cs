@@ -84,10 +84,31 @@ public class SePayClientTests
     public async Task Api_IncompletePaginationDoesNotClaimACompleteScan()
     {
         var requests = 0;
-        using var http = new HttpClient(new Handler(_ => Json(Page(++requests, true))));
+        using var http = new HttpClient(new Handler(_ => Json(Page(++requests, true, Transfer(id: "same-id")))));
         await Assert.ThrowsExceptionAsync<BusinessRuleException>(() =>
             new SePayClient(http).LayGiaoDichVaoAsync("test-token", null));
-        Assert.AreEqual(10, requests);
+        Assert.IsTrue(requests <= 2);
+    }
+
+    [TestMethod]
+    public void Memo_MatchesBankPunctuationButNotAnotherReference()
+    {
+        var ma = "THANHTOANHOADONNHATRO17";
+        foreach (var memo in new[] { $"{ma} 2026-11", $"MB({ma})+2026/11+FT1", $"{ma}202611" })
+            Assert.IsTrue(SePayClient.KhopNoiDung(memo, ma, "2026-11"), memo);
+        foreach (var memo in new[] { "THANHTOANHOADONNHATR 2026 11", $"{ma}0 2026-11", $"{ma} 2026-12" })
+            Assert.IsFalse(SePayClient.KhopNoiDung(memo, ma, "2026-11"), memo);
+    }
+
+    [TestMethod]
+    public async Task Api_ReadsBeyondTenPages()
+    {
+        var requests = 0;
+        using var http = new HttpClient(new Handler(_ => Json(Page(++requests, requests < 11,
+            string.Join(",", Enumerable.Range(0, requests < 11 ? 100 : 1).Select(_ => Transfer()))))));
+        var rows = await new SePayClient(http).LayGiaoDichVaoAsync("test-token", null);
+        Assert.AreEqual(1001, rows.Count);
+        Assert.AreEqual(11, requests);
     }
 
     [TestMethod]

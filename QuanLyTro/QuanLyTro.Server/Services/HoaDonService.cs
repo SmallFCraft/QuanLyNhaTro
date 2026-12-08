@@ -251,7 +251,7 @@ public sealed class HoaDonService
 
     /// <summary>
     /// DOI_SOAT_CHAY: quét giao dịch tiền vào qua SePay API v2 và tự ghi nhận hóa đơn chưa thu
-    /// khi nội dung chứa đúng "&lt;soPhong&gt; &lt;kyCuoc&gt;" và số tiền khớp tuyệt đối.
+    /// khi nội dung chứa đúng mã hóa đơn và kỳ cước, số tiền khớp tuyệt đối.
     /// Quản lý chỉ đối soát khu của mình. Shape khớp cai_dat.js: khaDung / thongBao / soGiaoDichMoi / soKhop / soBoQua.
     /// </summary>
     public async Task<object> DoiSoatAsync(SessionInfo session, JsonElement data)
@@ -289,15 +289,19 @@ public sealed class HoaDonService
         if (hd is null)
             return new { khaDung = true, daThanhToan = false, thongBao = "Không có khoản cần thanh toán cho kỳ cước gần nhất." };
 
-        var kq = await DoiSoatNoiBoAsync(null, null, (string)hd["so_phong"]!, Convert.ToInt32(hd["id"]));
+        var id = Convert.ToInt32(hd["id"]);
+        var kq = await DoiSoatNoiBoAsync(null, null, MaChuyenKhoan(id), id);
         return new { khaDung = kq.KhaDung, daThanhToan = kq.SoKhop > 0, thongBao = kq.ThongBao };
     }
+
+    // Tiền tố 21 chữ cái dài hơn mã phòng cũ (tối đa 20 ký tự); giữ đồng bộ với QR khách thuê.
+    private static string MaChuyenKhoan(int id) => FormattableString.Invariant($"THANHTOANHOADONNHATRO{id}");
 
     private sealed record KetQuaDoiSoat(bool KhaDung, int SoQuet, int SoKhop, string? ThongBao);
 
     /// <summary>
     /// Lõi đối soát: mỗi giao dịch tiền vào chỉ khớp một hóa đơn chưa thu khi số tiền bằng đúng
-    /// tổng tiền và nội dung chứa "<soPhong> <kyCuoc>". UPDATE có điều kiện + UNIQUE KEY
+    /// tổng tiền và nội dung chứa mã chuyển khoản của chính hóa đơn đó. UPDATE có điều kiện + UNIQUE KEY
     /// ma_giao_dich bảo đảm chạy lại (worker, bấm tay, nhiều máy) không thu trùng.
     /// </summary>
     private async Task<KetQuaDoiSoat> DoiSoatNoiBoAsync(int? khuTroId, int? nguoiThuId, string? locNoiDung = null, int? hoaDonId = null)
@@ -312,13 +316,12 @@ public sealed class HoaDonService
             return new(false, 0, 0, "Chưa cấu hình đủ ngân hàng và tài khoản nhận tiền.");
         if (bank == "MBBANK") bank = "MB";
 
-        // ponytail: đối soát memo phòng/kỳ; memo khớp nhiều hóa đơn (kể cả đã thu thủ công) phải kiểm tra tay.
+        // Không suy memo cũ từ tên phòng hiện tại: đổi/tái sử dụng tên có thể thu nhầm hóa đơn.
         var hoaDons = (await _repo.ChuaThuAsync(khuTroId))
             .Where(h => hoaDonId is null || Convert.ToInt32(h["id"]) == hoaDonId).ToList();
         if (hoaDons.Count == 0) return new(true, 0, 0, "Không có hóa đơn chưa thu để đối soát.");
         var tatCa = await _repo.Db.QueryAsync(
-            @"SELECT hd.id, hd.tong_tien, hd.ky_cuoc, p.so_phong
-              FROM hoa_don hd JOIN phong p ON p.id = hd.phong_id");
+            @"SELECT id, tong_tien, ky_cuoc FROM hoa_don");
         var daDung = (await _repo.Db.QueryAsync("SELECT ma_giao_dich FROM hoa_don WHERE ma_giao_dich IS NOT NULL"))
             .Select(h => (string)h["ma_giao_dich"]!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var giaoDichs = await _sePay.LayGiaoDichVaoAsync(token, locNoiDung);
@@ -329,7 +332,7 @@ public sealed class HoaDonService
             if (bankGd == "MBBANK") bankGd = "MB";
             if (gd.SoTaiKhoan != account || bankGd != bank || daDung.Contains(gd.Ma)) continue;
             var khops = tatCa.Where(h => gd.SoTien == Convert.ToInt64(h["tong_tien"])
-                && SePayClient.KhopNoiDung(gd.NoiDung, (string)h["so_phong"]!, (string)h["ky_cuoc"]!)).ToList();
+                && SePayClient.KhopNoiDung(gd.NoiDung, MaChuyenKhoan(Convert.ToInt32(h["id"])), (string)h["ky_cuoc"]!)).ToList();
             if (khops.Count != 1) continue;
             var hd = hoaDons.FirstOrDefault(x => Convert.ToInt32(x["id"]) == Convert.ToInt32(khops[0]["id"]));
             if (hd is null) continue;

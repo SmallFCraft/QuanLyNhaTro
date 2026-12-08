@@ -1017,18 +1017,11 @@ function renderPaymentBlock() {
   });
 }
 
-// Nội dung chuyển khoản: "<SoPhong> <KyCuoc>" bỏ dấu — SePay không nhận dấu và dấu '/'.
+// Cùng mã hóa đơn với HoaDonService; nội dung cũ cần đối chiếu thủ công.
 function noiDungChuyenKhoan(hoaDon) {
-  const phong = String(tenantRoomName || hoaDon.soPhong || '').trim();
-  const ky = String(hoaDon.kyCuoc || '').replace('/', '-');
-  return [phong, ky].filter(Boolean).join(' ');
+  return `THANHTOANHOADONNHATRO${hoaDon.id} ${hoaDon.kyCuoc}`;
 }
 
-/**
- * Ruling B — copy thông tin chuyển khoản: <soPhong> <kyCuoc>: <tongTien> đ.
- * Có cấu hình nhận tiền thì chép kèm STK; chưa có thì chép dòng kỳ cước + ghi chú,
- * KHÔNG render placeholder STK nào lên màn hình.
- */
 /** Đối soát qua server; chỉ báo thành công khi DB đã thu đúng hóa đơn. */
 async function kiemTraThanhToan() {
   const btn = document.getElementById('btn-kiem-tra');
@@ -1039,10 +1032,13 @@ async function kiemTraThanhToan() {
   if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
   if (note) note.textContent = 'Đang kiểm tra...';
   try {
-    const kq = await window.bridge.call('HOA_DON_KIEM_TRA', {});
+    let kq, providerError;
+    try { kq = await window.bridge.call('HOA_DON_KIEM_TRA', {}); }
+    catch (err) { providerError = err; }
     await loadTenantInvoices();
     if (tenantLoadError) throw new Error('Chưa tải được dữ liệu để xác nhận thanh toán.');
     const confirmed = truoc !== null && tenantLatestInvoice?.id === truoc && isPaidInvoice(tenantLatestInvoice);
+    if (!confirmed && providerError) throw providerError;
     if (note) {
       note.textContent = confirmed
         ? 'Đã ghi nhận thanh toán. Cảm ơn bạn!'
