@@ -128,6 +128,17 @@ public sealed class SuCoService
 
         var sc = await _repo.GetByIdAsync(suCoId) ?? throw new NotFoundOrDeniedException();
 
+        // Luồng trạng thái thống nhất cho mọi vai trò xử lý:
+        // Moi -> DangXuLy -> DaXuLy. Không cho phép lùi trạng thái hoặc cập nhật lặp.
+        var trangThaiHienTai = (string)sc["trang_thai"]!;
+        var chuyenTrangThaiHopLe =
+            (trangThaiHienTai == "Moi" && trangThai == "DangXuLy") ||
+            (trangThaiHienTai == "DangXuLy" && trangThai == "DaXuLy");
+        if (!chuyenTrangThaiHopLe)
+            throw new BusinessRuleException(
+                $"Không thể chuyển sự cố từ '{trangThaiHienTai}' sang '{trangThai}'. " +
+                "Trạng thái chỉ được chuyển theo thứ tự Mới → Đang xử lý → Đã xử lý.");
+
         // QuanLy chỉ cập nhật sự cố trong khu mình
         if (session.VaiTro == VaiTroNguoiDung.QuanLy)
         {
