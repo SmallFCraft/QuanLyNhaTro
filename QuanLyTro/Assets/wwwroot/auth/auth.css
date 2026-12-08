@@ -1,6 +1,9 @@
 /* auth: tab đăng nhập / đăng ký, dùng biến từ tokens.css */
 .auth-tabs { display: flex; gap: 4px; padding: 4px; margin: 0 0 18px; background: var(--navy-soft); border-radius: 999px; }
-.auth-home { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -8px 0 2px -8px; color: var(--ink); background: rgba(255, 255, 255, .7); border: 1px solid var(--border); border-radius: 12px; transition: background .16s, border-color .16s; }
+.login-stack { display: flex; flex-direction: column; width: 100%; max-width: 416px; }
+.auth-home { display: inline-flex; align-items: center; gap: 8px; align-self: flex-end; min-height: 44px; margin: 0 0 12px; padding: 0 12px; color: var(--ink); background: rgba(255, 255, 255, .7); border: 1px solid var(--border); border-radius: 12px; font-size: 16px; font-weight: 600; line-height: 1.25; text-decoration: none; transition: background .16s, border-color .16s; }
+/* ponytail: logo.png ~1.1MB; downscale/compress when page weight matters */
+.login-logo { display: block; margin: 0 auto; width: 120px; height: auto; }
 .auth-home:is(:hover, :focus-visible) { background: #fff; border-color: var(--border-strong); }
 .auth-tab { flex: 1; padding: 8px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; transition: background .16s, color .16s; }
 .auth-tab:hover { color: var(--ink); }
