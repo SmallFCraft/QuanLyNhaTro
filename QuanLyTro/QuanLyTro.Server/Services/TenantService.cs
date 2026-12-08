@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using QuanLyTro.Server.Network;
 using QuanLyTro.Server.Repositories;
 using QuanLyTro.Server.Security;
@@ -65,7 +66,14 @@ public sealed class TenantService
             throw new ValidationException("CCCD phải gồm đúng 12 chữ số.");
         if (!DateOnly.TryParse(ngaySinhStr, out var ngaySinh) || ngaySinh.Year < 1000 || ngaySinh >= DateOnly.FromDateTime(DateTime.Today))
             throw new ValidationException("Ngày sinh phải từ năm 1000 và là ngày trong quá khứ.");
-        if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(char.IsAsciiDigit))
+        if (session is null)
+        {
+            soDienThoai = Regex.Replace(soDienThoai.Trim(), @"[ ().-]", "");
+            if (soDienThoai.StartsWith("+84", StringComparison.Ordinal)) soDienThoai = "0" + soDienThoai[3..];
+            if (!Regex.IsMatch(soDienThoai, @"\A0(?:[35789][0-9]{8}|2[0-9]{9})\z"))
+                throw new ValidationException("Số điện thoại không hợp lệ: di động 10 số hoặc cố định 11 số, tính cả số 0 đầu.");
+        }
+        else if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(char.IsAsciiDigit))
             throw new ValidationException("Số điện thoại không hợp lệ.");
 
         var email = session is null ? EmailAddress.Normalize(AccountService.GetString(data, "email")) : null;

@@ -50,23 +50,40 @@ function authEnv() {
   return { el, calls, register: ctx.doRegister, get modal() { return modal; } };
 }
 
-test('Ô điện thoại lọc ký tự khi nhập mà không đẩy con trỏ về cuối', () => {
+test('Ô điện thoại giữ nguyên số quốc tế khi nhập để kiểm tra lúc gửi', () => {
   const { el } = authEnv();
   const phone = el('regSdt');
-  phone.value = '09a1 b2-345';
-  phone.selectionStart = 5;
+  phone.value = '+84 (912) 345-678';
+  phone.selectionStart = 8;
   phone.listeners.input?.({ target: phone });
-  assert.equal(phone.value, '0912345');
-  assert.equal(phone.selectionStart, 3);
+  assert.equal(phone.value, '+84 (912) 345-678');
+  assert.equal(phone.selectionStart, 8);
 });
 
 test('Không gửi yêu cầu đăng ký nếu số điện thoại không hợp lệ', async () => {
   const { el, calls, register } = authEnv();
-  for (const invalid of ['', '01234567', '0123456789012345', '+0912345678']) {
+  for (const invalid of ['09123456789', '091234567', '0241234567', '01234567891', '1234567890', '+840912345678', '+0912345678', '09+12345678', '', '0123456789012345']) {
     el('regSdt').value = invalid;
     await register();
-    assert.equal(calls.length, 0);
-    assert.match(el('registerError').textContent, /9–15 chữ số/);
+    assert.equal(calls.length, 0, invalid);
+    assert.match(el('registerError').textContent, /di động.*10.*cố định.*11/i);
+  }
+});
+
+test('Đăng ký gửi cùng số nội địa dù nhập số di động hoặc số bàn bằng +84', async () => {
+  for (const [input, expected] of [
+    ['+84 912 345 678', '0912345678'], ['02438765432', '02438765432'],
+    ['+84 (24) 3876-5432', '02438765432'], ['+842363456789', '02363456789'],
+  ]) {
+    const auth = authEnv();
+    const phone = auth.el('regSdt');
+    phone.value = input;
+    phone.selectionStart = input.length;
+    phone.listeners.input?.({ target: phone });
+    await auth.register();
+    auth.el('regMaXacMinh').value = '123456';
+    await auth.register();
+    assert.equal(auth.calls[1]?.data.SoDienThoai, expected, input);
   }
 });
 
@@ -103,7 +120,9 @@ test('Đăng ký giữ số 0 đầu và không nhắc tới mã QR/PIN khi thà
   assert.match(input('loginUsername'), /maxlength="254"/);
   assert.match(input('loginPassword'), /maxlength="200"/);
   assert.match(input('regHoTen'), /maxlength="100"/);
-  assert.match(input('regSdt'), /maxlength="15"/);
+  assert.match(input('regSdt'), /maxlength="20"/);
+  assert.match(input('regSdt'), /inputmode="tel"/);
+  assert.match(input('regSdt'), /aria-describedby="regSdtHint registerError"/);
   assert.match(input('regQueQuan'), /maxlength="200"/);
   assert.match(input('regMatKhau'), /maxlength="200"/);
 });
