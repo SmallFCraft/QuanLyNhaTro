@@ -18,7 +18,9 @@ public sealed class SuCoRepository
             @"INSERT INTO su_co (phong_id, nguoi_bao_cao_id, muc_do, mo_ta)
               SELECT @p, @nb, @md, @mt
               WHERE @requireAssignment = 0 OR EXISTS (
-                  SELECT 1 FROM lich_kiem_tra WHERE phong_id = @p AND nhan_vien_id = @nb
+                  SELECT 1 FROM lich_kiem_tra
+                  WHERE phong_id = @p AND nhan_vien_id = @nb
+                    AND trang_thai IN ('DaDuyet','DangLam','HoanThanh')
               )",
             new { p = phongId, nb = nguoiBaoCaoId, md = mucDo, mt = moTa, requireAssignment });
 
@@ -27,7 +29,8 @@ public sealed class SuCoRepository
             $@"SELECT sc.*, p.so_phong, p.khu_tro_id, khu.ten_khu_tro,
                       tk.ho_ten AS ten_nguoi_bao,
                       EXISTS (SELECT 1 FROM lich_kiem_tra l
-                              WHERE l.phong_id = sc.phong_id AND l.nhan_vien_id = @nv) AS duoc_phan_cong
+                              WHERE l.phong_id = sc.phong_id AND l.nhan_vien_id = @nv
+                                AND l.trang_thai IN ('DaDuyet','DangLam','HoanThanh')) AS duoc_phan_cong
                FROM su_co sc
                JOIN phong p ON p.id = sc.phong_id
                JOIN khu_tro khu ON khu.id = p.khu_tro_id
@@ -36,7 +39,8 @@ public sealed class SuCoRepository
                  AND (@nb IS NULL OR sc.nguoi_bao_cao_id = @nb)
                  AND (@nv IS NULL OR sc.nguoi_bao_cao_id = @nv OR EXISTS (
                      SELECT 1 FROM lich_kiem_tra l
-                     WHERE l.phong_id = sc.phong_id AND l.nhan_vien_id = @nv))
+                     WHERE l.phong_id = sc.phong_id AND l.nhan_vien_id = @nv
+                       AND l.trang_thai IN ('DaDuyet','DangLam','HoanThanh')))
                {OrderBy}",
             new { khu = khuTroId, nb = nguoiBaoCaoId, nv = nhanVienId });
 
@@ -58,7 +62,8 @@ public sealed class SuCoRepository
                    OR (trang_thai = 'DangXuLy' AND @tt = 'DaXuLy'))
                  AND (@nv IS NULL OR EXISTS (
                    SELECT 1 FROM lich_kiem_tra l
-                   WHERE l.phong_id = su_co.phong_id AND l.nhan_vien_id = @nv))",
+                   WHERE l.phong_id = su_co.phong_id AND l.nhan_vien_id = @nv
+                     AND l.trang_thai IN ('DaDuyet','DangLam','HoanThanh')))",
             new { tt = trangThai, kq = (object?)ketQua ?? DBNull.Value, id, nv = nhanVienId });
     }
 
