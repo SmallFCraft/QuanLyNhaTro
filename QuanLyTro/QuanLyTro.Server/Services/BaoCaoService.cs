@@ -240,63 +240,30 @@ public sealed class BaoCaoService
 
     private async Task<object[]> LayDoanhThu6ThangAsync(string? tuThang, string? denThang)
     {
-        try
-        {
-            List<Dictionary<string, object?>> rows;
-            if (!string.IsNullOrWhiteSpace(tuThang) && !string.IsNullOrWhiteSpace(denThang))
+        // Doanh thu ghi nhận theo tháng nhận tiền (ngay_dong). Dữ liệu cũ thiếu
+        // ngay_dong được fallback về kỳ hóa đơn để không làm mất số liệu lịch sử.
+        var rows = await _db.QueryAsync(
+            @"SELECT COALESCE(DATE_FORMAT(ngay_dong, '%Y-%m'), ky_cuoc) AS thang_thu,
+                     COALESCE(SUM(tong_tien), 0) AS tong_thu
+              FROM hoa_don
+              WHERE trang_thai = 'DaThu'
+                AND (@tu IS NULL OR COALESCE(DATE_FORMAT(ngay_dong, '%Y-%m'), ky_cuoc) >= @tu)
+                AND (@den IS NULL OR COALESCE(DATE_FORMAT(ngay_dong, '%Y-%m'), ky_cuoc) <= @den)
+                AND ((@tu IS NOT NULL OR @den IS NOT NULL)
+                     OR COALESCE(DATE_FORMAT(ngay_dong, '%Y-%m'), ky_cuoc) >=
+                        DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 5 MONTH), '%Y-%m'))
+              GROUP BY thang_thu
+              ORDER BY thang_thu ASC",
+            new
             {
-                rows = await _db.QueryAsync(
-                    @"SELECT ky_cuoc, COALESCE(SUM(tong_tien), 0) AS tong_thu
-                      FROM hoa_don
-                      WHERE trang_thai = 'DaThu'
-                        AND ky_cuoc >= @tu AND ky_cuoc <= @den
-                      GROUP BY ky_cuoc
-                      ORDER BY ky_cuoc ASC",
-                    new { tu = tuThang, den = denThang });
-            }
-            else if (!string.IsNullOrWhiteSpace(tuThang))
-            {
-                rows = await _db.QueryAsync(
-                    @"SELECT ky_cuoc, COALESCE(SUM(tong_tien), 0) AS tong_thu
-                      FROM hoa_don
-                      WHERE trang_thai = 'DaThu'
-                        AND ky_cuoc >= @tu
-                      GROUP BY ky_cuoc
-                      ORDER BY ky_cuoc ASC",
-                    new { tu = tuThang });
-            }
-            else if (!string.IsNullOrWhiteSpace(denThang))
-            {
-                rows = await _db.QueryAsync(
-                    @"SELECT ky_cuoc, COALESCE(SUM(tong_tien), 0) AS tong_thu
-                      FROM hoa_don
-                      WHERE trang_thai = 'DaThu'
-                        AND ky_cuoc <= @den
-                      GROUP BY ky_cuoc
-                      ORDER BY ky_cuoc ASC",
-                    new { den = denThang });
-            }
-            else
-            {
-                rows = await _db.QueryAsync(
-                    @"SELECT ky_cuoc, COALESCE(SUM(tong_tien), 0) AS tong_thu
-                      FROM hoa_don
-                      WHERE trang_thai = 'DaThu'
-                        AND ky_cuoc >= DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 5 MONTH), '%Y-%m')
-                      GROUP BY ky_cuoc
-                      ORDER BY ky_cuoc ASC");
-            }
+                tu = string.IsNullOrWhiteSpace(tuThang) ? null : tuThang,
+                den = string.IsNullOrWhiteSpace(denThang) ? null : denThang
+            });
 
-            return rows.Select(r => (object)new
-            {
-                kyCuoc = (string)r["ky_cuoc"]!,
-                tongThu = Convert.ToInt64(r["tong_thu"]),
-            }).ToArray();
-        }
-        catch
+        return rows.Select(r => (object)new
         {
-            // bảng hoa_don của thành viên khác chưa merge → trả mảng rỗng, không crash
-            return [];
-        }
+            kyCuoc = (string)r["thang_thu"]!,
+            tongThu = Convert.ToInt64(r["tong_thu"]),
+        }).ToArray();
     }
 }
