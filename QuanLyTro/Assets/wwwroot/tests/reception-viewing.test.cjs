@@ -26,6 +26,17 @@ test('Lễ tân trực tiếp dẫn xem và ghi kết quả, không phân công 
   assert.doesNotMatch(html, /onclick="tuChoiLich\(2\)"/);
   assert.doesNotMatch(html, /nhân viên dẫn xem/i);
 });
+test('Lịch đã duyệt gọi đúng nghiệp vụ: gán nhân viên phụ trách phòng, không phải gán kỹ thuật', async () => {
+  const { ctx, elements } = reception([{ id: 1, trangThai: 'DaDuyet', nhanVienTen: 'Nhân viên mẫu',
+    tenKhu: 'Khu A', soPhong: 'A01', thoiGian: '2026-12-08T10:00:00' }]);
+  await ctx.napLich();
+  const html = elements['ltab-lich'].innerHTML;
+  assert.match(html, /onclick="ganNv\(1\)"[^>]*>Gán nhân viên phụ trách phòng</);
+  assert.match(html, /aria-label="Nhân viên phụ trách Khu A \/ A01"/);
+  assert.match(html, />— Chọn nhân viên phụ trách —</);
+  assert.match(html, /Nhân viên phụ trách: Nhân viên mẫu/);
+});
+
 test('Từ chối sau xem bắt buộc lý do, cắt khoảng trắng và không gửi yêu cầu rỗng', async () => {
   const app = reception([]);
   await app.ctx.tuChoiLich(2);

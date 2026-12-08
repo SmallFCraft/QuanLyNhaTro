@@ -57,7 +57,7 @@ const PERMISSION_GROUPS = [
     DAT_LICH_TRA_CUU: 'Tra cứu lịch bằng mã riêng', DAT_LICH_NHAN: 'Nhận lịch vào tài khoản', DAT_LICH_CUA_TOI: 'Xem lịch của mình',
     DAT_LICH_CHUYEN_THUE: 'Chuyển yêu cầu thuê', DAT_LICH_XAC_NHAN: 'Xác nhận CCCD và tài khoản', DAT_LICH_LAY: 'Xem danh sách yêu cầu thuê',
     LICH_KIEM_TRA_LAY: 'Xem danh sách lịch hẹn', LICH_KIEM_TRA_DUYET: 'Duyệt lịch hẹn', LICH_KIEM_TRA_TU_CHOI: 'Từ chối lịch hẹn',
-    LICH_KIEM_TRA_NHAN_VIEN: 'Xem nhân viên kỹ thuật', LICH_KIEM_TRA_GAN_NV: 'Phân công phụ trách kỹ thuật phòng',
+    LICH_KIEM_TRA_NHAN_VIEN: 'Xem danh sách nhân viên', LICH_KIEM_TRA_GAN_NV: 'Phân công nhân viên phụ trách phòng',
     LICH_KIEM_TRA_CUA_TOI: 'Xem phòng phụ trách kỹ thuật', LICH_KIEM_TRA_NHAN_VIEC: 'Bắt đầu dẫn khách xem phòng', LICH_KIEM_TRA_HOAN_THANH: 'Ghi kết quả buổi xem phòng'
   }, 'M3 5h18v16H3V5ZM16 3v4M8 3v4M3 11h18M8 15l3 3 5-5'],
   ['Tạm trú & lịch sử cư trú', {

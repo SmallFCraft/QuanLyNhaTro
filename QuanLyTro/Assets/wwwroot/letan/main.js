@@ -51,15 +51,15 @@ function renderLich() {
       ? `<button class="btn btn-primary btn-sm" onclick="duyetLich(${l.id})">Duyệt</button>
          <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})">Từ chối</button>`
       : l.trangThai === 'DaDuyet'
-        ? `${l.nhanVienTen ? `<span>Phụ trách kỹ thuật: ${esc(l.nhanVienTen)}</span>` : ''}
-           <select class="select" id="nv-${l.id}" aria-label="Phụ trách kỹ thuật ${esc(l.tenKhu)} / ${esc(l.soPhong)}"${nhanVienCache.length ? '' : ' disabled'}>
-             <option value="">— Chọn phụ trách kỹ thuật —</option>
+        ? `${l.nhanVienTen ? `<span>Nhân viên phụ trách: ${esc(l.nhanVienTen)}</span>` : ''}
+           <select class="select" id="nv-${l.id}" aria-label="Nhân viên phụ trách ${esc(l.tenKhu)} / ${esc(l.soPhong)}"${nhanVienCache.length ? '' : ' disabled'}>
+             <option value="">— Chọn nhân viên phụ trách —</option>
              ${nhanVienCache.map(n => {
                const mon = ({ KyThuat: 'Kỹ thuật', DonPhong: 'Dọn phòng', ThuTien: 'Thu tiền' })[n.chuyenMon] || n.chuyenMon || '';
                return `<option value="${n.id}"${Number(n.id) === Number(l.nhanVienId) ? ' selected' : ''}>${esc(n.hoTen)}${mon ? ` (${esc(mon)})` : ''}</option>`;
              }).join('')}
            </select>
-           <button class="btn btn-secondary btn-sm" onclick="ganNv(${l.id})"${nhanVienCache.length ? '' : ' disabled'}>Gán kỹ thuật</button>
+           <button class="btn btn-secondary btn-sm" onclick="ganNv(${l.id})"${nhanVienCache.length ? '' : ' disabled'}>Gán nhân viên phụ trách phòng</button>
            <button class="btn btn-primary btn-sm" onclick="nhanViec(${l.id})">Dẫn khách xem phòng</button>
            <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})">Từ chối lịch</button>`
         : l.trangThai === 'DangLam'
