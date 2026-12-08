@@ -50,15 +50,15 @@ public sealed class SuCoRepository
 
     public Task<int> CapNhatTrangThaiAsync(int id, string trangThai, string? ketQua, int? nhanVienId = null)
     {
-        var xuLyXong = trangThai == "DaXuLy" ? "NOW()" : "xu_ly_xong_luc";
         return _db.ExecuteAsync(
-            $@"UPDATE su_co SET trang_thai = @tt, ket_qua = COALESCE(@kq, ket_qua),
-               xu_ly_xong_luc = {xuLyXong}
-               WHERE id = @id AND (@nv IS NULL OR (
-                   EXISTS (SELECT 1 FROM lich_kiem_tra l
-                           WHERE l.phong_id = su_co.phong_id AND l.nhan_vien_id = @nv)
-                   AND ((trang_thai = 'Moi' AND @tt = 'DangXuLy')
-                     OR (trang_thai = 'DangXuLy' AND @tt = 'DaXuLy'))))",
+            @"UPDATE su_co SET trang_thai = @tt, ket_qua = COALESCE(@kq, ket_qua),
+               xu_ly_xong_luc = CASE WHEN @tt = 'DaXuLy' THEN NOW() ELSE NULL END
+               WHERE id = @id
+                 AND ((trang_thai = 'Moi' AND @tt = 'DangXuLy')
+                   OR (trang_thai = 'DangXuLy' AND @tt = 'DaXuLy'))
+                 AND (@nv IS NULL OR EXISTS (
+                   SELECT 1 FROM lich_kiem_tra l
+                   WHERE l.phong_id = su_co.phong_id AND l.nhan_vien_id = @nv))",
             new { tt = trangThai, kq = (object?)ketQua ?? DBNull.Value, id, nv = nhanVienId });
     }
 
