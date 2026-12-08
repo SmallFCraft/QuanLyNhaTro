@@ -64,6 +64,7 @@ public sealed class BaoCaoService
         // Phòng thủ: bảng hoa_don có thể chưa merge hoặc chưa có dữ liệu → không crash
         var (tongHoaDonChuaThu, soTienDaThu, soTienChuaThu) = await LayThongKeHoaDonAsync(kyCuoc);
         var doanhThu6Thang = await LayDoanhThu6ThangAsync(tuThang, denThang);
+        var chiTietHoaDon = await LayChiTietHoaDonAsync(tuThang, denThang, kyCuoc);
         var doanhThuTheoKhu = await LayDoanhThuTheoKhuAsync(tuThang, denThang);
         var hieuSuatQuanLy = await LayHieuSuatQuanLyAsync(tuThang, denThang);
         var duBaoKyToi = await LayDuBaoKyToiAsync();
@@ -88,6 +89,53 @@ public sealed class BaoCaoService
             khachHienTai,
             soTienDaThu,
             soTienChuaThu,
+            // Tổng hợp từ các thành phần đã chốt trên hóa đơn; tiền phòng là đơn giá
+            // hợp đồng/phòng tại thời điểm lập hóa đơn, điện/nước theo chỉ số và phí dịch vụ.
+            chiTietHoaDon,
+        };
+    }
+
+    private async Task<object> LayChiTietHoaDonAsync(string? tuThang, string? denThang, string? kyCuoc)
+    {
+        var rows = await _db.QueryAsync(
+            @"SELECT
+                COUNT(*) AS so_hoa_don,
+                COALESCE(SUM(tong_tien), 0) AS tong_tien_lap,
+                COALESCE(SUM(CASE WHEN trang_thai='DaThu' THEN tien_phong ELSE 0 END), 0) AS phong_da_thu,
+                COALESCE(SUM(CASE WHEN trang_thai='DaThu' THEN tien_dien ELSE 0 END), 0) AS dien_da_thu,
+                COALESCE(SUM(CASE WHEN trang_thai='DaThu' THEN tien_nuoc ELSE 0 END), 0) AS nuoc_da_thu,
+                COALESCE(SUM(CASE WHEN trang_thai='DaThu' THEN phi_khac ELSE 0 END), 0) AS phi_da_thu,
+                COALESCE(SUM(CASE WHEN trang_thai='ChuaThu' THEN tien_phong ELSE 0 END), 0) AS phong_con_no,
+                COALESCE(SUM(CASE WHEN trang_thai='ChuaThu' THEN tien_dien ELSE 0 END), 0) AS dien_con_no,
+                COALESCE(SUM(CASE WHEN trang_thai='ChuaThu' THEN tien_nuoc ELSE 0 END), 0) AS nuoc_con_no,
+                COALESCE(SUM(CASE WHEN trang_thai='ChuaThu' THEN phi_khac ELSE 0 END), 0) AS phi_con_no,
+                COALESCE(SUM(CASE WHEN trang_thai='DaThu' THEN tong_tien ELSE 0 END), 0) AS tong_da_thu,
+                COALESCE(SUM(CASE WHEN trang_thai='ChuaThu' THEN tong_tien ELSE 0 END), 0) AS tong_con_no
+              FROM hoa_don
+              WHERE (@ky IS NULL OR ky_cuoc=@ky)
+                AND (@tu IS NULL OR ky_cuoc>=@tu)
+                AND (@den IS NULL OR ky_cuoc<=@den)",
+            new
+            {
+                ky = string.IsNullOrWhiteSpace(kyCuoc) ? null : kyCuoc,
+                tu = string.IsNullOrWhiteSpace(tuThang) ? null : tuThang,
+                den = string.IsNullOrWhiteSpace(denThang) ? null : denThang
+            });
+        var r = rows.Single();
+        return new
+        {
+            soHoaDon = Convert.ToInt32(r["so_hoa_don"]),
+            tongTienHoaDon = Convert.ToInt64(r["tong_tien_lap"]),
+            tienPhongDaThu = Convert.ToInt64(r["phong_da_thu"]),
+            tienDienDaThu = Convert.ToInt64(r["dien_da_thu"]),
+            tienNuocDaThu = Convert.ToInt64(r["nuoc_da_thu"]),
+            phiDichVuDaThu = Convert.ToInt64(r["phi_da_thu"]),
+            tongThu = Convert.ToInt64(r["tong_da_thu"]),
+            tienPhongConNo = Convert.ToInt64(r["phong_con_no"]),
+            tienDienConNo = Convert.ToInt64(r["dien_con_no"]),
+            tienNuocConNo = Convert.ToInt64(r["nuoc_con_no"]),
+            phiDichVuConNo = Convert.ToInt64(r["phi_con_no"]),
+            tongCongNo = Convert.ToInt64(r["tong_con_no"])
         };
     }
 
