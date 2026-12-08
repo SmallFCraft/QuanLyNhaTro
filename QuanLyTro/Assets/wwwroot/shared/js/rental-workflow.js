@@ -95,14 +95,12 @@
     if (!room) throw new Error('Phòng không còn trong phạm vi quản lý.');
     const today = new Date(), end = new Date(); end.setFullYear(end.getFullYear() + 1);
     const iso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    openModal({ title: `Lập hợp đồng — ${booking.soPhong} / ${booking.hoTen || ''}`, submitLabel: 'Gửi hợp đồng',
-      description: 'Số người được lấy từ yêu cầu đặt lịch đã xác nhận để bảo đảm hợp đồng khớp với thông tin khách đã đăng ký.',
-      fields: [
+    openModal({ title: `Lập hợp đồng — ${booking.soPhong} / ${booking.hoTen || ''}`, submitLabel: 'Gửi hợp đồng', fields: [
       { name: 'ngayBatDau', label: 'Ngày bắt đầu', type: 'date', value: iso(today), required: true },
       { name: 'ngayKetThuc', label: 'Ngày kết thúc', type: 'date', value: iso(end), required: true },
       { name: 'giaThue', label: 'Giá thuê (đ/tháng)', type: 'number', value: String(room.giaThue), required: true },
       { name: 'tienCoc', label: 'Tiền cọc (đ)', type: 'number', value: '0' },
-      { name: 'soNguoi', label: `Số người theo đặt lịch (tối đa ${room.soNguoiToiDa})`, type: 'number', value: String(booking.soNguoi ?? 1), min: 1, max: room.soNguoiToiDa, readonly: true, required: true }
+      { name: 'soNguoi', label: `Số người ở (tối đa ${room.soNguoiToiDa})`, type: 'number', value: String(booking.soNguoi ?? 1), min: 1, max: room.soNguoiToiDa, required: true }
     ], onSubmit: async values => {
       const soNguoi = Number(values.soNguoi);
       if (!Number.isInteger(soNguoi) || soNguoi < 1 || soNguoi > Number(room.soNguoiToiDa)) throw new Error('Số người phải từ 1 đến sức chứa phòng.');

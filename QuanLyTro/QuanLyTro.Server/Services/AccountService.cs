@@ -350,13 +350,7 @@ public sealed class AccountService
     public async Task<object> GetPermissionMatrixAsync(SessionInfo session)
     {
         var seeded = await _db.QueryAsync("SELECT vai_tro, hanh_dong FROM quyen_vai_tro");
-        var supportedByRole = Enum.GetValues<VaiTroNguoiDung>().ToDictionary(
-            role => role.ToString(),
-            role => DefaultPermissions.SupportedActionsFor(role).ToHashSet(StringComparer.Ordinal),
-            StringComparer.Ordinal);
-        // Bỏ qua các dòng quyền cũ không còn nằm trong trần hỗ trợ (ví dụ quyền hóa đơn của Quản lý).
         var effective = seeded.Select(r => new { vaiTro = (string)r["vai_tro"]!, hanhDong = (string)r["hanh_dong"]! })
-            .Where(r => supportedByRole.TryGetValue(r.vaiTro, out var supported) && supported.Contains(r.hanhDong))
             .ToList();
         var customized = await _db.QueryAsync("SELECT vai_tro FROM quyen_vai_tro_tuy_chinh");
         var customizedRoles = customized.Select(r => (string)r["vai_tro"]!).ToHashSet(StringComparer.Ordinal);

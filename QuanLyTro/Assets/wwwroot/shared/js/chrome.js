@@ -59,8 +59,6 @@
     }
     const tabBtn = e.target.closest('[data-tab]');
     if (tabBtn && typeof global.loadLandlordTab === 'function') {
-      // Tab navigation is a UI event only; do not emit a log/audit action from this handler.
-      // Any server log is written only when a real TCP request is received and processed.
       global.loadLandlordTab(tabBtn.dataset.tab);
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === tabBtn));
       closeAllDrawers();

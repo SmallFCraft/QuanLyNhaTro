@@ -233,8 +233,6 @@ public sealed class ClientConnection : IDisposable
         }
         var action = SafeAction(packet.Action);
 
-        // One valid JSON frame represents one real client TCP request. Log only after its handler
-        // completes; UI tab navigation is not an audit event unless it sends a real request.
         // Xử lý song song; response vẫn ghi qua _writeLock đúng requestId
         var started = Stopwatch.GetTimestamp();
         _ = Task.Run(async () =>

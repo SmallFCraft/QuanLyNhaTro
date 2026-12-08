@@ -1,4 +1,4 @@
-// Nghiệp vụ điện nước + hóa đơn dùng chung cho giao diện nhân viên (BR-11).
+// ChuTro "Hóa đơn" tab — lập hóa đơn + thu tiền (BR-11).
 // Dùng esc/fmtMoney/toast/confirmDialog (ui.js) và toBillingMonth (js/utils.js).
 const invEl = id => document.getElementById(id);
 
@@ -92,8 +92,7 @@ async function createInvoice() {
   back.hidden = false;
   back.onclick = event => { if (event.target === back) closeInvoiceForm(); };
   document.addEventListener('keydown', onInvoiceDialogKey);
-  const invoiceShell = invEl('s02') || invEl('s03');
-  if (invoiceShell) invoiceShell.inert = true;
+  invEl('s02').inert = true;
   document.querySelector('#inv-create .invoice-modal')?.focus();
   invEl('inv-create-fields').disabled = true;
   invEl('inv-create-error').textContent = '';
@@ -125,8 +124,7 @@ function closeInvoiceForm() {
   invEl('inv-create').hidden = true;
   invEl('inv-create-holder').appendChild(invEl('inv-create'));
   document.removeEventListener('keydown', onInvoiceDialogKey);
-  const invoiceShell = invEl('s02') || invEl('s03');
-  if (invoiceShell) invoiceShell.inert = false;
+  invEl('s02').inert = false;
   invEl('inv-month').disabled = false;
   invEl('inv-room').disabled = false;
   invEl('inv-create-open').focus();
