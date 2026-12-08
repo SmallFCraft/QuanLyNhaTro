@@ -197,7 +197,7 @@ body:has(> .win){height:100vh;overflow:hidden}
 
 /* Xem trước thẻ VietQR (tab Cài đặt) — ảnh đã là thẻ hoàn chỉnh, không lồng thêm khung. */
 .qr-preview{min-height:220px;display:flex;align-items:center;justify-content:center;padding:12px}
-.qr-preview .qr-img{max-width:260px;width:100%;height:auto;border-radius:10px;box-shadow:0 10px 24px rgba(0,0,0,.28)}
+.qr-preview .qr-img{max-width:440px;width:100%;height:auto;border-radius:10px;box-shadow:0 10px 24px rgba(0,0,0,.28)}
 
 /* Compatibility for legacy panes inside the current light shell. */
 body:has(> .screen-view) {
