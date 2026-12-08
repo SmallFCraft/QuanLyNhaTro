@@ -30,6 +30,8 @@ function renderCitizens(rows) {
       <td><b>${esc(t.soPhong)}</b></td>
       <td class="num"><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">
         ${t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'}</span></td>
+      <td class="num">${t.soNguoiHopDong ?? '—'}</td>
+      <td>${esc(policeContractLabel(t.trangThaiHopDong))}</td>
     </tr>`).join('') || `<tr class="empty"><td colspan="6">Không có công dân nào</td></tr>`;
 
   const foot = document.querySelector('#ptab-citizens .tblfoot span');
@@ -44,14 +46,16 @@ async function exportCitizens() {
     return;
   }
 
-  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Trạng thái'];
+  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Trạng thái', 'Số người hợp đồng', 'Tình trạng hợp đồng'];
   const rows = list.map(t => [
     t.hoTen || '',
     fmtDateOnly(t.ngaySinh),
     t.cccd || '',
     t.queQuan ?? t.que_quan ?? '',
     t.soPhong || '',
-    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'
+    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký',
+    t.soNguoiHopDong ?? '',
+    policeContractLabel(t.trangThaiHopDong)
   ]);
 
   const csv = '﻿' + [header, ...rows]

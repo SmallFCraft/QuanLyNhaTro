@@ -18,8 +18,10 @@ function renderResidence(rows) {
       <td class="mono">${esc(t.cccd)}</td>
       <td>${esc(t.queQuan ?? t.que_quan)}</td>
       <td><b>${esc(t.soPhong)}</b></td>
-      <td class="mono">—</td>
+      <td class="mono">${fmtDateOnly(t.ngayBatDauTamTru)}</td>
       <td><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'}</span></td>
+      <td class="num">${t.soNguoiHopDong ?? '—'}</td>
+      <td>${esc(policeContractLabel(t.trangThaiHopDong))}</td>
     </tr>`).join('') || `<tr class="empty"><td colspan="7">Không có bản ghi nào</td></tr>`;
 
   const foot = document.querySelector('#ptab-residence .tblfoot span');
@@ -33,14 +35,17 @@ async function exportResidence() {
     toast('Không có bản ghi phù hợp bộ lọc để xuất.', 'info');
     return;
   }
-  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Trạng thái'];
+  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Ngày vào', 'Trạng thái', 'Số người hợp đồng', 'Tình trạng hợp đồng'];
   const rows = pending.map(t => [
     t.hoTen || '',
     fmtDateOnly(t.ngaySinh),
     t.cccd || '',
     t.queQuan ?? t.que_quan ?? '',
     t.soPhong || '',
-    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'
+    t.ngayBatDauTamTru || '',
+    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký',
+    t.soNguoiHopDong ?? '',
+    policeContractLabel(t.trangThaiHopDong)
   ]);
   const csv = '﻿' + [header, ...rows]
     .map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(','))
