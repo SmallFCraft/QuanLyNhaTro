@@ -78,7 +78,7 @@ function openModal({ title, fields, onSubmit, description = '', submitLabel = 'L
       ctrl = `<textarea class="textarea" id="${id}" name="${esc(f.name)}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.required ? ' required' : ''}${f.maxlength ? ` maxlength="${Number(f.maxlength)}"` : ''}>${esc(f.value ?? '')}</textarea>`;
     } else {
       ctrl = `<input class="inp" id="${id}" name="${esc(f.name)}" type="${f.type || 'text'}"
-        value="${esc(f.value ?? '')}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.required ? ' required' : ''}${f.min !== undefined ? ` min="${Number(f.min)}"` : ''}${f.max !== undefined ? ` max="${Number(f.max)}"` : ''}${f.maxlength ? ` maxlength="${Number(f.maxlength)}"` : ''}>`;
+        value="${esc(f.value ?? '')}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.readonly ? ' readonly' : ''}${f.required ? ' required' : ''}${f.min !== undefined ? ` min="${Number(f.min)}"` : ''}${f.max !== undefined ? ` max="${Number(f.max)}"` : ''}${f.maxlength ? ` maxlength="${Number(f.maxlength)}"` : ''}>`;
     }
     const steps = f.type === 'date' && f.monthSteps ? `<div class="modal-date-steps">${f.monthSteps.map(months =>
       `<button type="button" class="btn btn-outline btn-sm" data-months="${months}" data-date-field="${id}">+${months} tháng</button>`).join('')}</div>` : '';
