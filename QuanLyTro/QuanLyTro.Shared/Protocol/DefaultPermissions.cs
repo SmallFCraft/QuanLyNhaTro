@@ -87,7 +87,7 @@ public static class DefaultPermissions
             ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
         };
 
-        // NhanVien: hanh dong ca nhan. (M5 se cong action lam viec.)
+        // NhanVien: thao tac ca nhan, nghiep vu dien nuoc/hoa don va cong viec duoc giao.
         m[VaiTroNguoiDung.NhanVien] = new HashSet<string>(StringComparer.Ordinal)
         {
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,

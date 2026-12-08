@@ -13,7 +13,7 @@ function renderResidence(rows) {
   const pending = residenceRows(rows);
   body.innerHTML = pending.map(t => `
     <tr>
-      <td><b>${esc(t.hoTen)}</b></td>
+      <td><b>${esc(t.hoTen)}</b><small style="display:block;color:var(--dim)">${t.laNguoiDaiDien ? 'Đại diện hợp đồng' : 'Người ở cùng'}</small></td>
       <td class="mono">${fmtDateOnly(t.ngaySinh)}</td>
       <td class="mono">${esc(t.cccd)}</td>
       <td>${esc(t.queQuan ?? t.que_quan)}</td>

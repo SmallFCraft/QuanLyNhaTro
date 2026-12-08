@@ -1,4 +1,4 @@
-// ChuTro "Hóa đơn" tab — lập hóa đơn + thu tiền (BR-11).
+// Nghiệp vụ điện nước + hóa đơn dùng chung cho giao diện nhân viên (BR-11).
 // Dùng esc/fmtMoney/toast/confirmDialog (ui.js) và toBillingMonth (js/utils.js).
 const invEl = id => document.getElementById(id);
 

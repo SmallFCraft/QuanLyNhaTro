@@ -46,7 +46,7 @@ public sealed class LuuTruService
               JOIN khu_tro k ON k.id = p.khu_tro_id
               LEFT JOIN hop_dong hd ON hd.id = (
                   SELECT MAX(h2.id) FROM hop_dong h2
-                  WHERE h2.phong_id = p.id AND h2.trang_thai = 'HieuLuc'
+                  WHERE h2.phong_id = p.id
               )
               WHERE (@cccd IS NULL OR hs.cccd LIKE @cccd ESCAPE '!')
                 AND (@hoTen IS NULL OR tk.ho_ten LIKE @hoTen ESCAPE '!')

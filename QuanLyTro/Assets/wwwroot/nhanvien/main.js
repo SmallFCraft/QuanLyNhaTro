@@ -1,4 +1,4 @@
-// Nhân viên theo dõi phòng phụ trách và xử lý sự cố kỹ thuật.
+// Nhân viên theo dõi phòng phụ trách, xử lý sự cố và thực hiện nghiệp vụ điện nước/hóa đơn.
 let viecCache = [];
 
 let _activeTab = 'tasks';
