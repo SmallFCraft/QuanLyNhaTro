@@ -135,6 +135,23 @@
               <div class="manager-pane" id="manager-incidents" hidden>
                 <div class="page-header"><div><h1 class="page-title" tabindex="-1">Sự cố</h1><p class="page-subtitle">Báo và theo dõi sự cố tại các phòng trong khu được phân công.</p></div>
                   <button type="button" class="btn btn-primary" id="btnManagerReportIssue">+ Báo sự cố</button></div>
+                <div class="toolbar" aria-label="Lọc danh sách sự cố">
+                  <label for="managerIncidentSeverityFilter">Mức độ</label>
+                  <select class="inp" id="managerIncidentSeverityFilter">
+                    <option value="">Tất cả mức độ</option>
+                    <option value="KhanCap">Khẩn cấp</option>
+                    <option value="Cao">Cao</option>
+                    <option value="TrungBinh">Trung bình</option>
+                    <option value="Thap">Thấp</option>
+                  </select>
+                  <label for="managerIncidentStatusFilter">Trạng thái</label>
+                  <select class="inp" id="managerIncidentStatusFilter">
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="Moi">Mới</option>
+                    <option value="DangXuLy">Đang xử lý</option>
+                    <option value="DaXuLy">Đã xử lý</option>
+                  </select>
+                </div>
                 <div class="card"><div id="managerIncidentsList"><p class="helper-text">Đang tải sự cố…</p></div></div>
               </div>
             </main>
