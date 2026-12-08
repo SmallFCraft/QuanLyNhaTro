@@ -106,6 +106,57 @@ document.addEventListener('DOMContentLoaded', async () => {
     return `<span class="pill ${map[trangThai] || 'pill-gray'}">${esc(TRANG_THAI_SC_LABEL[trangThai] || trangThai)}</span>`;
   }
 
+  let managerIncidentRows = [];
+
+  function renderManagerIncidents() {
+    const incidentEl = document.getElementById('managerIncidentsList');
+    if (!incidentEl) return;
+    const severity = document.getElementById('managerIncidentSeverityFilter')?.value || '';
+    const status = document.getElementById('managerIncidentStatusFilter')?.value || '';
+    const rows = managerIncidentRows.filter(sc =>
+      (!severity || (sc.mucDo ?? sc.muc_do) === severity) &&
+      (!status || (sc.trangThai ?? sc.trang_thai) === status));
+
+    if (!rows.length) {
+      incidentEl.innerHTML = '<p class="helper-text">Không có sự cố phù hợp với bộ lọc.</p>';
+      return;
+    }
+
+    incidentEl.innerHTML = rows.map(sc => {
+      const id = Number(sc.id);
+      const mucDo = sc.mucDo ?? sc.muc_do ?? 'TrungBinh';
+      const trangThai = sc.trangThai ?? sc.trang_thai ?? 'Moi';
+      const soPhong = sc.soPhong ?? sc.so_phong ?? sc.phongId ?? '';
+      const tenKhu = sc.tenKhuTro ?? sc.ten_khu_tro ?? '—';
+      const nguoiBao = sc.tenNguoiBao ?? sc.ten_nguoi_bao ?? '—';
+      const moTa = sc.moTa ?? sc.mo_ta ?? '';
+      const ketQua = sc.ketQua ?? sc.ket_qua ?? '';
+      const taoLuc = sc.taoLuc ?? sc.tao_luc ?? '';
+      const xuLyXongLuc = sc.xuLyXongLuc ?? sc.xu_ly_xong_luc ?? '';
+      const actionBtn = trangThai !== 'DaXuLy'
+        ? `<button type="button" class="btn btn-secondary btn-sm" data-update-sc="${id}" data-sc-status="${esc(trangThai)}">Cập nhật</button>`
+        : '';
+      return `
+        <article class="incident-row" style="padding:12px 0;border-bottom:1px solid rgba(15,23,42,0.08);">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${mucDoPill(mucDo)} ${suCoStatusPill(trangThai)}
+            <strong>Phòng ${esc(soPhong)}</strong>
+            <span class="helper-text">${esc(tenKhu)}</span>
+          </div>
+          <p style="margin:8px 0 4px;">${esc(moTa)}</p>
+          <div class="helper-text">Người báo: ${esc(nguoiBao)} · Tạo lúc: ${esc(taoLuc || '—')}</div>
+          ${ketQua ? `<div class="helper-text">Kết quả xử lý: ${esc(ketQua)}</div>` : ''}
+          ${xuLyXongLuc ? `<div class="helper-text">Hoàn thành lúc: ${esc(xuLyXongLuc)}</div>` : ''}
+          <div style="margin-top:8px;">${actionBtn}</div>
+        </article>`;
+    }).join('');
+
+    incidentEl.querySelectorAll('[data-update-sc]').forEach(btn => {
+      btn.addEventListener('click', () => openUpdateIncidentModal(
+        Number(btn.dataset.updateSc), btn.dataset.scStatus));
+    });
+  }
+
   function deXuatPill(trangThai) {
     const map = {
       ChoDuyet: 'pill-amber',
@@ -125,6 +176,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     return `<span class="pill ${cls}">${esc(label)}</span>`;
   }
 
+
+  document.getElementById('managerIncidentSeverityFilter')?.addEventListener('change', renderManagerIncidents);
+  document.getElementById('managerIncidentStatusFilter')?.addEventListener('change', renderManagerIncidents);
 
   // ── Màn Phòng khu tôi / Người thuê: dùng dữ liệu server, không còn bảng mẫu cứng ──
   function managerTableState(columns, message, retry) {
@@ -532,52 +586,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (grid) grid.innerHTML = '<p class="helper-text" role="status">Không tải được danh sách phòng. Hãy thử lại; nếu vẫn lỗi, liên hệ Chủ trọ.</p>';
     }
 
-    // 3. Sự cố khu tôi (sắp xếp KhanCap trước từ server)
+    // 3. Sự cố khu tôi: thông tin đầy đủ + lọc mức độ/trạng thái.
     try {
       const suCos = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
-      const suCoList = Array.isArray(suCos) ? suCos : (suCos.items || []);
-      const incidentEl = document.getElementById('managerIncidentsList');
-      if (incidentEl) {
-        if (suCoList.length === 0) {
-          incidentEl.innerHTML = '<p class="helper-text">Không có sự cố nào trong khu.</p>';
-        } else {
-          incidentEl.innerHTML = suCoList.map(sc => {
-            const id = sc.id;
-            const mucDo = sc.mucDo ?? sc.muc_do ?? 'TrungBinh';
-            const trangThai = sc.trangThai ?? sc.trang_thai ?? 'Moi';
-            const soPhong = sc.soPhong ?? sc.so_phong ?? sc.phongId ?? '';
-            const moTa = sc.moTa ?? sc.mo_ta ?? '';
-            const ketQua = sc.ketQua ?? sc.ket_qua ?? '';
-            const actionBtn = trangThai !== 'DaXuLy'
-              ? `<button type="button" class="btn btn-secondary btn-sm" data-update-sc="${Number(id)}" data-sc-status="${esc(trangThai)}">Cập nhật</button>`
-              : '';
-            return `
-              <div class="incident-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid rgba(15,23,42,0.06);flex-wrap:wrap;">
-                <div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;">
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    ${mucDoPill(mucDo)}
-                    <strong>Phòng ${esc(soPhong)}</strong>
-                    ${suCoStatusPill(trangThai)}
-                  </div>
-                  <div style="font-size:13px;color:var(--text);">${esc(moTa)}</div>
-                  ${ketQua ? `<div class="helper-text">Kết quả: ${esc(ketQua)}</div>` : ''}
-                </div>
-                <div>${actionBtn}</div>
-              </div>`;
-          }).join('');
-
-          incidentEl.querySelectorAll('[data-update-sc]').forEach(btn => {
-            btn.addEventListener('click', () => {
-              const scId = Number(btn.dataset.updateSc);
-              const curStatus = btn.dataset.scStatus;
-              openUpdateIncidentModal(scId, curStatus);
-            });
-          });
-        }
-      }
+      managerIncidentRows = Array.isArray(suCos) ? suCos : (suCos.items || []);
+      renderManagerIncidents();
     } catch (e) {
       const incidentEl = document.getElementById('managerIncidentsList');
-      if (incidentEl) incidentEl.innerHTML = '<p class="helper-text">Không tải được danh sách sự cố.</p>';
+      if (incidentEl) incidentEl.innerHTML = '<p class="helper-text" role="alert">Không tải được danh sách sự cố. Hãy thử tải lại trang hoặc liên hệ Chủ trọ.</p>';
     }
 
     // 4. Đề xuất của tôi / khu tôi
