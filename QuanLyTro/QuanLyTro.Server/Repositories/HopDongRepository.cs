@@ -62,7 +62,8 @@ public sealed class HopDongRepository
             await using (var deactivate = conn.CreateCommand())
             {
                 deactivate.Transaction = tx;
-                deactivate.CommandText = @"UPDATE phu_luc_hop_dong SET trang_thai='HetHieuLuc'
+                // Schema chỉ cho phép trạng thái Nhap/HieuLuc; chuyển phụ lục cũ về Nhap để giữ lịch sử.
+                deactivate.CommandText = @"UPDATE phu_luc_hop_dong SET trang_thai='Nhap'
                     WHERE hop_dong_id=@h AND loai='ThemNguoi' AND trang_thai='HieuLuc'";
                 deactivate.Parameters.AddWithValue("@h", hopDongId);
                 await deactivate.ExecuteNonQueryAsync();

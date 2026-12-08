@@ -67,11 +67,15 @@ public class OccupancyValidationTests
         var tenant = new SessionInfo(_tenant, "fixture", VaiTroNguoiDung.KhachThue, null, null, "fixture");
         Assert.AreEqual(2, Json((await _bookings.MyContractAsync(tenant))!).GetProperty("soNguoi").GetInt32());
 
-        await _contracts.PhuLucCapNhatAsync(_owner, Json(new
+        var occupantsPayload = Json(new
         {
             hopDongId = contractId,
             nguoiOCung = new[] { new { hoTen = "Người ở cùng", cccd = "000000000099", ngaySinh = "2001-02-03", queQuan = "Đà Nẵng", noiLamViec = "Sinh viên", soDienThoai = "0900000009" } }
-        }));
+        });
+        await _contracts.PhuLucCapNhatAsync(_owner, occupantsPayload);
+        await _contracts.PhuLucCapNhatAsync(_owner, occupantsPayload); // Lưu lại không được tạo người ở chung trùng lặp.
+        Assert.AreEqual(1, await _db.ScalarT<int>(@"SELECT COUNT(*) FROM phu_luc_hop_dong
+            WHERE hop_dong_id=@id AND loai='ThemNguoi' AND trang_thai='HieuLuc'", new { id = contractId }));
         var police = new SessionInfo(99, "police", VaiTroNguoiDung.CongAn, null, null, "police");
         var residents = Json(await new LuuTruService(_db).XuatHoSoTamTruAsync(police, Json(new { })));
         Assert.AreEqual(2, residents.GetArrayLength(), "Công an phải thấy người đại diện và người ở chung của hợp đồng hiệu lực.");
