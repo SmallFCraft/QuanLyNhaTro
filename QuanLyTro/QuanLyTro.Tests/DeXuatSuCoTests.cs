@@ -285,6 +285,31 @@ public class DeXuatSuCoTests
     }
 
     [TestMethod]
+    public async Task SuCo_NhanVien_ChiBaoDuocPhongCoLichPhanCongHopLe()
+    {
+        var denied = await Call(ActionNames.SuCoTao, _nhanVienToken, new
+        {
+            phongId = _phong1Id,
+            mucDo = "TrungBinh",
+            moTa = "Nhan vien chua duoc phan cong"
+        });
+        Assert.IsFalse(denied.Success, "Nhân viên không có lịch phân công hợp lệ không được tạo sự cố.");
+
+        await _db.ExecuteAsync(
+            @"INSERT INTO lich_kiem_tra (phong_id, thoi_gian, trang_thai, nhan_vien_id)
+              VALUES (@p, NOW(), 'DangLam', @nv)",
+            new { p = _phong1Id, nv = _nhanVienId });
+
+        var allowed = await Call(ActionNames.SuCoTao, _nhanVienToken, new
+        {
+            phongId = _phong1Id,
+            mucDo = "Cao",
+            moTa = "Nhan vien phat hien su co trong lich kiem tra"
+        });
+        Assert.IsTrue(allowed.Success, allowed.Message);
+    }
+
+    [TestMethod]
     public async Task SuCo_KhanCap_XepDau_DanhSach()
     {
         await Call(ActionNames.SuCoTao, _khachToken, new { mucDo = "Thap", moTa = "Su co Thap" });
