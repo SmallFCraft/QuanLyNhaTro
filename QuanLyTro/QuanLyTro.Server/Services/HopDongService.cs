@@ -111,6 +111,10 @@ public sealed class HopDongService
             throw new BusinessRuleException("Khách chưa đồng ý phiên bản điều khoản hiện tại hoặc đã hết hạn.");
         if (!await _repo.CocDaDuAsync(hdId, Convert.ToDecimal(hopDong["tien_coc"])))
             throw new BusinessRuleException("Cần ghi nhận đã thu đủ tiền cọc trước khi cấp mã nhận phòng.");
+        var soNguoiHopDong = Convert.ToInt32(hopDong["so_nguoi"]);
+        var soNguoiOCung = await _repo.DemNguoiOCungAsync(hdId);
+        if (soNguoiOCung != soNguoiHopDong - 1)
+            throw new BusinessRuleException($"Cần khai báo đủ {soNguoiHopDong - 1} người ở chung trong phụ lục trước khi cấp mã nhận phòng.");
         // mã cũ chưa dùng bị vô hiệu, sinh mã mới thay thế — nguyên tử trong 1 transaction
         var pin = SinhPinMoi();
         var qrData = $"QLT|{hdId}|{pin}";
@@ -279,7 +283,7 @@ public sealed class HopDongService
         // client hop_dong.js đọc nguoiOCung (mảng {hoTen,cccd,...}) — parse từ phụ lục ThemNguoi
         var nguoiOCung = rows
             .Where(r => r.loai == "ThemNguoi" && r.trangThai == "HieuLuc")
-            .Select(r => ParseNguoiOChung(r))
+            .Select(r => ParseNguoiOChung(r.noiDung))
             .OfType<object>()
             .ToArray();
 
@@ -298,16 +302,18 @@ public sealed class HopDongService
         };
     }
 
-    private static object? ParseNguoiOChung(object row)
+    private static object? ParseNguoiOChung(string noiDung)
     {
-        // anonymous type của rows — đọc qua kiểu tuple tường minh để tránh dynamic
-        var (id, loai, noiDung, ngayApDung, trangThai) = ((int, string, string, string, string))row;
-        // format do PhuLucCapNhatAsync ghi: "Them nguoi o chung: HoTen | CCCD: xx | NS: yyyy-MM-dd | QQ: x | NLV: x | SDT: x"
         var parts = noiDung.Split('|').Select(p => p.Trim()).ToArray();
-        if (parts.Length < 6 || !parts[0].StartsWith("Them nguoi o chung: "))
+        if (parts.Length < 6 || !parts[0].StartsWith("Them nguoi o chung: ", StringComparison.Ordinal))
             return null;
-        string Val(string prefix) => parts.Skip(1).Select(p => p.StartsWith(prefix) ? p[prefix.Length..].Trim() : null).FirstOrDefault(p => p is not null && p != "-") ?? "";
+        string Val(string prefix) => parts.Skip(1)
+            .Select(p => p.StartsWith(prefix, StringComparison.Ordinal) ? p[prefix.Length..].Trim() : null)
+            .FirstOrDefault(p => p is not null && p != "-") ?? "";
         var hoTen = parts[0]["Them nguoi o chung: ".Length..].Trim();
+        if (string.IsNullOrWhiteSpace(hoTen) || string.IsNullOrWhiteSpace(Val("CCCD: ")) ||
+            !DateOnly.TryParse(Val("NS: "), out _))
+            return null;
         return new
         {
             hoTen,
@@ -323,24 +329,31 @@ public sealed class HopDongService
     {
         var hopDong = await LayTheoQuyenAsync(session, AccountService.GetInt(data, "hopDongId"));
         var hopDongId = Convert.ToInt32(hopDong["id"]);
+        var trangThai = (string)hopDong["trang_thai"]!;
+        if (trangThai is not ("ChoNhanPhong" or "HieuLuc"))
+            throw new BusinessRuleException("Chỉ cập nhật người ở chung cho hợp đồng đang chờ nhận phòng hoặc còn hiệu lực.");
         if (!data.TryGetProperty("nguoiOCung", out var ds) || ds.ValueKind != JsonValueKind.Array)
             throw new ValidationException("Thiếu danh sách người ở chung (nguoiOCung).");
-        if (ds.GetArrayLength() > 2)
-            throw new ValidationException("Tối đa hai người ở chung ngoài người đại diện.");
+
+        var soNguoiHopDong = Convert.ToInt32(hopDong["so_nguoi"]);
+        var soNguoiOCungCanKhaiBao = soNguoiHopDong - 1;
+        if (ds.GetArrayLength() != soNguoiOCungCanKhaiBao)
+            throw new ValidationException($"Hợp đồng ghi {soNguoiHopDong} người; cần khai báo chính xác {soNguoiOCungCanKhaiBao} người ở chung ngoài người đại diện.");
+
         var cccdDaiDien = hopDong["cccd"] as string;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-
-        // mỗi người ở chung = 1 phụ lục ThemNguoi hiệu lực
+        var noiDungPhuLuc = new List<string>();
         foreach (var n in ds.EnumerateArray())
         {
-            var hoTen = n.TryGetProperty("hoTen", out var ht) && ht.ValueKind == JsonValueKind.String ? ht.GetString() : null;
-            var cccd = n.TryGetProperty("cccd", out var cc) && cc.ValueKind == JsonValueKind.String ? cc.GetString() : null;
+            var hoTen = n.TryGetProperty("hoTen", out var ht) && ht.ValueKind == JsonValueKind.String ? ht.GetString()?.Trim() : null;
+            var cccd = n.TryGetProperty("cccd", out var cc) && cc.ValueKind == JsonValueKind.String ? cc.GetString()?.Trim() : null;
             var ngaySinhStr = n.TryGetProperty("ngaySinh", out var ns) && ns.ValueKind == JsonValueKind.String ? ns.GetString() : null;
-            var queQuan = n.TryGetProperty("queQuan", out var qq) && qq.ValueKind == JsonValueKind.String ? qq.GetString() : null;
-            var noiLamViec = n.TryGetProperty("noiLamViec", out var nlv) && nlv.ValueKind == JsonValueKind.String ? nlv.GetString() : null;
-            var sdt = n.TryGetProperty("soDienThoai", out var sdtEl) && sdtEl.ValueKind == JsonValueKind.String ? sdtEl.GetString() : null;
+            var queQuan = n.TryGetProperty("queQuan", out var qq) && qq.ValueKind == JsonValueKind.String ? qq.GetString()?.Trim() : null;
+            var noiLamViec = n.TryGetProperty("noiLamViec", out var nlv) && nlv.ValueKind == JsonValueKind.String ? nlv.GetString()?.Trim() : null;
+            var sdt = n.TryGetProperty("soDienThoai", out var sdtEl) && sdtEl.ValueKind == JsonValueKind.String ? sdtEl.GetString()?.Trim() : null;
 
-            if (string.IsNullOrWhiteSpace(hoTen)) throw new ValidationException("Người ở chung thiếu họ tên.");
+            if (string.IsNullOrWhiteSpace(hoTen) || hoTen.Length > 100)
+                throw new ValidationException("Người ở chung phải có họ tên từ 1 đến 100 ký tự.");
             if (cccd is null || cccd.Length != 12 || !cccd.All(char.IsAsciiDigit))
                 throw new ValidationException($"CCCD của {hoTen} phải gồm đúng 12 chữ số.");
             if (cccd == cccdDaiDien || !seen.Add(cccd))
@@ -349,12 +362,15 @@ public sealed class HopDongService
                 throw new ValidationException($"Ngày sinh của {hoTen} không hợp lệ.");
             if (ngaySinh >= DateOnly.FromDateTime(DateTime.Today))
                 throw new ValidationException($"Ngày sinh của {hoTen} phải là ngày trong quá khứ.");
+            if (queQuan?.Length > 200 || noiLamViec?.Length > 200 ||
+                (sdt is not null && (sdt.Length < 9 || sdt.Length > 15 || !sdt.All(char.IsAsciiDigit))))
+                throw new ValidationException($"Thông tin liên hệ của {hoTen} không hợp lệ.");
 
-            await _repo.ThemPhuLucAsync(hopDongId, "ThemNguoi",
-                $"Them nguoi o chung: {hoTen} | CCCD: {cccd} | NS: {ngaySinh:yyyy-MM-dd} | QQ: {queQuan ?? "-"} | NLV: {noiLamViec ?? "-"} | SDT: {sdt ?? "-"}",
-                null);
+            noiDungPhuLuc.Add(
+                $"Them nguoi o chung: {hoTen} | CCCD: {cccd} | NS: {ngaySinh:yyyy-MM-dd} | QQ: {queQuan ?? "-"} | NLV: {noiLamViec ?? "-"} | SDT: {sdt ?? "-"}");
         }
-        return new { ok = true };
+        await _repo.ThayTheNguoiOCungAsync(hopDongId, noiDungPhuLuc);
+        return new { ok = true, soNguoi = soNguoiHopDong, soNguoiOCung = noiDungPhuLuc.Count };
     }
 
     public async Task<object> DongYDieuKhoanAsync(SessionInfo session, JsonElement data) =>

@@ -34,10 +34,13 @@ public class PermissionMatrixTests
             ActionNames.HOA_DON_TAO,
             ActionNames.HOA_DON_LAY_TAT_CA,
             ActionNames.HOA_DON_THANH_TOAN,
+            ActionNames.DOI_SOAT_CHAY,
         })
         {
             Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, action), action);
             Assert.IsTrue(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.NhanVien).Contains(action), action);
+            Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, action), action);
+            Assert.IsFalse(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.QuanLy).Contains(action), action);
         }
     }
 

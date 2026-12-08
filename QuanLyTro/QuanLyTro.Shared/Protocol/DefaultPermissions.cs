@@ -67,10 +67,6 @@ public static class DefaultPermissions
             ActionNames.HopDongLayTatCa, ActionNames.HopDongSinhQr,
             ActionNames.HopDongCapNhatDieuKhoan, ActionNames.HopDongGhiNhanCoc,
             ActionNames.PhuLucLay, ActionNames.PhuLucCapNhat,
-            // M4a: dien nuoc + hoa don khu cua minh (scope kiem tra trong service)
-            ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
-            ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_LAY_TAT_CA,
-            ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY,
             ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi, ActionNames.LichKiemTraNhanVien, ActionNames.LichKiemTraGanNv,
             ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
             // M4b: de xuat + su co (KHONG co BAO_CAO_TONG_QUAN — chi ChuTro thay tien)
@@ -97,7 +93,9 @@ public static class DefaultPermissions
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
             ActionNames.PHONG_LAY_TAT_CA,
             ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
-            ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.HOA_DON_THANH_TOAN,
+            ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
+            ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_LAY_TAT_CA,
+            ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY,
             ActionNames.LichKiemTraCuaToi,
             // Nhân viên tiếp nhận và xử lý sự cố trong phạm vi phòng được giao.
             ActionNames.DeXuatTao, ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
