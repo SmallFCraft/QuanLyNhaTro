@@ -22,7 +22,7 @@ function renderResidence(rows) {
       <td><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'}</span></td>
       <td class="num">${t.soNguoiHopDong ?? '—'}</td>
       <td>${esc(policeContractLabel(t.trangThaiHopDong))}</td>
-    </tr>`).join('') || `<tr class="empty"><td colspan="7">Không có bản ghi nào</td></tr>`;
+    </tr>`).join('') || `<tr class="empty"><td colspan="9">Không có bản ghi nào</td></tr>`;
 
   const foot = document.querySelector('#ptab-residence .tblfoot span');
   if (foot) foot.textContent = `Tổng: ${pending.length} bản ghi`;

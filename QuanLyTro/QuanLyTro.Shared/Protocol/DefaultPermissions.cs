@@ -93,7 +93,6 @@ public static class DefaultPermissions
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
             ActionNames.PHONG_LAY_TAT_CA,
             ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
-            ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
             ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_LAY_TAT_CA,
             ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY,
             ActionNames.LichKiemTraCuaToi,

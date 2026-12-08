@@ -26,9 +26,9 @@ public class PermissionMatrixTests
     [TestMethod]
     public void NhanVien_CanManageAllElectricityWaterAndInvoices()
     {
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.PHONG_LAY_TAT_CA));
         foreach (var action in new[]
         {
-            ActionNames.PHONG_LAY_TAT_CA,
             ActionNames.DIEN_NUOC_LAY_KY_TRUOC,
             ActionNames.DIEN_NUOC_GHI_SO,
             ActionNames.HOA_DON_TAO,

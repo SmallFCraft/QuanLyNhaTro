@@ -57,8 +57,7 @@ function renderPoliceError(message) {
 
 async function ensurePoliceCache() {
   if (policeCache && policeRoomsCache) return;
-  // ponytail: KHACH_THUE_LAY_THEO_PHONG là hanh_dong đọc duy nhất cho Công an (BR-16) nên phải hỏi
-  // từng phòng (N+1). Thêm TENANT_GET_ALL vào ma trận quyền khi số phòng lớn.
+  // Một request tra cứu cư trú trả cả hồ sơ người đại diện và người ở chung từ phụ lục hợp đồng hiệu lực.
   const [phong, residents] = await Promise.all([
     window.bridge.call('PHONG_LAY_TAT_CA', {}),
     window.bridge.call('XUAT_HO_SO_TAM_TRU', {})

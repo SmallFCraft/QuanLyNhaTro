@@ -32,7 +32,7 @@ function renderCitizens(rows) {
         ${t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'}</span></td>
       <td class="num">${t.soNguoiHopDong ?? '—'}</td>
       <td>${esc(policeContractLabel(t.trangThaiHopDong))}</td>
-    </tr>`).join('') || `<tr class="empty"><td colspan="6">Không có công dân nào</td></tr>`;
+    </tr>`).join('') || `<tr class="empty"><td colspan="8">Không có công dân nào</td></tr>`;
 
   const foot = document.querySelector('#ptab-citizens .tblfoot span');
   if (foot) foot.textContent = `Tổng: ${list.length} bản ghi`;
