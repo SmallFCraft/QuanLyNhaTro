@@ -339,6 +339,14 @@ public class DeXuatSuCoTests
         Assert.IsTrue(r1.Success);
         var scId = GetInt(r1, "suCoId");
 
+        // Bắt buộc đi đúng thứ tự: Mới -> Đang xử lý -> Đã xử lý.
+        var rBatDau = await Call(ActionNames.SuCoCapNhatTrangThai, _quanLyToken, new
+        {
+            suCoId = scId,
+            trangThai = "DangXuLy"
+        });
+        Assert.IsTrue(rBatDau.Success, rBatDau.Message);
+
         var r2 = await Call(ActionNames.SuCoCapNhatTrangThai, _quanLyToken, new
         {
             suCoId = scId,
@@ -351,6 +359,18 @@ public class DeXuatSuCoTests
         Assert.AreEqual("DaXuLy", row[0]["trang_thai"]);
         Assert.AreEqual("Da thay o khoa moi", row[0]["ket_qua"]);
         Assert.IsNotNull(row[0]["xu_ly_xong_luc"]);
+
+        // Đã hoàn tất không được chuyển ngược về Mới.
+        var luiTrangThai = await Call(ActionNames.SuCoCapNhatTrangThai, _quanLyToken, new
+        {
+            suCoId = scId,
+            trangThai = "Moi"
+        });
+        Assert.IsFalse(luiTrangThai.Success, "Không cho phép chuyển ngược DaXuLy -> Moi.");
+        var after = await _db.QueryAsync(
+            "SELECT trang_thai, xu_ly_xong_luc FROM su_co WHERE id = @id", new { id = scId });
+        Assert.AreEqual("DaXuLy", after[0]["trang_thai"]);
+        Assert.IsNotNull(after[0]["xu_ly_xong_luc"]);
     }
 
     // ── BAO CAO ───────────────────────────────────────────────────────────────
@@ -386,6 +406,13 @@ public class DeXuatSuCoTests
         Assert.AreEqual(1, dt.GetArrayLength());
         Assert.AreEqual("2026-10", dt[0].GetProperty("kyCuoc").GetString());
         Assert.AreEqual(2750000, dt[0].GetProperty("tongThu").GetInt64());
+
+        var chiTiet = el.GetProperty("chiTietHoaDon");
+        Assert.AreEqual(2750000L, chiTiet.GetProperty("tongThu").GetInt64());
+        Assert.AreEqual(2500000L, chiTiet.GetProperty("tienPhongDaThu").GetInt64());
+        Assert.AreEqual(200000L, chiTiet.GetProperty("tienDienDaThu").GetInt64());
+        Assert.AreEqual(50000L, chiTiet.GetProperty("tienNuocDaThu").GetInt64());
+        Assert.AreEqual(2800000L, chiTiet.GetProperty("tongCongNo").GetInt64());
     }
 
     [TestMethod]
