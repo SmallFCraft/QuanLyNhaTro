@@ -1,12 +1,33 @@
 // Nhật ký sự kiện server (NHAT_KY_LAY): tệp trong thư mục logs, mới nhất trước, tự cập nhật.
-let _nhatKyOffset = 0;
+let _nhatKyPage = 1;
 let _nhatKyLevel = '';
 let _nhatKyKeyword = '';
 let _nhatKyTotal = 0;
 let _nhatKyTimer = null;
+let _nhatKyRequest = 0;
+let _nhatKyLoading = false;
 const NHAT_KY_PAGE_SIZE = 50;
 const NHAT_KY_REFRESH_MS = 5000;
 const NHAT_KY_LEVEL = { WARN: 'CẢNH BÁO', ERROR: 'LỖI' };
+
+// Không lặp các trường đã có cột riêng; giữ nguyên nội dung thô phía server để tìm kiếm.
+function nhatKyDetail(e) {
+  const parts = String(e.noiDung ?? '').split(' | ');
+  if (e.clientIp) {
+    const client = parts.at(-1)?.startsWith('server=') ? -2 : -1;
+    if (parts.at(client)?.startsWith('client=')) parts.splice(client);
+    else if (parts[1] === 'Client kết nối' && parts.length === 3) {
+      const endpoint = parts[2];
+      if (endpoint === e.clientIp || endpoint.startsWith(`[${e.clientIp}]:`)
+        || (!e.clientIp.includes(':') && endpoint.startsWith(`${e.clientIp}:`))) parts.pop();
+    }
+  }
+  if (e.hanhDong && parts[1] === e.hanhDong) {
+    const hasResult = Number.isFinite(e.thoiGianMs) && parts[2] === e.ketQua && parts[3] === `${e.thoiGianMs} ms`;
+    parts.splice(1, hasResult ? 3 : 1);
+  }
+  return parts.join(' | ');
+}
 
 function nhatKyRow(e) {
   const muc = e.mucDo || '';
@@ -23,7 +44,7 @@ function nhatKyRow(e) {
     <td class="nk-action mono">${esc(e.hanhDong || '—')}</td>
     <td>${ketQua}</td>
     <td class="num">${ms}</td>
-    <td class="nhat-ky-content">${esc(e.noiDung)}</td>
+    <td class="nhat-ky-content">${esc(nhatKyDetail(e) || '—')}</td>
   </tr>`;
 }
 
@@ -46,9 +67,15 @@ function applyNhatKyCounts(data) {
   document.getElementById('nhatKyCountError').textContent = soError;
 }
 
-function setNhatKyFoot(shown, total) {
-  document.getElementById('nhatKyFoot').textContent = `${shown} / ${total} sự kiện`;
-  document.getElementById('nhatKyLoadMore').hidden = shown >= total;
+function setNhatKyFoot(total) {
+  const pages = Math.max(1, Math.ceil(total / NHAT_KY_PAGE_SIZE));
+  document.getElementById('nhatKyFoot').textContent = total
+    ? `${(_nhatKyPage - 1) * NHAT_KY_PAGE_SIZE + 1}–${Math.min(total, _nhatKyPage * NHAT_KY_PAGE_SIZE)} / ${total} sự kiện`
+    : '0 sự kiện';
+  document.getElementById('nhatKyPager').hidden = pages <= 1;
+  document.getElementById('nhatKyPageInfo').textContent = `Trang ${_nhatKyPage}/${pages}`;
+  document.getElementById('nhatKyPrev').disabled = _nhatKyPage <= 1;
+  document.getElementById('nhatKyNext').disabled = _nhatKyPage >= pages;
 }
 
 function nhatKyEmptyMarkup() {
@@ -58,45 +85,41 @@ function nhatKyEmptyMarkup() {
   return `<tr><td colspan="7" class="nhat-ky-empty">${msg}</td></tr>`;
 }
 
-// Tải lại từ đầu, thay cả bảng. Dùng cho lọc, tìm kiếm và tự làm mới.
-async function loadNhatKy(reset = true) {
+// Tải đúng một trang; lần tải cũ không được ghi đè bộ lọc hoặc trang vừa chọn.
+async function loadNhatKy(reset = true, quiet = false) {
   const body = document.getElementById('nhatKyBody');
   if (!body) return;
-  if (reset) _nhatKyOffset = 0;
+  if (reset) _nhatKyPage = 1;
+  const request = ++_nhatKyRequest;
+  _nhatKyLoading = true;
   try {
-    const data = await nhatKyQuery(_nhatKyOffset);
-    const rows = Array.isArray(data.rows) ? data.rows : [];
-    applyNhatKyCounts(data);
-    // total đã tính theo cả mức lẫn từ khoá; soMuc bỏ qua từ khoá nên chỉ dùng để đếm chip.
-    _nhatKyTotal = Number(data.total ?? 0);
-    _nhatKyOffset = rows.length;
+    const data = await nhatKyQuery((_nhatKyPage - 1) * NHAT_KY_PAGE_SIZE);
+    if (request !== _nhatKyRequest) return;
+    const total = Number(data.total ?? 0);
+    const lastPage = Math.max(1, Math.ceil(total / NHAT_KY_PAGE_SIZE));
+    if (_nhatKyPage > lastPage) {
+      _nhatKyPage = lastPage;
+      return loadNhatKy(false, quiet);
+    }
+    const rows = Array.isArray(data.rows) ? data.rows.slice(0, NHAT_KY_PAGE_SIZE) : [];
     body.innerHTML = rows.length ? rows.map(nhatKyRow).join('') : nhatKyEmptyMarkup();
-    setNhatKyFoot(_nhatKyOffset, _nhatKyTotal);
+    applyNhatKyCounts(data);
+    _nhatKyTotal = total;
+    setNhatKyFoot(total);
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="7" class="nhat-ky-empty">Không tải được nhật ký: ${esc(err.message)}</td></tr>`;
-    document.getElementById('nhatKyFoot').textContent = '—';
-    document.getElementById('nhatKyLoadMore').hidden = true;
+    if (request !== _nhatKyRequest || quiet) return;
+    body.innerHTML = `<tr><td colspan="7" class="nhat-ky-empty">Không tải được nhật ký: ${esc(err.message)} <button type="button" class="btn btn-outline btn-sm" onclick="loadNhatKy(false)">Thử lại</button></td></tr>`;
+    setNhatKyFoot(_nhatKyTotal);
+    document.getElementById('nhatKyFoot').textContent = `Không tải được trang ${_nhatKyPage}`;
+  } finally {
+    if (request === _nhatKyRequest) _nhatKyLoading = false;
   }
 }
 
-// Chỉ nối thêm khi đang xem Tất cả và không tìm kiếm — như vậy dòng mới luôn ở đầu
-// và bộ lọc/từ khoá không làm bảng nhảy.
-async function refreshNhatKyLive() {
-  if (document.hidden || _nhatKyLevel || _nhatKyKeyword) return;
-  try {
-    const data = await nhatKyQuery(0);
-    const rows = Array.isArray(data.rows) ? data.rows : [];
-    applyNhatKyCounts(data);
-    _nhatKyTotal = Number(data.total ?? 0);
-    const body = document.getElementById('nhatKyBody');
-    // total tăng thêm n dòng nghĩa là n sự kiện mới nằm ở đầu danh sách.
-    const fresh = rows.slice(0, Math.max(0, _nhatKyTotal - _nhatKyOffset));
-    if (!fresh.length) return;
-    if (!_nhatKyOffset) body.innerHTML = '';
-    body.insertAdjacentHTML('afterbegin', fresh.map(nhatKyRow).join(''));
-    _nhatKyOffset += fresh.length;
-    setNhatKyFoot(_nhatKyOffset, _nhatKyTotal);
-  } catch { /* lần sau thử lại; lỗi mạng không được làm hỏng bảng đang xem */ }
+// Chỉ tự cập nhật trang đầu, không làm xáo trang cũ hoặc kết quả lọc đang xem.
+function refreshNhatKyLive() {
+  if (document.hidden || _nhatKyLevel || _nhatKyKeyword || _nhatKyPage !== 1 || _nhatKyLoading) return;
+  return loadNhatKy(false, true);
 }
 
 function startNhatKyAutoRefresh() {
@@ -136,15 +159,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 300);
   });
 
-  document.getElementById('nhatKyLoadMore')?.addEventListener('click', async () => {
-    try {
-      const data = await nhatKyQuery(_nhatKyOffset);
-      const rows = Array.isArray(data.rows) ? data.rows : [];
-      document.getElementById('nhatKyBody').insertAdjacentHTML('beforeend', rows.map(nhatKyRow).join(''));
-      _nhatKyOffset += rows.length;
-      setNhatKyFoot(_nhatKyOffset, _nhatKyTotal);
-    } catch (err) { toast('Lỗi: ' + err.message, 'err'); }
-  });
+  const goPage = delta => {
+    if (delta < 0 ? _nhatKyPage <= 1 : _nhatKyPage * NHAT_KY_PAGE_SIZE >= _nhatKyTotal) return;
+    _nhatKyPage += delta;
+    loadNhatKy(false);
+  };
+  document.getElementById('nhatKyPrev')?.addEventListener('click', () => goPage(-1));
+  document.getElementById('nhatKyNext')?.addEventListener('click', () => goPage(1));
 
   // Quay lại cửa sổ thì làm mới ngay thay vì đợi nhịp kế tiếp.
   window.addEventListener('focus', () => { if (_currentTab === 'nhat_ky') refreshNhatKyLive(); });

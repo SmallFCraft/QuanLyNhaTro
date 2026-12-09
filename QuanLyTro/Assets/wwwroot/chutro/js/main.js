@@ -69,7 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadLandlordTab('dash');
 
   // ponytail: tự động làm mới tab hiện tại mỗi 30s + khi quay lại cửa sổ — thay nút F5 / Tải lại.
-  startAutoRefresh(() => loadLandlordTab(_currentTab), 30000);
+  startAutoRefresh(() => _currentTab === 'nhat_ky' ? undefined : loadLandlordTab(_currentTab), 30000);
 });
 
 /**

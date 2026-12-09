@@ -667,7 +667,6 @@ body:has(> .screen-view) {
 
 /* Nhật ký hệ thống */
 #tab-nhat_ky .toolbar { flex-wrap: wrap; gap: 10px; }
-#tab-nhat_ky .nhat-ky-filter-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); padding-left: 4px; }
 #tab-nhat_ky #nhatKySearch { width: 240px; max-width: 100%; }
 #tab-nhat_ky .tbl.nhat-ky-tbl { table-layout: fixed; }
 #tab-nhat_ky .nhat-ky-tbl th:nth-child(1), #tab-nhat_ky .nhat-ky-tbl td:nth-child(1) { width: 132px; }
@@ -703,5 +702,5 @@ body:has(> .screen-view) {
 #tab-nhat_ky .tbl td { vertical-align: top; }
 #tab-nhat_ky .nhat-ky-content { overflow-wrap: anywhere; }
 #tab-nhat_ky .nhat-ky-empty { text-align: center; color: var(--text-muted); padding: 32px 16px; }
-#tab-nhat_ky .tblfoot { gap: 12px; }
-#tab-nhat_ky #nhatKyLoadMore[hidden] { display: none; }
+#tab-nhat_ky .tblfoot { flex-wrap: wrap; gap: 12px; }
+#tab-nhat_ky #nhatKyPager[hidden] { display: none; }
