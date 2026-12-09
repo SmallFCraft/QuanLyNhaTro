@@ -70,7 +70,8 @@ function registrationData(focus = true, fieldId = null) {
     [!data.matKhau.trim(), 'regMatKhau', 'Mật khẩu không được chỉ có khoảng trắng.'],
     [data.matKhau.length > 200, 'regMatKhau', 'Mật khẩu tối đa 200 ký tự.'],
     [data.matKhau.length < 6, 'regMatKhau', 'Mật khẩu phải từ 6 ký tự trở lên.'],
-    [!validateEmailCom(data.email), 'regEmail', 'Vui lòng nhập email hợp lệ có đuôi .com.']
+    [!validateEmail(data.email), 'regEmail', 'Vui lòng nhập địa chỉ email hợp lệ.'],
+    [fieldId === 'regMaXacMinh' && !/^\d{6}$/.test($('regMaXacMinh').value.trim()), 'regMaXacMinh', 'Mã xác minh phải gồm đúng 6 chữ số.']
   ];
   const error = errors.find(([invalid, id]) => invalid && (!fieldId || id === fieldId));
   if (error) { registrationError(error[1], error[2], focus); return null; }
@@ -160,21 +161,37 @@ async function doRegister() {
   }
 }
 
+function validateLoginField(id, focus = false) {
+  const field = $(id);
+  if (!field) return true;
+  let message;
+  if (id === 'loginUsername') {
+    const value = field.value.trim();
+    message = !value ? 'Vui lòng nhập tên đăng nhập.' : value.length > 254 ? 'Tài khoản tối đa 254 ký tự.' : '';
+  } else {
+    const value = field.value;
+    message = !value.trim() ? 'Vui lòng nhập mật khẩu.' : value.length > 200 ? 'Mật khẩu tối đa 200 ký tự.' : '';
+  }
+  if (message) {
+    showError('loginError', message);
+    field.setAttribute('aria-describedby', 'loginError');
+    field.setAttribute('aria-invalid', 'true');
+    field.closest('.field').append($('loginError'));
+    errorFields.loginError = field;
+    if (focus) field.focus();
+    return false;
+  }
+  if (errorFields.loginError === field) showError('loginError');
+  return true;
+}
+
 let loginSubmitting = false;
 async function doLogin() {
   if (loginSubmitting) return;
   showError('loginError');
   const tenDangNhap = $('loginUsername').value.trim();
   const matKhau = $('loginPassword').value;
-  if (!tenDangNhap || !matKhau.trim()) {
-    showError('loginError', 'Vui lòng nhập tài khoản và mật khẩu.');
-    const first = !tenDangNhap ? $('loginUsername') : $('loginPassword');
-    first.setAttribute('aria-invalid', 'true');
-    errorFields.loginError = first;
-    first.focus();
-    return;
-  }
-  if (tenDangNhap.length > 254 || matKhau.length > 200) return showError('loginError', 'Tài khoản tối đa 254 ký tự; mật khẩu tối đa 200 ký tự.');
+  if (!validateLoginField('loginUsername', true) || !validateLoginField('loginPassword', true)) return;
   const btn = $('btnLogin');
   loginSubmitting = true; btn.disabled = true;
   try {
@@ -194,12 +211,20 @@ async function doLogin() {
 document.addEventListener('DOMContentLoaded', () => {
   $('loginForm').addEventListener('submit', e => { e.preventDefault(); doLogin(); });
   $('formRegister').addEventListener('submit', e => { e.preventDefault(); doRegister(); });
-  $('regEmail').addEventListener('input', changeRegistrationEmail);
-  for (const id of ['regEmail', 'regHoTen', 'regNgaySinh', 'regSdt', 'regCccd', 'regQueQuan', 'regMatKhau']) {
+  $('regEmail').addEventListener('input', () => { changeRegistrationEmail(); registrationData(false, 'regEmail'); });
+  for (const id of ['regEmail', 'regHoTen', 'regNgaySinh', 'regSdt', 'regCccd', 'regQueQuan', 'regMatKhau', 'regMaXacMinh']) {
+    if (id !== 'regEmail' && id !== 'regCccd') $(id).addEventListener('input', () => registrationData(false, id));
+    $(id).addEventListener('change', () => { if (id === 'regEmail') changeRegistrationEmail(); registrationData(false, id); });
     $(id).addEventListener('blur', () => registrationData(false, id));
   }
   $('btnResendCode').addEventListener('click', sendRegistrationCode);
   $('btnChangeEmail').addEventListener('click', () => { changeRegistrationEmail(); $('regEmail').focus(); });
+
+  for (const id of ['loginUsername', 'loginPassword']) {
+    $(id).addEventListener('input', () => validateLoginField(id, false));
+    $(id).addEventListener('change', () => validateLoginField(id, false));
+    $(id).addEventListener('blur', () => validateLoginField(id, false));
+  }
   // Giữ vị trí con trỏ khi loại ký tự khỏi giữa số CCCD.
   const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
   $('regNgaySinh').min = '1000-01-01';
@@ -208,11 +233,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const field = e.target;
     const raw = field.value;
     const digits = raw.replace(/\D/g, '');
-    if (digits === raw) return;
-    const caret = field.selectionStart;
-    const digitsBefore = raw.slice(0, caret).replace(/\D/g, '').length;
-    field.value = digits;
-    field.setSelectionRange(digitsBefore, digitsBefore);
+    if (digits !== raw) {
+      const caret = field.selectionStart;
+      const digitsBefore = raw.slice(0, caret).replace(/\D/g, '').length;
+      field.value = digits;
+      field.setSelectionRange(digitsBefore, digitsBefore);
+    }
+    registrationData(false, 'regCccd');
   });
   $('tabLogin').addEventListener('click', () => switchAuthTab('login'));
   $('tabRegister').addEventListener('click', () => switchAuthTab('register'));

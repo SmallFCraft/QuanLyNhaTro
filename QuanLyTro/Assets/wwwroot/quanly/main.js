@@ -275,9 +275,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function managerRoomFields(room) {
     return [
-      { name: 'soPhong', label: 'Mã số phòng', value: room?.soPhong ?? room?.so_phong ?? '', required: true },
-      { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: room?.soNguoiToiDa ?? room?.so_nguoi_toi_da ?? 2, required: true },
-      { name: 'moTa', label: 'Mô tả', type: 'textarea', value: room?.moTa ?? room?.mo_ta ?? '' },
+      { name: 'soPhong', label: 'Mã số phòng', value: room?.soPhong ?? room?.so_phong ?? '', required: true, maxlength: 20 },
+      { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: room?.soNguoiToiDa ?? room?.so_nguoi_toi_da ?? 2, required: true, min: Math.max(1, room?.soNguoiHienTai ?? 0), max: 2147483647, step: 1 },
+      { name: 'moTa', label: 'Mô tả', type: 'textarea', value: room?.moTa ?? room?.mo_ta ?? '', maxlength: 500 },
     ];
   }
 
@@ -416,12 +416,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     openModal({
       title: 'Sửa hồ sơ — ' + t.hoTen,
       fields: [
-        { name: 'hoTen', label: 'Họ tên', value: t.hoTen ?? '', required: true },
-        { name: 'ngaySinh', label: 'Ngày sinh', type: 'date', value: (t.ngaySinh ?? '').slice(0, 10), required: true },
-        { name: 'cccd', label: 'CCCD (12 số)', value: t.cccd ?? '', required: true },
-        { name: 'soDienThoai', label: 'Số điện thoại', type: 'tel', value: t.soDienThoai ?? '', required: true },
-        { name: 'queQuan', label: 'Quê quán', value: t.queQuan ?? '', required: true },
-        { name: 'noiLamViec', label: 'Nơi học / làm', value: t.noiLamViec ?? '' },
+        { name: 'hoTen', label: 'Họ tên', value: t.hoTen ?? '', required: true, maxlength: 100 },
+        { name: 'ngaySinh', label: 'Ngày sinh', type: 'date', value: (t.ngaySinh ?? '').slice(0, 10), required: true, min: '1000-01-01', max: (() => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })() },
+        { name: 'cccd', label: 'CCCD (12 số)', value: t.cccd ?? '', required: true, minlength: 12, maxlength: 12, pattern: '[0-9]{12}', title: 'CCCD phải gồm đúng 12 chữ số.' },
+        { name: 'soDienThoai', label: 'Số điện thoại', type: 'tel', value: t.soDienThoai ?? '', required: true, minlength: 9, maxlength: 15, pattern: '[0-9]{9,15}', title: 'SĐT phải gồm 9 đến 15 chữ số.' },
+        { name: 'queQuan', label: 'Quê quán', value: t.queQuan ?? '', required: true, maxlength: 200 },
+        { name: 'noiLamViec', label: 'Nơi học / làm', value: t.noiLamViec ?? '', maxlength: 200 },
       ],
       onSubmit: async v => {
         if (!managerCan('KHACH_THUE_CAP_NHAT')) throw Error('Chủ trọ chưa cấp quyền sửa hồ sơ.');
@@ -429,9 +429,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         for (const name of ['hoTen', 'ngaySinh', 'cccd', 'soDienThoai', 'queQuan', 'noiLamViec']) payload[name] = String(v[name] ?? '').trim();
         if (!payload.hoTen || !payload.queQuan) throw Error('Vui lòng nhập họ tên và quê quán.');
         if (!/^\d{12}$/.test(payload.cccd)) throw Error('CCCD phải gồm đúng 12 chữ số.');
-        if (!/^[+\d]{9,15}$/.test(payload.soDienThoai)) throw Error('Số điện thoại không hợp lệ.');
+        if (!/^[0-9]{9,15}$/.test(payload.soDienThoai)) throw Error('Số điện thoại không hợp lệ.');
         const birth = new Date(payload.ngaySinh + 'T00:00:00');
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.ngaySinh) || !Number.isFinite(birth.getTime()) || birth >= new Date())
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.ngaySinh) || !Number.isFinite(birth.getTime()) || payload.ngaySinh < '1000-01-01' || birth >= new Date(new Date().setHours(0, 0, 0, 0)))
           throw Error('Ngày sinh phải là ngày trong quá khứ.');
         await window.bridge.call('KHACH_THUE_CAP_NHAT', payload);
         UIChrome.showToast('Đã cập nhật hồ sơ.');
@@ -498,7 +498,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!tenant?.tenDangNhap) { UIChrome.showToast('Không tìm thấy tên đăng nhập của người thuê.'); return; }
     openModal({
       title: 'Đặt lại mật khẩu — ' + (tenant.hoTen ?? ''),
-      fields: [{ name: 'matKhauMoi', label: 'Mật khẩu mới (tối thiểu 6 ký tự)', type: 'text', required: true }],
+      fields: [{ name: 'matKhauMoi', label: 'Mật khẩu mới (tối thiểu 6 ký tự)', type: 'text', required: true, minlength: 6, maxlength: 200 }],
       onSubmit: async v => {
         if ((v.matKhauMoi || '').length < 6) throw new Error('Mật khẩu mới phải có ít nhất 6 ký tự.');
         await window.bridge.call('TAI_KHOAN_DAT_LAI_MAT_KHAU', { tenDangNhap: tenant.tenDangNhap, matKhauMoi: v.matKhauMoi });
@@ -634,11 +634,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
       <div class="field">
         <label for="sc-moTa">Mô tả sự cố</label>
-        <textarea id="sc-moTa" class="textarea" rows="4" maxlength="1000" placeholder="Mô tả chi tiết sự cố..."></textarea>
+        <textarea id="sc-moTa" class="textarea" rows="4" required maxlength="1000" placeholder="Mô tả chi tiết sự cố..."></textarea>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button type="button" class="btn btn-secondary btn-sm" id="sc-cancel-btn">Hủy</button>
-        <button type="button" class="btn btn-primary btn-sm" id="sc-submit-btn">Gửi báo cáo</button>
+        <button type="button" class="btn btn-primary btn-sm" data-validate-submit id="sc-submit-btn">Gửi báo cáo</button>
       </div>`;
 
     UIChrome.openModal('Báo sự cố phòng', html);
@@ -683,7 +683,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button type="button" class="btn btn-secondary btn-sm" id="scu-cancel-btn">Hủy</button>
-        <button type="button" class="btn btn-primary btn-sm" id="scu-submit-btn">Lưu cập nhật</button>
+        <button type="button" class="btn btn-primary btn-sm" data-validate-submit id="scu-submit-btn">Lưu cập nhật</button>
       </div>`;
 
     UIChrome.openModal(`Cập nhật sự cố #${suCoId}`, html);
@@ -717,6 +717,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     minDate.setDate(minDate.getDate() + 30);
     const minHandover = `${minDate.getFullYear()}-${String(minDate.getMonth() + 1).padStart(2, '0')}-${String(minDate.getDate()).padStart(2, '0')}`;
     let contracts;
+    let contractLoading = false;
     const html = `
       <div class="field">
         <label for="dx-loai">Loại đề xuất</label>
@@ -731,20 +732,20 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div id="dx-termination-fields" hidden>
         <div class="field">
           <label for="dx-hopDongId">Hợp đồng cần chấm dứt (bắt buộc)</label>
-          <select id="dx-hopDongId" class="select"><option value="">Chọn hợp đồng</option></select>
+          <select id="dx-hopDongId" class="select" disabled><option value="">Chọn hợp đồng</option></select>
         </div>
         <div class="field">
           <label for="dx-ngayBanGiao">Ngày bàn giao dự kiến (báo trước ≥ 30 ngày)</label>
-          <input id="dx-ngayBanGiao" class="input" type="date" min="${minHandover}" value="${minHandover}" required />
+          <input id="dx-ngayBanGiao" class="input" type="date" min="${minHandover}" value="${minHandover}" disabled />
         </div>
       </div>
       <div class="field">
         <label for="dx-noiDung">Nội dung đề xuất</label>
-        <textarea id="dx-noiDung" class="textarea" rows="4" maxlength="1000" placeholder="Trình bày lý do và chi tiết đề xuất gửi Chủ trọ..."></textarea>
+        <textarea id="dx-noiDung" class="textarea" rows="4" required maxlength="1000" placeholder="Trình bày lý do và chi tiết đề xuất gửi Chủ trọ..."></textarea>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button type="button" class="btn btn-secondary btn-sm" id="dx-cancel-btn">Hủy</button>
-        <button type="button" class="btn btn-primary btn-sm" id="dx-submit-btn">Gửi đề xuất</button>
+        <button type="button" class="btn btn-primary btn-sm" data-validate-submit id="dx-submit-btn">Gửi đề xuất</button>
       </div>`;
 
     UIChrome.openModal('Gửi đề xuất lên Chủ trọ', html);
@@ -755,7 +756,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const handover = document.getElementById('dx-ngayBanGiao');
     type.addEventListener('change', async () => {
       fields.hidden = type.value !== 'ChamDutHopDong';
-      if (fields.hidden || contracts || contract.disabled) return;
+      handover.disabled = fields.hidden;
+      handover.required = !fields.hidden;
+      contract.required = !fields.hidden;
+      contract.disabled = fields.hidden || (!contracts && contractLoading);
+      if (fields.hidden || contracts || contractLoading) return;
+      contractLoading = true;
       contract.disabled = true;
       contract.innerHTML = '<option value="">Đang tải hợp đồng…</option>';
       try {
@@ -767,7 +773,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         contract.innerHTML = '<option value="">Không tải được — chọn lại loại đề xuất để thử</option>';
         UIChrome.showToast('Không tải được hợp đồng: ' + e.message);
       } finally {
-        contract.disabled = false;
+        contractLoading = false;
+        contract.disabled = fields.hidden;
       }
     });
     const submitBtn = document.getElementById('dx-submit-btn');
@@ -827,6 +834,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await loadManagerPermissions();
     if (pane.id === 'manager-overview') loadOverview();
     if (pane.id === 'manager-incidents') return loadOverview();
+    if (pane.id === 'manager-billing') return loadInvoices();
     if (pane.id === 'tab-phong') renderManagerRooms();
     if (pane.id === 'tab-khach_thue') renderManagerTenants();
   }));

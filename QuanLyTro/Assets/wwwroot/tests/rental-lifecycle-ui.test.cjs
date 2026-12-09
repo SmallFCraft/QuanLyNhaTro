@@ -31,8 +31,8 @@ test('Chấm dứt chấp nhận ngày mặc định đúng 30 ngày', async () 
 
 test('Chấm dứt vẫn từ chối ngày 29 và lý do trống', async () => {
   const { modal, calls } = await ownerForm();
-  await modal.onSubmit({ ngayBanGiao: iso(29), ghiChu: 'Kết thúc' });
-  await modal.onSubmit({ ngayBanGiao: iso(30), ghiChu: '  ' });
+  await assert.rejects(modal.onSubmit({ ngayBanGiao: iso(29), ghiChu: 'Kết thúc' }), /30 ngày/);
+  await assert.rejects(modal.onSubmit({ ngayBanGiao: iso(30), ghiChu: '  ' }), /Lý do/);
   assert.equal(calls.filter(c => c.action === 'HOP_DONG_CHAM_DUT').length, 0);
 });
 

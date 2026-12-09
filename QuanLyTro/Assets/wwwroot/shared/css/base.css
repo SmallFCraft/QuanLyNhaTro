@@ -808,6 +808,10 @@
       box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
     }
 
+    .field-validation-error { display: block; color: var(--red-text); font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
+    .field-validation-error:empty { display: none; }
+    :is(input, select, textarea)[aria-invalid="true"] { border-color: var(--red-text); }
+
     /* 01 — FROSTED WHITE LOGIN CARD */
     .login-page { min-height: calc(100vh - var(--switcher-h)); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px 16px; }
     .login-card-outer {

@@ -113,16 +113,16 @@ async function editAccount(id) {
   if (!a) return;
   const roleOptions = ['ChuTro','QuanLy','LeTan','NhanVien','CongAn'].map(x => `<option value="${x}" ${a.vaiTro === x ? 'selected' : ''}>${ACCOUNT_ROLE_LABELS[x]}</option>`).join('');
   const siteOptions = `<option value="">Không gán</option>` + _sites.map(s => `<option value="${s.id}" ${a.khuTroId === s.id ? 'selected' : ''}>${escapeHtml(s.tenKhuTro)}</option>`).join('');
-  const html = `<div class="field"><label for="acc-name">Tên hiển thị</label><input class="input" id="acc-name" value="${escapeHtml(a.hoTen)}"></div>
+  const html = `<div class="field"><label for="acc-name">Tên hiển thị</label><input class="input" id="acc-name" value="${escapeHtml(a.hoTen)}" maxlength="100"></div>
     <div class="field"><label for="acc-role">Vai trò</label><select class="select" id="acc-role">${roleOptions}</select></div>
     <div class="field"><label for="acc-site">Khu trọ</label><select class="select" id="acc-site">${siteOptions}</select></div>
     <label class="acc-lock-row" style="display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:13px;cursor:pointer;">
       <input id="acc-locked" type="checkbox" ${a.biKhoa ? 'checked' : ''}> Tài khoản bị khóa
     </label>
-    <div class="field"><label for="acc-lock-reason">Lý do khóa</label><input class="input" id="acc-lock-reason" value="${escapeHtml(a.lyDoKhoa || '')}"></div>
+    <div class="field"><label for="acc-lock-reason">Lý do khóa</label><input class="input" id="acc-lock-reason" value="${escapeHtml(a.lyDoKhoa || '')}" maxlength="200"></div>
     <div style="display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px;">
       <button type="button" class="btn btn-secondary" id="acc-cancel">Hủy</button>
-      <button type="button" class="btn btn-primary" id="acc-save">Lưu</button>
+      <button type="button" class="btn btn-primary" id="acc-save" data-validate-submit>Lưu</button>
     </div>`;
   UIChrome.openModal('Sửa tài khoản', html);
   const siteEl = document.getElementById('acc-site');
@@ -168,7 +168,7 @@ function lockAccount(id) {
   if (!a) return;
   openModal({
     title: `Khóa tài khoản — ${a.hoTen}`,
-    fields: [{ name: 'lyDoKhoa', label: 'Lý do khóa', required: true, placeholder: 'Ví dụ: chưa thanh toán tiền phòng' }],
+    fields: [{ name: 'lyDoKhoa', label: 'Lý do khóa', required: true, minlength: 1, maxlength: 200, placeholder: 'Ví dụ: chưa thanh toán tiền phòng' }],
     onSubmit: async v => {
       const lyDo = (v.lyDoKhoa || '').trim();
       if (!lyDo) throw new Error('Vui lòng nhập lý do khóa.');
@@ -192,9 +192,9 @@ function resetAccountPassword(id) {
   if (!a) return;
   openModal({
     title: `Đặt lại mật khẩu — ${a.hoTen}`,
-    fields: [{ name: 'matKhauMoi', label: 'Mật khẩu mới (ít nhất 6 ký tự)', type: 'password', required: true }],
+    fields: [{ name: 'matKhauMoi', label: 'Mật khẩu mới (6–200 ký tự)', type: 'password', required: true, minlength: 6, maxlength: 200 }],
     onSubmit: async v => {
-      if (!v.matKhauMoi || v.matKhauMoi.length < 6) throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');
+      if (!v.matKhauMoi || v.matKhauMoi.length < 6 || v.matKhauMoi.length > 200 || !/\S/.test(v.matKhauMoi)) throw new Error('Mật khẩu phải từ 6 đến 200 ký tự, không chỉ khoảng trắng.');
       await window.bridge.call('TAI_KHOAN_DAT_LAI_MAT_KHAU', { tenDangNhap: a.tenDangNhap, matKhauMoi: v.matKhauMoi });
       toast('Đã đặt lại mật khẩu.', 'ok');
     }
@@ -227,6 +227,8 @@ async function loadSiteAssignments() {
         <td>${site.biNgungHoatDong ? 'Ngừng hoạt động' : 'Hoạt động'}</td>
         <td><div class="site-actions"><button type="button" class="btn btn-outline btn-sm" onclick="editSite(${Number(site.id)})">Sửa</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="assignSiteManager(${Number(site.id)})"${site.biNgungHoatDong ? ' disabled' : ''}>Phân công quản lý</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="editSiteDelegation(${Number(site.id)})"${!manager || manager.biKhoa || site.biNgungHoatDong ? ' disabled' : ''}>Ủy quyền hợp đồng</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="revokeSiteDelegation(${Number(site.id)})"${!manager ? ' disabled' : ''}>Thu hồi ủy quyền</button>
           <button type="button" class="btn btn-danger btn-sm" onclick="deleteSite(${Number(site.id)}, this)">Xóa</button></div></td></tr>`;
     }).join('') || '<tr><td colspan="5">Chưa có khu trọ. Chọn “Thêm khu trọ” để tạo khu đầu tiên.</td></tr>';
   } catch (error) {
@@ -241,8 +243,8 @@ function editSite(id) {
   openModal({
     title: site ? `Sửa khu trọ — ${site.tenKhuTro}` : 'Thêm khu trọ',
     fields: [
-      { name: 'tenKhuTro', label: 'Tên khu trọ (bắt buộc)', value: site?.tenKhuTro, required: true },
-      { name: 'diaChi', label: 'Địa chỉ (bắt buộc)', value: site?.diaChi, required: true }
+      { name: 'tenKhuTro', label: 'Tên khu trọ (bắt buộc)', value: site?.tenKhuTro, required: true, maxlength: 100 },
+      { name: 'diaChi', label: 'Địa chỉ (bắt buộc)', value: site?.diaChi, required: true, maxlength: 200 }
     ],
     onSubmit: async values => {
       const tenKhuTro = values.tenKhuTro?.trim();
@@ -272,6 +274,41 @@ async function deleteSite(id, button) {
   } finally {
     if (button) button.disabled = false;
   }
+}
+
+function editSiteDelegation(id) {
+  const site = _assignmentSites.find(s => s.id === id && !s.biNgungHoatDong);
+  if (!site) return;
+  const manager = _assignmentAccounts.find(a => a.id === site.quanLyTaiKhoanId);
+  if (!manager || manager.biKhoa) {
+    toast('Khu này chưa có quản lý hoạt động.', 'warn');
+    return;
+  }
+  openModal({
+    title: 'Ủy quyền hợp đồng — ' + site.tenKhuTro,
+    description: 'Quản lý được phép lập/sửa điều khoản, ghi nhận cọc và cấp mã nhận phòng trong khu này khi được ủy quyền.',
+    submitLabel: 'Xác nhận ủy quyền',
+    fields: [
+      { name: 'soVanBan', label: 'Số văn bản ủy quyền', required: true, maxlength: 100 },
+      { name: 'ngayBatDau', label: 'Ngày bắt đầu', type: 'date', required: true },
+      { name: 'ngayKetThuc', label: 'Ngày kết thúc', type: 'date', required: true }
+    ],
+    onSubmit: async values => {
+      if (values.ngayKetThuc < values.ngayBatDau) throw new Error('Ngày kết thúc không được trước ngày bắt đầu.');
+      await window.bridge.call('KHU_TRO_UY_QUYEN', { khuTroId: site.id, quanLyId: manager.id, soVanBan: values.soVanBan.trim(), ngayBatDau: values.ngayBatDau, ngayKetThuc: values.ngayKetThuc });
+      toast('Đã cấp ủy quyền.', 'ok');
+      await loadSiteAssignments();
+    }
+  });
+}
+
+async function revokeSiteDelegation(id) {
+  const site = _assignmentSites.find(s => s.id === id);
+  if (!site || !site.quanLyTaiKhoanId) return;
+  if (!await confirmDialog(`Thu hồi ủy quyền hợp đồng của quản lý tại khu “${site.tenKhuTro}”?`)) return;
+  await window.bridge.call('KHU_TRO_THU_HOI_UY_QUYEN', { khuTroId: site.id, quanLyId: site.quanLyTaiKhoanId });
+  toast('Đã thu hồi ủy quyền.', 'ok');
+  await loadSiteAssignments();
 }
 
 function assignSiteManager(id) {
@@ -450,14 +487,14 @@ function openTenantDocs(id) {
 }
 
 const tenantFields = (t, phong, includeAccount = false) => [
-  ...(includeAccount ? [{ name: 'tenDangNhap', label: 'Tên đăng nhập', required: true }] : []),
-  { name: 'hoTen', label: 'Họ tên', value: t?.hoTen ?? '', required: true },
-  { name: 'ngaySinh', label: 'Ngày sinh', type: 'date', value: (t?.ngaySinh ?? '').slice(0, 10), required: true },
-  { name: 'cccd', label: 'CCCD (12 số)', value: t?.cccd ?? '', required: true },
-  { name: 'matKhau', label: 'Mật khẩu', type: 'text', value: '', placeholder: t ? 'Để trống = giữ nguyên' : 'Để trống = 6 số cuối CCCD' },
-  { name: 'soDienThoai', label: 'SĐT', value: t?.soDienThoai ?? t?.so_dien_thoai ?? '', required: true },
-  { name: 'queQuan', label: 'Quê quán', value: t?.queQuan ?? t?.que_quan ?? '', required: true },
-  { name: 'noiLamViec', label: 'Nơi học/làm', value: t?.noiLamViec ?? t?.noi_lam_viec ?? '' },
+  ...(includeAccount ? [{ name: 'tenDangNhap', label: 'Tên đăng nhập', required: true, maxlength: 50 }] : []),
+  { name: 'hoTen', label: 'Họ tên', value: t?.hoTen ?? '', required: true, maxlength: 100 },
+  { name: 'ngaySinh', label: 'Ngày sinh', type: 'date', min: '1000-01-01', max: (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('sv-SE'); })(), value: (t?.ngaySinh ?? '').slice(0, 10), required: true },
+  { name: 'cccd', label: 'CCCD (12 số)', value: t?.cccd ?? '', required: true, pattern: '[0-9]{12}', maxlength: 12 },
+  { name: 'matKhau', label: 'Mật khẩu', type: 'password', minlength: 6, maxlength: 200, value: '', placeholder: t ? 'Để trống = giữ nguyên' : 'Để trống = 6 số cuối CCCD' },
+  { name: 'soDienThoai', label: 'SĐT', value: t?.soDienThoai ?? t?.so_dien_thoai ?? '', required: true, pattern: '[0-9]{9,15}', maxlength: 15 },
+  { name: 'queQuan', label: 'Quê quán', value: t?.queQuan ?? t?.que_quan ?? '', required: true, maxlength: 200 },
+  { name: 'noiLamViec', label: 'Nơi học/làm', maxlength: 200, value: t?.noiLamViec ?? t?.noi_lam_viec ?? '' },
   {
     name: 'phongId', label: 'Phòng', type: 'select', value: String(t?.phongId ?? phong[0]?.value ?? ''),
     options: phong.map(r => ({ value: r.value, label: r.label }))

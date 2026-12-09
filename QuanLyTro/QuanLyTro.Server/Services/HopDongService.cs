@@ -66,6 +66,7 @@ public sealed class HopDongService
         var phong = await _rooms.RoomByIdAsync(phongId) ?? throw new NotFoundOrDeniedException();
         if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId != Convert.ToInt32(phong["khu_tro_id"]))
             throw new NotFoundOrDeniedException();
+        await RequireDelegationAsync(session, Convert.ToInt32(phong["khu_tro_id"]));
         if (soNguoi < 1 || soNguoi > Convert.ToInt32(phong["so_nguoi_toi_da"]))
             throw new ValidationException("Số người phải từ 1 đến sức chứa phòng.");
         var phongStatus = (string)phong["trang_thai"]!;
@@ -103,6 +104,7 @@ public sealed class HopDongService
     public async Task<object> SinhQrAsync(SessionInfo session, JsonElement data)
     {
         var hopDong = await LayTheoQuyenAsync(session, AccountService.GetInt(data, "hopDongId"));
+        await RequireDelegationAsync(session, Convert.ToInt32(hopDong["khu_tro_id"]));
         if ((string)hopDong["trang_thai"]! != "ChoNhanPhong")
             throw new BusinessRuleException("Hợp đồng không còn ở trạng thái chờ nhận phòng, không sinh lại mã được.");
         var hdId = Convert.ToInt32(hopDong["id"]);
@@ -224,7 +226,8 @@ public sealed class HopDongService
             khu = session.KhuTroId;
         }
         var rows = await _repo.GetAllAsync(khu);
-        if (session.VaiTro == VaiTroNguoiDung.QuanLy)
+        if (session.VaiTro == VaiTroNguoiDung.QuanLy &&
+            !await new SiteRepository(_repo.Db).HasDelegationAsync(khu!.Value, session.TaiKhoanId))
             return rows.Select(r => new
             {
                 id = Convert.ToInt32(r["id"]),
@@ -267,6 +270,13 @@ public sealed class HopDongService
             });
         }
         return result;
+    }
+
+    private async Task RequireDelegationAsync(SessionInfo session, int siteId)
+    {
+        if (session.VaiTro == VaiTroNguoiDung.QuanLy &&
+            (session.KhuTroId != siteId || !await new SiteRepository(_repo.Db).HasDelegationAsync(siteId, session.TaiKhoanId)))
+            throw new BusinessRuleException("Cần ủy quyền hợp đồng còn hiệu lực của Chủ trọ cho quản lý tại khu này.");
     }
 
     /// <summary>Hợp đồng phải tồn tại; QuanLy chỉ được chạm hợp đồng trong khu của mình.</summary>
@@ -410,6 +420,7 @@ public sealed class HopDongService
     public async Task<object> CapNhatDieuKhoanAsync(SessionInfo session, JsonElement data)
     {
         var h = await LayTheoQuyenAsync(session, AccountService.GetInt(data, "hopDongId"));
+        await RequireDelegationAsync(session, Convert.ToInt32(h["khu_tro_id"]));
         if ((string)h["trang_thai"]! != "ChoNhanPhong") throw new BusinessRuleException("Chỉ sửa được điều khoản khi hợp đồng đang chờ nhận phòng.");
         var terms = AccountService.GetString(data, "dieuKhoan")?.Trim();
         if (string.IsNullOrWhiteSpace(terms) || terms.Length > 10000) throw new ValidationException("Điều khoản phải có nội dung, tối đa 10.000 ký tự.");
@@ -420,6 +431,7 @@ public sealed class HopDongService
     public async Task<object> GhiNhanCocAsync(SessionInfo session, JsonElement data)
     {
         var h = await LayTheoQuyenAsync(session, AccountService.GetInt(data, "hopDongId"));
+        await RequireDelegationAsync(session, Convert.ToInt32(h["khu_tro_id"]));
         var required = Convert.ToDecimal(h["tien_coc"]);
         var amount = data.TryGetProperty("soTien", out var value) && value.TryGetDecimal(out var parsed) ? parsed : -1;
         if ((string)h["trang_thai"]! != "ChoNhanPhong" || required <= 0 || amount < required)

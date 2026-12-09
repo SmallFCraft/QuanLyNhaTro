@@ -46,8 +46,8 @@ public static class DefaultPermissions
         // ChuTro: moi hanh dong dang ky trong ActionNames (bypass quan tri theo spec M1 §4).
         m[VaiTroNguoiDung.ChuTro] = new HashSet<string>(all.Where(a => a != ActionNames.PHAN_QUYEN_CUA_TOI), StringComparer.Ordinal);
 
-        // QuanLy: nghiep vu khu/phong/nguoi thue + tai khoan ca nhan; KHONG quan tri tai khoan,
-        // KHONG phan quyen, KHONG cau hinh day du, KHONG bat ky action doanh thu (M5 se deny o router).
+        // QuanLy: nghiệp vụ khu/phòng/người thuê, hóa đơn và tác vụ trong khu được gán;
+        // hợp đồng chỉ dùng khi có ủy quyền được Chủ trọ ghi nhận tại dịch vụ.
         var ql = new HashSet<string>(StringComparer.Ordinal)
         {
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
@@ -60,39 +60,41 @@ public static class DefaultPermissions
             ActionNames.KHACH_THUE_TRA_PHONG, ActionNames.KHACH_THUE_TIM_KIEM,
             ActionNames.KHACH_THUE_LAY_THEO_PHONG,
             ActionNames.TamTruFileDanhSach, ActionNames.TamTruFileLay,
-            // Chỉ dữ liệu hợp đồng phục vụ bàn giao và quản lý người ở.
+            ActionNames.KHU_TRO_UY_QUYEN_CUA_TOI,
+            // Hợp đồng/điều khoản/cọc/mã chỉ dùng khi có ủy quyền tại service.
             ActionNames.DatLichLay, ActionNames.DatLichChuyenThue, ActionNames.DatLichXacNhan,
-            ActionNames.HopDongLayTatCa,
+            ActionNames.HopDongLayTatCa, ActionNames.HopDongTao, ActionNames.HopDongSinhQr,
+            ActionNames.HopDongCapNhatDieuKhoan, ActionNames.HopDongGhiNhanCoc,
             ActionNames.PhuLucLay, ActionNames.PhuLucCapNhat,
             ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi, ActionNames.LichKiemTraNhanVien, ActionNames.LichKiemTraGanNv,
             ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
-            // M4b: de xuat + su co (KHONG co BAO_CAO_TONG_QUAN — chi ChuTro thay tien)
+            ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.HOA_DON_THANH_TOAN,
+            ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
             ActionNames.DeXuatTao, ActionNames.DeXuatLayTatCa,
             ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu, ActionNames.SuCoCapNhatTrangThai,
         };
         m[VaiTroNguoiDung.QuanLy] = ql;
 
-        // LeTan: dang nhap + doi mat khau + tra cuu phong chi doc (phuc vu tu van M5).
+        // LeTan: xem phòng + xử lý lịch và nghiệp vụ thu tiền/điện nước; không phân công/duyệt hợp đồng.
         m[VaiTroNguoiDung.LeTan] = new HashSet<string>(StringComparer.Ordinal)
         {
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
             ActionNames.PHONG_LAY_TAT_CA, ActionNames.PHONG_LAY_CHI_TIET,
             ActionNames.DatLichLay, ActionNames.DatLichChuyenThue, ActionNames.DatLichXacNhan,
             ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi,
-            // M4b: le tan bao su co + xem su co khu
             ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
+            ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.HOA_DON_THANH_TOAN,
+            ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
         };
 
-        // NhanVien: thao tac ca nhan, nghiep vu dien nuoc/hoa don va cong viec duoc giao.
+        // NhanVien: thao tác cá nhân, lập/xem hóa đơn, ghi điện nước và công việc được giao; không thu tiền.
         m[VaiTroNguoiDung.NhanVien] = new HashSet<string>(StringComparer.Ordinal)
         {
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
             ActionNames.PHONG_LAY_TAT_CA,
             ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
             ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_LAY_TAT_CA,
-            ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY,
             ActionNames.LichKiemTraCuaToi, ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
-            // Nhân viên tiếp nhận và xử lý sự cố trong phạm vi phòng được giao.
             ActionNames.DeXuatTao, ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
             ActionNames.SuCoCapNhatTrangThai,
         };

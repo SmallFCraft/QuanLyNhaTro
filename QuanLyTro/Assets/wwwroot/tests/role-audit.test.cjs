@@ -197,7 +197,7 @@ test('Auto-refresh pauses for either modal family, including focus on a dialog b
 test('Shared form blocks overlapping submits and exposes dialog semantics', async () => {
   const handlers = {};
   const button = { disabled: false, focus() {} };
-  const nodes = { '[data-cancel]': { addEventListener() {}, focus() {} }, 'button[type="submit"]': button, 'form': { addEventListener: (type, fn) => { handlers[type] = fn; } } };
+  const nodes = { '[data-cancel]': { addEventListener() {}, focus() {} }, 'button[type="submit"]': button, 'form': { querySelectorAll: () => [], addEventListener: (type, fn) => { handlers[type] = fn; } } };
   let html = '', calls = 0, release;
   const back = { set innerHTML(value) { html = value; }, get innerHTML() { return html; }, className: '', addEventListener() {}, remove() {}, querySelector: selector => nodes[selector] || null, querySelectorAll: () => [nodes['[data-cancel]'], button] };
   const ctx = { document: { getElementById: () => ({ appendChild() {} }), createElement: () => back, activeElement: null, addEventListener() {}, removeEventListener() {} }, window: {}, FormData: class { forEach() {} }, setTimeout };
@@ -205,7 +205,7 @@ test('Shared form blocks overlapping submits and exposes dialog semantics', asyn
   ctx.openModal({ title: 'Báo sự cố', fields: [], onSubmit: () => { calls++; return new Promise(resolve => { release = resolve; }); } });
   assert.match(html, /role="dialog"/);
   assert.match(html, /aria-modal="true"/);
-  const event = { preventDefault() {}, target: {} };
+  const event = { preventDefault() {}, target: nodes.form };
   const first = handlers.submit(event);
   const second = handlers.submit(event);
   assert.equal(calls, 1, 'one pending submit must produce only one operation');

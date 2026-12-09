@@ -174,15 +174,15 @@ test('Tra cứu cũ về trễ không ghi đè lịch vừa đặt đang đượ
   let resolveOld, resolveNew;
   const oldLookup = new Promise(resolve => { resolveOld = resolve; });
   const newLookup = new Promise(resolve => { resolveNew = resolve; });
-  p.lookup = ({ maTraCuu }) => maTraCuu === 'OLD-CODE' ? oldLookup : newLookup;
-  input.value = 'OLD-CODE';
+  p.lookup = ({ maTraCuu }) => maTraCuu === 'C'.repeat(48) ? oldLookup : newLookup;
+  input.value = 'C'.repeat(48);
   const oldRequest = e.bookingLookupForm.submit({ preventDefault() {} });
   assert.equal(p.lookups.length, 1);
   p.book = () => success({ maTraCuu: code });
   e.bookHoTen.value = 'Khách kiểm thử'; e.bookSdt.value = '0900000000'; e.bookPhong.value = '11';
   await e.publicBookingForm.submit({ preventDefault() {} });
   await latest.click();
-  assert.deepEqual(p.lookups, [{ maTraCuu: 'OLD-CODE' }, { maTraCuu: code }]);
+  assert.deepEqual(p.lookups, [{ maTraCuu: 'C'.repeat(48) }, { maTraCuu: code }]);
   resolveNew(success({ soPhong: '103', tenKhu: 'Khu A', thoiGian: '2026-12-05T09:30', trangThai: 'ChoDuyet' }));
   await settle();
   resolveOld(success({ soPhong: '101', tenKhu: 'Khu B', thoiGian: '2026-12-04T09:30', trangThai: 'DaDuyet' }));
@@ -203,11 +203,11 @@ test('Tra cứu dùng được khi hết phòng, chặn mã trắng và gửi l�
   assert.equal(p.doc.activeElement, input);
   let finish;
   p.lookup = () => new Promise(resolve => { finish = resolve; });
-  input.value = '  TEST-CODE  ';
+  input.value = '  ' + 'E'.repeat(48) + '  ';
   const pending = e.bookingLookupForm.submit({ preventDefault() {} });
   assert.equal(submit.disabled, true);
   await e.bookingLookupForm.submit({ preventDefault() {} });
-  assert.deepEqual(p.lookups, [{ maTraCuu: 'TEST-CODE' }]);
+  assert.deepEqual(p.lookups, [{ maTraCuu: 'E'.repeat(48) }]);
   finish({ success: false, message: 'Không tìm thấy lịch.' }); await pending;
   assert.equal(submit.disabled, false);
   assert.match(e.bookingLookupResult.textContent, /Không tìm thấy lịch/);
@@ -342,10 +342,37 @@ test('Phản hồi đang bay không đổi select đang mở, không gửi phòn
   assert.deepEqual(ids(e), ['11']);
 });
 
+test('Booking input and change validate each field and clear corrected errors without moving focus', async () => {
+  const p = await openPage([room]), e = p.elements;
+  for (const [id, invalid, valid] of [
+    ['bookHoTen', ' ', 'Test'], ['bookSdt', '123', '0912345678'],
+    ['bookEmail', 'bogaming01@gmail', 'guest@example.com'],
+    ['bookPhong', '999', '11'], ['bookSoNguoi', '4', '2'],
+    ['bookThoiGian', '2000-01-01T09:00', e.bookThoiGian.value],
+  ]) {
+    const field = e[id];
+    for (const event of ['input', 'change']) {
+      assert.equal(typeof field[event], 'function', `${id}: ${event}`);
+      field.value = invalid; field[event]({ target: field });
+      assert.equal(field.getAttribute('aria-invalid'), 'true', `${id}: ${event}`);
+      field.value = valid; field[event]({ target: field });
+      assert.equal(field.getAttribute('aria-invalid'), 'false', `${id}: ${event}`);
+      assert.equal(e.bookingFeedback.textContent, '');
+      assert.equal(p.doc.activeElement, undefined);
+    }
+  }
+  assert.equal(p.bookings.length, 0);
+  e.bookSoNguoi.value = '3'; e.bookSoNguoi.input();
+  p.read = () => success([{ ...room, soNguoiToiDa: 2 }]);
+  await e.retryVacantRooms.click();
+  e.bookPhong.change();
+  assert.equal(e.bookSoNguoi.getAttribute('aria-invalid'), 'true', 'Changing room rechecks occupancy');
+});
+
 test('Booking rejects long phones, malformed email and past times without calling server', async () => {
   const p = await openPage([room]), e = p.elements;
   e.bookHoTen.value = 'Khách'; e.bookPhong.value = '11'; e.bookSdt.value = '0912345678';
-  for (const [id, value] of [['bookSdt', '12345678901'], ['bookEmail', 'a@example.vn'], ['bookEmail', 'a..b@example.com'], ['bookEmail', 'a@localhost'], ['bookEmail', 'a@example.com.evil'], ['bookThoiGian', '2000-01-01T09:00']]) {
+  for (const [id, value] of [['bookSdt', '12345678901'], ['bookEmail', 'a..b@example.com'], ['bookEmail', 'a@localhost'], ['bookThoiGian', '2000-01-01T09:00']]) {
     const field = p.doc.getElementById(id), previous = field.value;
     field.value = value;
     await e.publicBookingForm.submit({ preventDefault() {} });
@@ -358,4 +385,19 @@ test('Booking rejects long phones, malformed email and past times without callin
   await e.publicBookingForm.submit({ preventDefault() {} });
   assert.equal(p.bookings.length, 1);
   assert.equal(e.bookSdt.getAttribute('aria-invalid'), 'false');
+});
+
+
+test('Receipt format validates while typing and prevents malformed lookup requests', async () => {
+  const p = await openPage([]), e = p.elements;
+  const field = p.doc.getElementById('bookingLookupCode');
+  field.value = 'invalid-code';
+  assert.equal(typeof field.input, 'function');
+  field.input();
+  assert.equal(field.getAttribute('aria-invalid'), 'true');
+  assert.equal(p.doc.activeElement, undefined);
+  await e.bookingLookupForm.submit({ preventDefault() {} });
+  assert.equal(p.lookups.length, 0);
+  field.value = 'a'.repeat(48); field.input();
+  assert.equal(field.getAttribute('aria-invalid'), 'false');
 });

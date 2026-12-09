@@ -26,7 +26,9 @@ const PERMISSION_GROUPS = [
   }, 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4ZM8 12l3 3 5-6'],
   ['Khu trọ', {
     KHU_TRO_LAY_TAT_CA: 'Xem danh sách khu trọ', KHU_TRO_THEM: 'Thêm khu trọ', KHU_TRO_CAP_NHAT: 'Cập nhật khu trọ',
-    KHU_TRO_PHAN_CONG_QUAN_LY: 'Phân công quản lý khu trọ', KHU_TRO_XOA: 'Xóa khu trọ', KHU_TRO_NGUNG_HOAT_DONG: 'Ngừng hoạt động khu trọ'
+    KHU_TRO_PHAN_CONG_QUAN_LY: 'Phân công quản lý khu trọ', KHU_TRO_UY_QUYEN: 'Ủy quyền hợp đồng cho quản lý',
+    KHU_TRO_THU_HOI_UY_QUYEN: 'Thu hồi ủy quyền hợp đồng', KHU_TRO_UY_QUYEN_CUA_TOI: 'Kiểm tra ủy quyền của mình',
+    KHU_TRO_XOA: 'Xóa khu trọ', KHU_TRO_NGUNG_HOAT_DONG: 'Ngừng hoạt động khu trọ'
   }, 'M4 21V3h12v18M2 21h20M16 9h4v12M8 7h4M8 11h4M8 15h4M9 21v-3h2v3'],
   ['Phòng', {
     PHONG_LAY_TAT_CA: 'Xem danh sách phòng', PHONG_LAY_CHI_TIET: 'Xem chi tiết phòng',

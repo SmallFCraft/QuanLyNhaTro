@@ -24,24 +24,23 @@ public class PermissionMatrixTests
     }
 
     [TestMethod]
-    public void QuanLy_CannotBeGrantedFinancialActions()
+    public void QuanLy_ApprovedContractPowersDoNotExpandAdministration()
     {
         var supported = DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.QuanLy);
-        foreach (var action in new[]
-        {
-            ActionNames.CAU_HINH_LAY, ActionNames.PHONG_THEM, ActionNames.HopDongTao,
-            ActionNames.HopDongGiaHan, ActionNames.HopDongCapNhatDieuKhoan,
-            ActionNames.HopDongGhiNhanCoc, ActionNames.HopDongSinhQr,
-        })
+        foreach (var action in new[] { ActionNames.CAU_HINH_LAY, ActionNames.PHONG_THEM,
+            ActionNames.HopDongGiaHan, ActionNames.DOI_SOAT_CHAY })
             Assert.IsFalse(supported.Contains(action), action);
 
-        foreach (var action in new[] { ActionNames.PHONG_CAP_NHAT, ActionNames.HopDongLayTatCa,
-            ActionNames.PhuLucCapNhat, ActionNames.DatLichXacNhan, ActionNames.LichKiemTraGanNv })
+        foreach (var action in new[] { ActionNames.HopDongTao, ActionNames.HopDongSinhQr,
+            ActionNames.HopDongCapNhatDieuKhoan, ActionNames.HopDongGhiNhanCoc,
+            ActionNames.PHONG_CAP_NHAT, ActionNames.HopDongLayTatCa,
+            ActionNames.PhuLucCapNhat, ActionNames.DatLichXacNhan, ActionNames.LichKiemTraGanNv,
+            ActionNames.HOA_DON_THANH_TOAN, ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.DIEN_NUOC_GHI_SO })
             Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, action), action);
     }
 
     [TestMethod]
-    public void NhanVien_CanManageAllElectricityWaterAndInvoices()
+    public void NhanVien_CreatesInvoicesAndRecordsReadings_NoPaymentOrReconciliation()
     {
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.PHONG_LAY_TAT_CA));
         foreach (var action in new[]
@@ -50,14 +49,19 @@ public class PermissionMatrixTests
             ActionNames.DIEN_NUOC_GHI_SO,
             ActionNames.HOA_DON_TAO,
             ActionNames.HOA_DON_LAY_TAT_CA,
-            ActionNames.HOA_DON_THANH_TOAN,
-            ActionNames.DOI_SOAT_CHAY,
         })
         {
             Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, action), action);
             Assert.IsTrue(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.NhanVien).Contains(action), action);
-            Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, action), action);
-            Assert.IsFalse(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.QuanLy).Contains(action), action);
+        }
+        foreach (var denied in new[]
+        {
+            ActionNames.HOA_DON_THANH_TOAN,
+            ActionNames.DOI_SOAT_CHAY,
+        })
+        {
+            Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, denied), denied);
+            Assert.IsFalse(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.NhanVien).Contains(denied), denied);
         }
     }
 
@@ -101,7 +105,7 @@ public class PermissionMatrixTests
         {
             ActionNames.TAI_KHOAN_XOA, ActionNames.TAI_KHOAN_KHOA, ActionNames.KHU_TRO_XOA,
             ActionNames.KHU_TRO_THEM, ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO,
-            ActionNames.CAU_HINH_CAP_NHAT, ActionNames.BaoCaoTongQuan,
+            ActionNames.CAU_HINH_CAP_NHAT, ActionNames.KHU_TRO_UY_QUYEN, ActionNames.KHU_TRO_THU_HOI_UY_QUYEN, ActionNames.BaoCaoTongQuan,
         })
             Assert.IsFalse(manager.Contains(action), action);
 
@@ -169,5 +173,56 @@ public class PermissionMatrixTests
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.SuCoCapNhatTrangThai));
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.KhachThue, ActionNames.SuCoCapNhatTrangThai));
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.SuCoCapNhatTrangThai));
+    }
+
+    [TestMethod]
+    public void NhanVien_OnlyCreatesInvoices_NoPaymentOrReconciliation()
+    {
+        // Nhân viên chỉ được lập/xem hóa đơn và ghi điện nước — KHÔNG thu tiền, KHÔNG đối soát
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.HOA_DON_TAO));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.HOA_DON_LAY_TAT_CA));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.DIEN_NUOC_GHI_SO));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.DIEN_NUOC_LAY_KY_TRUOC));
+
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.HOA_DON_THANH_TOAN),
+            "Nhân viên không được thu tiền");
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.DOI_SOAT_CHAY),
+            "Nhân viên không được đối soát");
+        Assert.IsFalse(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.NhanVien).Contains(ActionNames.HOA_DON_THANH_TOAN));
+        Assert.IsFalse(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.NhanVien).Contains(ActionNames.DOI_SOAT_CHAY));
+    }
+
+    [TestMethod]
+    public void LeTan_CanPayInvoicesCash_AndReadElectricityWater()
+    {
+        // Lễ tân được thu tiền mặt, xem hóa đơn, ghi điện nước — KHÔNG lập hợp đồng
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.HOA_DON_THANH_TOAN));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.HOA_DON_LAY_TAT_CA));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.DIEN_NUOC_GHI_SO));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.DIEN_NUOC_LAY_KY_TRUOC));
+
+        Assert.IsTrue(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.LeTan).Contains(ActionNames.HOA_DON_THANH_TOAN));
+        Assert.IsTrue(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.LeTan).Contains(ActionNames.HOA_DON_LAY_TAT_CA));
+        Assert.IsTrue(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.LeTan).Contains(ActionNames.DIEN_NUOC_GHI_SO));
+
+        // Lễ tân KHÔNG được lập/cấp mã hợp đồng
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.HopDongTao));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.HopDongSinhQr));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.HopDongGhiNhanCoc));
+    }
+
+    [TestMethod]
+    public void QuanLy_InheritsLeTanInvoiceActions_AndHasContractPermissions()
+    {
+        // Quản lý kế thừa quyền hóa đơn của lễ tân, thêm hợp đồng trong khu (cần ủy quyền ở service)
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_THANH_TOAN));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_LAY_TAT_CA));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DIEN_NUOC_GHI_SO));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DIEN_NUOC_LAY_KY_TRUOC));
+
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HopDongTao));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HopDongSinhQr));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HopDongGhiNhanCoc));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.LichKiemTraGanNv));
     }
 }

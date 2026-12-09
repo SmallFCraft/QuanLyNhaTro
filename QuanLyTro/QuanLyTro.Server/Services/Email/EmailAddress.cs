@@ -27,11 +27,11 @@ public static class EmailAddress
     public static string Normalize(string? input) => TryNormalize(input, out var normalized)
         ? normalized : throw new ValidationException("Vui lòng nhập một địa chỉ email hợp lệ (tối đa 254 ký tự ASCII).");
 
-    public static string NormalizeCom(string? input)
+    public static string NormalizePublicEmail(string? input)
     {
         var normalized = Normalize(input);
-        if (!normalized.EndsWith(".com", StringComparison.OrdinalIgnoreCase))
-            throw new ValidationException("Email phải có tên miền kết thúc bằng .com.");
+        if (!normalized[(normalized.IndexOf('@') + 1)..].Contains('.'))
+            throw new ValidationException("Vui lòng nhập địa chỉ email có tên miền hợp lệ.");
         return normalized;
     }
 

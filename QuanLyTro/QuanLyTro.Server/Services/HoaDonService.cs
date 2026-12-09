@@ -158,6 +158,11 @@ public sealed class HoaDonService
 
     public async Task<object> ThanhToanAsync(SessionInfo session, JsonElement data)
     {
+        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy or VaiTroNguoiDung.LeTan))
+            throw new NotFoundOrDeniedException();
+        var method = AccountService.GetString(data, "phuongThuc");
+        if (method is not (null or "TienMat"))
+            throw new ValidationException("Chỉ ghi nhận tiền mặt tại đây. Chuyển khoản được xác nhận qua đối soát ngân hàng.");
         var id = AccountService.GetInt(data, "hoaDonId");
         var hd = await _repo.ByIdAsync(id) ?? throw new NotFoundOrDeniedException();
         if (session.VaiTro == VaiTroNguoiDung.QuanLy &&
@@ -359,6 +364,7 @@ public sealed class HoaDonService
         id = Convert.ToInt32(r["id"]),
         phongId = Convert.ToInt32(r["phong_id"]!),
         soPhong = (string)r["so_phong"]!,
+        phuongThucThu = r["phuong_thuc_thu"] as string,
         kyCuoc = (string)r["ky_cuoc"]!,
         tienPhong = Convert.ToInt64(r["tien_phong"]),
         tienDien = Convert.ToInt64(r["tien_dien"]),

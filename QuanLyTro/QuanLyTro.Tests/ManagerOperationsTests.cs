@@ -97,7 +97,8 @@ public sealed class ManagerOperationsTests
         {
             await _db.ExecuteAsync("INSERT IGNORE INTO quyen_vai_tro (vai_tro,hanh_dong) VALUES ('QuanLy',@action)", new { action });
             Assert.IsFalse((await Call(action, _manager, new { })).Success, action);
-            Assert.IsFalse((await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, _owner, new { vaiTro = "QuanLy", capQuyen = new[] { action } })).Success, action);
+            var granted = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, _owner, new { vaiTro = "QuanLy", capQuyen = new[] { action } });
+            Assert.AreEqual(DefaultPermissions.SupportedActionsFor(QuanLyTro.Shared.Models.VaiTroNguoiDung.QuanLy).Contains(action), granted.Success, action);
         }
     }
 

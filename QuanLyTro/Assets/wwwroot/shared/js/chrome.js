@@ -13,7 +13,14 @@
 
   function openModal(title, html) {
     document.getElementById('modalTitle').textContent = title || '';
-    document.getElementById('modalBody').innerHTML = html || '';
+    const modalBody = document.getElementById('modalBody');
+    modalBody.innerHTML = html || '';
+    if (!modalBody.dataset?.validationBound) modalBody.addEventListener?.('click', e => {
+      const button = e.target.closest?.('button');
+      if (!button || !button.hasAttribute('data-validate-submit') || typeof global.validateForm !== 'function') return;
+      if (!global.validateForm(modalBody)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+    if (modalBody.dataset) modalBody.dataset.validationBound = 'true';
     document.getElementById('appModal').classList.add('open');
   }
 

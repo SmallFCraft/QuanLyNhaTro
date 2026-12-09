@@ -56,7 +56,7 @@ public sealed class DatLichService
             throw new ValidationException("Thời gian xem phòng không đúng định dạng.");
         if (thoiGian <= DateTime.Now)
             throw new ValidationException("Thời gian hẹn xem phòng phải ở tương lai.");
-        var email = Email.EmailAddress.NormalizeCom(AccountService.GetString(data, "email"));
+        var email = Email.EmailAddress.NormalizePublicEmail(AccountService.GetString(data, "email"));
         var phong = await _rooms.RoomByIdAsync(phongId) ?? throw new NotFoundOrDeniedException();
         if ((string)phong["trang_thai"]! != "Trong")
             throw new BusinessRuleException("Phòng không còn trống để đặt lịch xem.");

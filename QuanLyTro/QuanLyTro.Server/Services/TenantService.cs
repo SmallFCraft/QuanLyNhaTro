@@ -75,7 +75,7 @@ public sealed class TenantService
         else if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(char.IsAsciiDigit))
             throw new ValidationException("Số điện thoại không hợp lệ.");
 
-        var email = session is null ? EmailAddress.NormalizeCom(AccountService.GetString(data, "email")) : null;
+        var email = session is null ? EmailAddress.NormalizePublicEmail(AccountService.GetString(data, "email")) : null;
         if (session is null && (_verification is null || string.IsNullOrWhiteSpace(AccountService.GetString(data, "yeuCauId")) ||
             string.IsNullOrWhiteSpace(AccountService.GetString(data, "maXacMinh"))))
             throw new ValidationException("Vui lòng xác minh email trước khi đăng ký.");

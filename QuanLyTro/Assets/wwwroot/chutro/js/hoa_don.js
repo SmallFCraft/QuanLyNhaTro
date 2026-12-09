@@ -2,6 +2,27 @@
 // Dùng esc/fmtMoney/toast/confirmDialog (ui.js) và toBillingMonth (js/utils.js).
 const invEl = id => document.getElementById(id);
 
+let _invoiceRole = null;
+let _invoiceCanPay = false;
+
+async function initInvoiceRole() {
+  _invoiceCanPay = false;
+  try {
+    const res = await window.bridge.call('PHAN_QUYEN_CUA_TOI');
+    _invoiceRole = res?.vaiTro ?? null;
+    _invoiceCanPay = ['ChuTro', 'QuanLy', 'LeTan'].includes(_invoiceRole) && res.quyen?.includes('HOA_DON_THANH_TOAN') === true;
+  } catch { _invoiceRole = null; }
+}
+
+function canPayInvoice() {
+  return _invoiceCanPay;
+}
+
+function paymentMethodLabel(method) {
+  if (!method) return '—';
+  return method === 'TienMat' ? 'Tiền mặt' : method === 'ChuyenKhoan' ? 'Chuyển khoản' : method;
+}
+
 async function refreshInvoiceRoomOptions() {
   const sel = invEl('inv-room');
   if (!sel) return;
@@ -19,14 +40,16 @@ async function refreshInvoiceRoomOptions() {
 async function loadInvoices() {
   const body = invEl('hoa_don-body');
   if (!body) return;
+  await initInvoiceRole();
   await refreshInvoiceRoomOptions();
   const payload = { kyCuoc: toBillingMonth(invEl('inv-month')?.value) };
   if (invEl('inv-room')?.value) payload.phongId = Number(invEl('inv-room').value);
   try {
     const rows = await window.bridge.call('HOA_DON_LAY_TAT_CA', payload) || [];
+    const payable = canPayInvoice();
     body.innerHTML = rows.map(i => {
-      // BR-11: hóa đơn đã thu bất biến — nút Thu khóa.
       const paid = (i.trangThai ?? i.trang_thai) === 'DaThu';
+      const method = i.phuongThucThu ?? i.phuong_thuc_thu;
       return `<tr>
         <td><b>${esc(i.soPhong ?? `#${i.phongId}`)}</b></td>
         <td class="num">${fmtMoney(i.tienPhong)}</td>
@@ -35,9 +58,9 @@ async function loadInvoices() {
         <td class="num">${fmtMoney(i.phiKhac)}</td>
         <td class="num amount">${fmtMoney(i.tongTien)}</td>
         <td><span class="tag ${paid ? 'paid' : 'unpaid'}">${paid ? 'Đã thu' : 'Chưa thu'}</span></td>
-        <td><button class="btn ${paid ? 'btn-outline' : 'btn-primary'} btn-sm"
-            ${paid ? 'disabled' : `onclick="payInvoice(${i.id})"`}>
-            <i class="fas fa-hand-holding-usd"></i> Thu</button></td>
+        <td>${paid ? `<span class="tag paid">${paymentMethodLabel(method)}</span>` : (payable
+            ? `<button class="btn btn-primary btn-sm" onclick="payInvoice(${i.id})"><i class="fas fa-hand-holding-usd"></i> Thu tiền mặt</button>`
+            : '—')}</td>
       </tr>`;
     }).join('') || `<tr><td colspan="8">Chưa có hóa đơn nào</td></tr>`;
 
@@ -49,10 +72,12 @@ async function loadInvoices() {
 }
 
 async function payInvoice(id) {
-  if (!await confirmDialog(`Thu hóa đơn #${id}?`)) return;
+  await initInvoiceRole();
+  if (!canPayInvoice()) return;
+  if (!await confirmDialog(`Thu tiền mặt cho hóa đơn #${id}?`)) return;
   try {
-    await window.bridge.call('HOA_DON_THANH_TOAN', { hoaDonId: Number(id) });
-    toast('Đã thu hóa đơn.', 'ok');
+    await window.bridge.call('HOA_DON_THANH_TOAN', { hoaDonId: Number(id), phuongThuc: 'TienMat' });
+    toast('Đã thu tiền mặt.', 'ok');
     await loadInvoices();
   } catch (err) {
     toast(err.message, 'err');

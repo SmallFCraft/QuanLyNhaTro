@@ -131,12 +131,12 @@ test('Modal Sửa tài khoản xếp mỗi nhãn trên ô nhập của nó và g
   }
   const labelled = [...html.matchAll(/<label for="([^"]+)">/g)].map(m => m[1]);
   assert.deepEqual(labelled, ['acc-name', 'acc-role', 'acc-site', 'acc-lock-reason']);
-  assert.match(html, /<input class="input" id="acc-name" value="Nguyễn Văn A">/);
+  assert.match(html, /<input class="input" id="acc-name" value="Nguyễn Văn A" maxlength="100">/);
   assert.match(html, /<select class="select" id="acc-role">/);
   assert.match(html, /<option value="QuanLy" selected>Quản lý<\/option>/);
   assert.match(html, /<option value="2" selected>Khu Hai<\/option>/);
   assert.match(html, /<label class="acc-lock-row"[^>]*>[\s\S]*id="acc-locked" type="checkbox" checked/);
-  assert.match(html, /<input class="input" id="acc-lock-reason" value="Nghỉ việc">/);
+  assert.match(html, /<input class="input" id="acc-lock-reason" value="Nghỉ việc" maxlength="200">/);
   assert.equal((html.match(/class="field"/g) || []).length, 4);
   assert.doesNotMatch(html, /<label>[^<]*<(?:input|select)/);
 });
@@ -271,4 +271,17 @@ test('Modal dùng giới hạn native cho số người và chuỗi liên hệ',
   const html = openModalMarkup([{ name: 'soNguoi', label: 'Số người', type: 'number', min: 1, max: 3, required: true }, { name: 'hoTen', label: 'Họ tên', maxlength: 100 }]);
   assert.match(html, /id="mf_soNguoi"[^>]*min="1"[^>]*max="3"/);
   assert.match(html, /id="mf_hoTen"[^>]*maxlength="100"/);
+});
+
+
+test('Modal preserves date bounds and renders password and phone constraints', () => {
+  const html = openModalMarkup([
+    { name: 'dob', label: 'Ngày sinh', type: 'date', min: '1000-01-01', max: '2026-12-08' },
+    { name: 'password', label: 'Mật khẩu', minlength: 6, maxlength: 200 },
+    { name: 'phone', label: 'SĐT', pattern: '[0-9]{9,15}', required: true }
+  ]);
+  assert.match(html, /min="1000-01-01"/);
+  assert.match(html, /max="2026-12-08"/);
+  assert.match(html, /minlength="6"/);
+  assert.match(html, /pattern="\[0-9\]\{9,15\}"/);
 });

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chủ trọ — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=4" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=6" />
   <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=4" />
   <link rel="stylesheet" href="chutro.css?v=14" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
@@ -410,11 +410,11 @@
               </div>
               <div class="row">
                 <span>Số tài khoản</span>
-                <input class="inp" id="cfg-so_tai_khoan" maxlength="19" placeholder="Ví dụ: 0387368890" autocomplete="off">
+                <input class="inp" id="cfg-so_tai_khoan" maxlength="30" pattern="[0-9]{1,30}" title="Chỉ nhập 1 đến 30 chữ số." placeholder="Ví dụ: 0387368890" autocomplete="off">
               </div>
               <div class="row">
                 <span>Chủ tài khoản</span>
-                <input class="inp" id="cfg-chu_tai_khoan" maxlength="80" placeholder="NGUYEN VAN A" autocomplete="off">
+                <input class="inp" id="cfg-chu_tai_khoan" maxlength="100" placeholder="NGUYEN VAN A" autocomplete="off">
               </div>
               <div class="row">
                 <span>Mẫu QR</span>
@@ -427,7 +427,7 @@
               </div>
               <div class="row">
                 <span>API token</span>
-                <input class="inp mono" id="cfg-api_token" maxlength="255" type="password"
+                <input class="inp mono" id="cfg-api_token" maxlength="200" type="password"
                        placeholder="Dán token từ my.sepay.vn → API" autocomplete="new-password">
                 <button class="btn btn-outline btn-sm" type="button" onclick="toggleTokenVisibility()"
                         title="Hiện / ẩn token"><i class="fas fa-eye" id="cfg-token-eye"></i></button>
@@ -473,9 +473,9 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
-  <script src="../shared/js/ui.js?v=8"></script>
+  <script src="../shared/js/ui.js?v=9"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
-  <script src="../shared/js/chrome.js?v=4"></script>
+  <script src="../shared/js/chrome.js?v=6"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script>
     // M4b: KPI từ BAO_CAO_TONG_QUAN + biểu đồ SVG (không cần CDN) + duyệt/từ chối đề xuất.
@@ -737,15 +737,15 @@
   </script>
   <script src="js/main.js?v=8"></script>
   <script src="js/dash.js?v=3"></script>
-  <script src="js/phong.js?v=5"></script>
-  <script src="js/hop_dong.js?v=5"></script>
+  <script src="js/phong.js?v=7"></script>
+  <script src="js/hop_dong.js?v=7"></script>
   <script src="js/utils.js?v=4"></script>
   <script src="js/reports.js?v=5"></script>
-  <script src="js/su_co.js?v=2"></script>
+  <script src="js/su_co.js?v=4"></script>
   <script src="js/nhat_ky.js?v=9"></script>
-  <script src="js/tai_khoan.js?v=9"></script>
-  <script src="js/perms.js?v=9"></script>
-  <script src="js/cai_dat.js?v=5"></script>
-  <script src="../shared/js/rental-workflow.js?v=8"></script>
+  <script src="js/tai_khoan.js?v=11"></script>
+  <script src="js/perms.js?v=10"></script>
+  <script src="js/cai_dat.js?v=6"></script>
+  <script src="../shared/js/rental-workflow.js?v=10"></script>
 </body>
 </html>

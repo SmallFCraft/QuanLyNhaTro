@@ -141,6 +141,9 @@ public sealed class RequestRouter
                 ActionNames.KHU_TRO_THEM => await _sites.CreateAsync(session!, packet.Data),
                 ActionNames.KHU_TRO_CAP_NHAT => await _sites.UpdateAsync(session!, packet.Data),
                 ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY => await _sites.AssignManagerAsync(session!, packet.Data),
+                ActionNames.KHU_TRO_UY_QUYEN => await _sites.GrantDelegationAsync(session!, packet.Data),
+                ActionNames.KHU_TRO_THU_HOI_UY_QUYEN => await _sites.RevokeDelegationAsync(session!, packet.Data),
+                ActionNames.KHU_TRO_UY_QUYEN_CUA_TOI => await _sites.MyDelegationAsync(session!),
                 ActionNames.KHU_TRO_XOA => await _sites.DeleteAsync(session!, packet.Data),
                 ActionNames.KHU_TRO_NGUNG_HOAT_DONG => await _sites.SuspendAsync(session!, packet.Data),
                 // M2: phòng

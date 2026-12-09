@@ -77,6 +77,8 @@ public class SePayDoiSoatTests
 
         Assert.IsTrue(await _hoaDon.DoiSoatTuDongAsync());
         Assert.AreEqual("DaThu", await TrangThaiAsync(phong1));
+        Assert.AreEqual("ChuyenKhoan", await _db.ScalarT<string>(
+            "SELECT phuong_thuc_thu FROM hoa_don WHERE phong_id=@p", new { p = phong1 }));
         Assert.AreEqual("ChuaThu", await TrangThaiAsync(phong2), "Giao dịch vào tài khoản/ngân hàng khác không được ghi nhận");
 
         // Chạy lại nhiều lần: mã giao dịch đã thu không được ghi cho hóa đơn khác.

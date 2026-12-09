@@ -17,9 +17,11 @@ function loadLeTanTab(key) {
   _activeTab = key;
   document.getElementById('pane-schedule').hidden = key !== 'schedule';
   document.getElementById('pane-incidents').hidden = key !== 'incidents';
+  document.getElementById('pane-billing').hidden = key !== 'billing';
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
   if (key === 'schedule') { document.getElementById('ptitle').textContent = 'Lịch kiểm tra phòng'; return napLich(); }
   else if (key === 'incidents') return napSuCo();
+  else if (key === 'billing') return loadInvoices();
 }
 
 async function napLich() {
@@ -124,7 +126,7 @@ async function tuChoiLich(id) {
   openModal({
     title: 'Từ chối lịch xem phòng',
     submitLabel: 'Từ chối lịch',
-    fields: [{ name: 'lyDo', label: 'Lý do từ chối', type: 'text', required: true, placeholder: 'VD: phòng đã được giữ, khung giờ bận…' }],
+    fields: [{ name: 'lyDo', label: 'Lý do từ chối', type: 'text', required: true, maxlength: 500, placeholder: 'VD: phòng đã được giữ, khung giờ bận…' }],
     onSubmit: async v => {
       const lyDo = v.lyDo?.trim();
       if (!lyDo) throw new Error('Vui lòng nhập lý do từ chối.');
@@ -140,7 +142,7 @@ function doiChieu(datLichId) {
   openModal({
     title: 'Đối chiếu CCCD / tài khoản',
     description: 'Đối chiếu CCCD trực tiếp với người thuê và tài khoản đã đăng ký; không ghép theo số điện thoại.',
-    fields: [{ name: 'cccd', label: 'CCCD (12 chữ số)', required: true }],
+    fields: [{ name: 'cccd', label: 'CCCD (12 chữ số)', required: true, minlength: 12, maxlength: 12, pattern: '[0-9]{12}', title: 'CCCD phải gồm đúng 12 chữ số.' }],
     onSubmit: async v => {
       const cccd = v.cccd?.trim();
       if (!/^\d{12}$/.test(cccd || '')) throw new Error('CCCD phải đủ 12 chữ số.');

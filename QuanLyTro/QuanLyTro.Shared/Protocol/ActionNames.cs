@@ -27,6 +27,10 @@ public static class ActionNames
     public const string KHU_TRO_PHAN_CONG_QUAN_LY = "KHU_TRO_PHAN_CONG_QUAN_LY";
     public const string KHU_TRO_XOA = "KHU_TRO_XOA";
     public const string KHU_TRO_NGUNG_HOAT_DONG = "KHU_TRO_NGUNG_HOAT_DONG";
+    // Ủy quyền chủ trọ cho quản lý (hợp đồng trong khu)
+    public const string KHU_TRO_UY_QUYEN = "KHU_TRO_UY_QUYEN";
+    public const string KHU_TRO_THU_HOI_UY_QUYEN = "KHU_TRO_THU_HOI_UY_QUYEN";
+    public const string KHU_TRO_UY_QUYEN_CUA_TOI = "KHU_TRO_UY_QUYEN_CUA_TOI";
     public const string PHONG_LAY_TAT_CA = "PHONG_LAY_TAT_CA";
     public const string PHONG_LAY_CHI_TIET = "PHONG_LAY_CHI_TIET";
     public const string PHONG_THEM = "PHONG_THEM";

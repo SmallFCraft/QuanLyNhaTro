@@ -146,10 +146,10 @@ async function addRoom() {
     title: 'Thêm phòng mới',
     fields: [
       { name: 'khuTroId', label: 'Khu trọ', type: 'select', value: String(khuTros[0].id), options: khuTros.map(k => ({ value: String(k.id), label: k.tenKhuTro })) },
-      { name: 'soPhong', label: 'Mã số phòng', type: 'text', required: true },
-      { name: 'giaThue', label: 'Giá thuê (đ)', type: 'number', required: true },
-      { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: '2', required: true },
-      { name: 'moTa', label: 'Mô tả', type: 'text' }
+      { name: 'soPhong', label: 'Mã số phòng', type: 'text', required: true, maxlength: 20 },
+      { name: 'giaThue', label: 'Giá thuê (đ)', type: 'number', required: true, min: 0.01, max: 9999999999.99, step: 0.01 },
+      { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: '2', required: true, min: 1, max: 2147483647, step: 1 },
+      { name: 'moTa', label: 'Mô tả', type: 'text', maxlength: 500 }
     ],
     onSubmit: async v => {
       await window.bridge.call('PHONG_THEM', {
@@ -175,14 +175,14 @@ function editRoom(id) {
   openModal({
     title: 'Sửa phòng ' + r.soPhong,
     fields: [
-      { name: 'soPhong', label: 'Mã số phòng', type: 'text', value: r.soPhong, required: true },
-      { name: 'giaThue', label: 'Giá thuê (đ)', type: 'number', value: gia, required: true },
-      { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: r.soNguoiToiDa, required: true },
+      { name: 'soPhong', label: 'Mã số phòng', type: 'text', value: r.soPhong, required: true, maxlength: 20 },
+      { name: 'giaThue', label: 'Giá thuê (đ)', type: 'number', value: gia, required: true, min: 0.01, max: 9999999999.99, step: 0.01 },
+      { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: r.soNguoiToiDa, required: true, min: Math.max(1, r.soNguoiHienTai ?? 0), max: 2147483647, step: 1 },
       { name: 'trangThai', label: 'Trạng thái', type: 'select', value: st, options: [
         { value: 'Trong', label: 'Phòng trống' },
         { value: 'DaThue', label: 'Đang thuê' },
         { value: 'BaoTri', label: 'Bảo trì' }] },
-      { name: 'moTa', label: 'Mô tả', type: 'text', value: moTa }
+      { name: 'moTa', label: 'Mô tả', type: 'text', value: moTa, maxlength: 500 }
     ],
     onSubmit: async v => {
       await window.bridge.call('PHONG_CAP_NHAT', {

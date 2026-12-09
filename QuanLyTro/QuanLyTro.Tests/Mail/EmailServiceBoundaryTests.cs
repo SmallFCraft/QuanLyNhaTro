@@ -13,8 +13,6 @@ public class EmailServiceBoundaryTests
     [DataRow(null)]
     [DataRow("")]
     [DataRow("bad-address")]
-    [DataRow("guest@example.vn")]
-    [DataRow("guest@example.com.evil")]
     public async Task Registration_InvalidEmail_IsRejectedBeforeDatabaseAccess(string? email)
     {
         var db = new Database("not-a-connection-string");
@@ -46,14 +44,29 @@ public class EmailServiceBoundaryTests
     }
 
     [DataTestMethod]
-    [DataRow("guest@example.vn")]
-    [DataRow("guest@example.com.evil")]
-    public async Task Verification_NonComEmail_DoesNotSend(string email)
+    [DataRow("bad-address")]
+    [DataRow("guest@example..vn")]
+    [DataRow("guest@localhost")]
+    public async Task Verification_InvalidEmail_DoesNotSend(string email)
     {
         var sender = new NoSend();
         var verification = new QuanLyTro.Server.Services.Email.EmailVerification(sender);
         await Assert.ThrowsExceptionAsync<ValidationException>(() => verification.RequestCodeAsync(email));
         Assert.AreEqual(0, sender.Count);
+    }
+
+    [DataTestMethod]
+    [DataRow("guest@example.vn")]
+    [DataRow("guest@example.net")]
+    [DataRow("guest@example.org")]
+    [DataRow("guest@school.edu.vn")]
+    public async Task Verification_ValidDomains_SendCode(string email)
+    {
+        var sender = new NoSend();
+        var verification = new QuanLyTro.Server.Services.Email.EmailVerification(sender);
+        var challenge = await verification.RequestCodeAsync(email);
+        Assert.AreEqual(1, sender.Count);
+        Assert.IsFalse(string.IsNullOrEmpty(challenge.YeuCauId));
     }
 
     private sealed class NoSend : QuanLyTro.Server.Services.Email.IEmailSender
@@ -69,8 +82,6 @@ public class EmailServiceBoundaryTests
     [DataTestMethod]
     [DataRow(null)]
     [DataRow("")]
-    [DataRow("guest@example.vn")]
-    [DataRow("guest@example.com.evil")]
     [DataRow("first@example.com,second@example.com")]
     [DataRow("người@example.com")]
     [DataRow("first@example.com\r\nBcc: second@example.com")]

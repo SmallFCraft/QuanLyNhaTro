@@ -61,6 +61,25 @@ public sealed class SchemaInitializer
     CONSTRAINT FK_khu_ql FOREIGN KEY (quan_ly_tai_khoan_id) REFERENCES tai_khoan(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
+        await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS khu_tro_uy_quyen (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    khu_tro_id INT NOT NULL,
+    quan_ly_tai_khoan_id INT NOT NULL,
+    nguoi_cap_tai_khoan_id INT NOT NULL,
+    so_van_ban VARCHAR(100) NOT NULL,
+    ngay_bat_dau DATE NOT NULL,
+    ngay_ket_thuc DATE NOT NULL,
+    trang_thai VARCHAR(20) NOT NULL DEFAULT 'HieuLuc',
+    ngay_tao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ngay_cap_nhat DATETIME NULL,
+    CONSTRAINT FK_uq_khu FOREIGN KEY (khu_tro_id) REFERENCES khu_tro(id),
+    CONSTRAINT FK_uq_ql FOREIGN KEY (quan_ly_tai_khoan_id) REFERENCES tai_khoan(id),
+    CONSTRAINT FK_uq_cap FOREIGN KEY (nguoi_cap_tai_khoan_id) REFERENCES tai_khoan(id),
+    CONSTRAINT CK_uq_trangthai CHECK (trang_thai IN ('HieuLuc','ThuHoi')),
+    CONSTRAINT CK_uq_date CHECK (ngay_ket_thuc >= ngay_bat_dau),
+    INDEX idx_uq_khu_ql (khu_tro_id, quan_ly_tai_khoan_id, trang_thai)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
         await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS phong (
     id INT AUTO_INCREMENT PRIMARY KEY,
     khu_tro_id INT NOT NULL,
@@ -318,7 +337,8 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
             ("hop_dong", "dat_lich_id", "INT NULL UNIQUE"),
             ("dat_lich_xem_phong", "so_nguoi", "INT NOT NULL DEFAULT 1"),
             ("hop_dong", "so_nguoi", "INT NOT NULL DEFAULT 1"),
-            ("hoa_don", "ma_giao_dich", "VARCHAR(64) NULL")
+            ("hoa_don", "ma_giao_dich", "VARCHAR(64) NULL"),
+            ("hoa_don", "phuong_thuc_thu", "ENUM('TienMat','ChuyenKhoan') NULL")
         })
         {
             var exists = await _db.ScalarT<int>(@"SELECT COUNT(*) FROM information_schema.columns

@@ -63,23 +63,28 @@ function updateIncident(id, current) {
   UIChrome.openModal('Hoàn tất sự cố', `
     <div class="field">
       <label for="incident-ketqua">Kết quả xử lý (tùy chọn)</label>
-      <textarea id="incident-ketqua" class="inp" rows="3" maxlength="500"></textarea>
+      <textarea id="incident-ketqua" class="inp" rows="3" maxlength="1000"></textarea>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
       <button type="button" class="btn btn-secondary btn-sm" id="incident-cancel">Hủy</button>
-      <button type="button" class="btn btn-primary btn-sm" id="incident-ok">Xác nhận</button>
+      <button type="button" class="btn btn-primary btn-sm" id="incident-ok" data-validate-submit>Xác nhận</button>
     </div>`);
   document.getElementById('incident-cancel')?.addEventListener('click', () => UIChrome.closeModal());
-  document.getElementById('incident-ok')?.addEventListener('click', () => {
+  document.getElementById('incident-ok')?.addEventListener('click', async () => {
+    const button = document.getElementById('incident-ok');
+    if (button.disabled) return;
     const ketQua = (document.getElementById('incident-ketqua')?.value || '').trim();
-    UIChrome.closeModal();
-    return sendIncidentStatus(id, next, ketQua);
+    if (ketQua.length > 1000) return toast('Kết quả tối đa 1000 ký tự.', 'err');
+    button.disabled = true;
+    try { await sendIncidentStatus(id, next, ketQua); }
+    finally { button.disabled = false; }
   });
 }
 
 async function sendIncidentStatus(id, next, ketQua) {
   try {
     await window.bridge.call('SU_CO_CAP_NHAT_TRANG_THAI', { suCoId: id, trangThai: next, ketQua: ketQua || undefined });
+    if (next === 'DaXuLy') UIChrome.closeModal();
     toast(next === 'DangXuLy' ? 'Đã tiếp nhận sự cố.' : 'Đã hoàn tất sự cố.', 'ok');
     await loadIncidents();
   } catch (e) { toast('Lỗi: ' + e.message, 'err'); }

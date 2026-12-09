@@ -63,7 +63,7 @@ async function loadTenantOnboarding() {
   document.getElementById('checkin-booking-prompt').hidden = pending;
   host.innerHTML = (pending
     ? `<div class="tenant-pending-contract"><h2>Hợp đồng chờ nhận phòng — ${esc(contract.soPhong)}</h2><p>${esc(contract.ngayBatDau)} đến ${esc(contract.ngayKetThuc)} · ${esc(fmtMoney(contract.giaThue))} đ/tháng · ${esc(contract.soNguoi ?? 1)} người.</p>${contract.dieuKhoan ? `<section class="tenant-contract-terms"><h3>Điều khoản phiên bản ${esc(contract.phienBanDieuKhoan)}</h3><p>${esc(contract.dieuKhoan)}</p><p>Phản hồi trước: ${esc(fmtDate(contract.hanPhanHoi))}</p>${contract.phanHoi === 'DongY' ? '<p role="status">Bạn đã đồng ý. Quản lý sẽ cấp mã sau khi xác nhận tiền cọc (nếu có).</p>' : contract.phanHoi ? '<p role="status">Yêu cầu của bạn đã được ghi nhận.</p>' : `<button class="btn btn-primary" type="button" data-contract-response="agree" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Đồng ý điều khoản</button> <button class="btn btn-secondary" type="button" data-contract-response="reject" data-id="${Number(contract.id)}" data-version="${Number(contract.phienBanDieuKhoan)}">Từ chối hợp đồng</button>`}</section>` : '<p>Chưa có điều khoản để xác nhận. Vui lòng liên hệ quản lý để nhận điều khoản hợp đồng.</p>'}<p>Quản lý sẽ cấp QR/PIN nhận phòng sau khi bạn đồng ý điều khoản và quản lý xác nhận đã nhận đủ tiền cọc (nếu có).</p></div>`
-    : '') + '<div class="tenant-section-heading"><h2>Lịch xem phòng của tôi</h2><span class="tenant-muted">Theo dõi tiến trình thuê</span></div><div id="tenant-bookings" role="status">Đang tải lịch…</div><details class="tenant-claim"><summary>Thêm lịch hẹn đã đặt</summary><form id="tenant-claim-form"><div class="field"><label for="tenant-claim-code">Mã tra cứu lịch đã đặt</label><input id="tenant-claim-code" class="input" name="maTraCuu" autocomplete="off" required placeholder="Nhập mã đã nhận khi đặt lịch" /></div><button class="btn btn-secondary" type="submit">Thêm vào lịch của tôi</button></form></details>';
+    : '') + '<div class="tenant-section-heading"><h2>Lịch xem phòng của tôi</h2><span class="tenant-muted">Theo dõi tiến trình thuê</span></div><div id="tenant-bookings" role="status">Đang tải lịch…</div><details class="tenant-claim"><summary>Thêm lịch hẹn đã đặt</summary><form id="tenant-claim-form"><div class="field"><label for="tenant-claim-code">Mã tra cứu lịch đã đặt</label><input id="tenant-claim-code" class="input" name="maTraCuu" minlength="48" maxlength="48" pattern="[0-9a-fA-F]{48}" title="Mã tra cứu gồm đúng 48 ký tự hex." autocomplete="off" required placeholder="Nhập mã đã nhận khi đặt lịch" /></div><button class="btn btn-secondary" type="submit">Thêm vào lịch của tôi</button></form></details>';
   host.querySelectorAll('[data-contract-response]').forEach(button => button.addEventListener('click', async () => {
     button.disabled = true;
     try {
@@ -76,7 +76,10 @@ async function loadTenantOnboarding() {
   }));
   host.querySelector('#tenant-claim-form')?.addEventListener('submit', async event => {
     event.preventDefault();
-    const button = event.currentTarget.querySelector('button');
+    const codeInput = host.querySelector('#tenant-claim-code');
+    if (!/^[0-9a-fA-F]{48}$/.test(codeInput.value.trim())) { codeInput.setAttribute('aria-invalid', 'true'); codeInput.focus(); return; }
+    codeInput.setAttribute('aria-invalid', 'false');
+    const button = event.currentTarget.querySelector('button'); if (button.disabled) return;
     button.disabled = true;
     try { await window.bridge.call('DAT_LICH_NHAN', { maTraCuu: host.querySelector('#tenant-claim-code').value.trim() }); await loadTenantOnboarding(); }
     catch (error) { toast(error.message, 'err'); }
@@ -110,8 +113,8 @@ async function openTenantBooking() {
         options: rooms.map(room => ({ value: room.phongId, label: `${room.tenKhu} / ${room.soPhong} · ${fmtMoney(room.giaThue)} đ/tháng` })) },
       { name: 'soNguoi', label: 'Số người dự kiến', type: 'number', value: '1', min: 1, max: 1, required: true },
       { name: 'hoTen', label: 'Họ tên liên hệ', required: true, maxlength: 100 },
-      { name: 'soDienThoai', label: 'Số điện thoại liên hệ', type: 'tel', required: true, maxlength: 10 },
-      { name: 'email', label: 'Email *', type: 'email', required: true, value: profile?.email || '' },
+      { name: 'soDienThoai', label: 'Số điện thoại liên hệ', type: 'tel', required: true, minlength: 9, maxlength: 10, pattern: '[0-9]{9,10}' },
+      { name: 'email', label: 'Email *', type: 'email', required: true, maxlength: 254, value: profile?.email || '' },
       { name: 'thoiGian', label: 'Thời gian hẹn xem', type: 'datetime-local', required: true }
     ], onSubmit: async values => {
       const phongId = Number(values.phongId);
@@ -120,7 +123,7 @@ async function openTenantBooking() {
       const soNguoi = Number(values.soNguoi);
       if (!Number.isInteger(soNguoi) || soNguoi < 1 || soNguoi > (room.soNguoiToiDa || 1)) throw new Error('Số người phải từ 1 đến sức chứa phòng.');
       const email = (values.email || '').trim();
-      if (!validateEmailCom(email)) throw new Error('Vui lòng nhập email hợp lệ có đuôi .com.');
+      if (!validateEmail(email)) throw new Error('Vui lòng nhập địa chỉ email hợp lệ.');
       const hoTen = String(values.hoTen || '').trim();
       const soDienThoai = String(values.soDienThoai || '').trim();
       if (!hoTen || hoTen.length > 100) throw new Error('Họ tên phải từ 1 đến 100 ký tự.');
@@ -132,7 +135,6 @@ async function openTenantBooking() {
     } });
     const emailInput = document.getElementById('mf_email');
     emailInput?.setAttribute('autocomplete', 'email');
-    emailInput?.setAttribute('maxlength', '254');
     const roomSelect = document.getElementById('mf_phongId');
     const countInput = document.getElementById('mf_soNguoi');
     const syncCount = () => {

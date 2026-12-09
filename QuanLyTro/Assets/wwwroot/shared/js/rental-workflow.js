@@ -27,7 +27,9 @@
       const manager = role === 'QuanLy';
       const owner = role === 'ChuTro';
       const coordinator = manager || owner;
-      const contracts = owner ? await call('HOP_DONG_LAY_TAT_CA') : [];
+      const delegated = manager && (await call('KHU_TRO_UY_QUYEN_CUA_TOI').catch(() => null))?.duocUyQuyen === true;
+      const contractActor = owner || delegated;
+      const contracts = contractActor ? await call('HOP_DONG_LAY_TAT_CA') : [];
       host.innerHTML = '<div class="card-header"><div><h2 class="card-title">Tiếp nhận thuê phòng</h2><p class="page-subtitle">' + (owner
         ? 'Xác nhận người thuê, lập hợp đồng và theo dõi thủ tục nhận phòng.'
         : manager ? 'Phân công nhân viên dẫn xem, xác nhận người thuê và theo dõi hợp đồng.'
@@ -43,10 +45,10 @@
           if (owner && row.lichId && row.trangThai === 'DangLam') actions += `<button type="button" class="btn btn-primary" data-rental="complete" data-id="${lichId}">Ghi nhận kết quả</button>`;
           if (!row.daChuyenThue && row.trangThai === 'HoanThanh' && row.datLichId) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${coordinator ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
           if (coordinator && row.daChuyenThue && !row.daXacNhan && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="confirm" data-id="${id}">Đối chiếu CCCD / tài khoản</button>`;
-          if (owner && row.daXacNhan && !row.hopDongId && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="create" data-id="${id}">Lập hợp đồng</button>`;
+          if (contractActor && row.daXacNhan && !row.hopDongId && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="create" data-id="${id}">Lập hợp đồng</button>`;
           const contract = contracts.find(c => Number(c.id) === Number(row.hopDongId));
           const consent = { ChoKhachDongY: 'Chờ khách đồng ý', ChoXacNhanCoc: 'Chờ xác nhận tiền cọc', SanSangCapMa: 'Đủ điều kiện cấp mã' }[contract?.tinhTrangDongThuan];
-          if (owner && row.hopDongTrangThai === 'ChoNhanPhong') {
+          if (contractActor && row.hopDongTrangThai === 'ChoNhanPhong') {
             const cid = Number(row.hopDongId);
             actions += `<button type="button" class="btn btn-secondary" data-rental="terms" data-id="${cid}">Gửi lại điều khoản</button>`;
             if (Number(contract?.tienCoc) > 0 && !contract.cocDaThu) actions += `<button type="button" class="btn btn-secondary" data-rental="deposit" data-id="${cid}">Ghi nhận cọc đã thu</button>`;
@@ -92,7 +94,7 @@
       { name: 'tuChoi', label: 'Kết quả', type: 'select', options: [
         { value: 'false', label: 'Đã xem phòng' }, { value: 'true', label: 'Từ chối khách' }
       ] },
-      { name: 'ketQua', label: 'Kết quả / lý do từ chối (bắt buộc)', type: 'textarea', required: true }
+      { name: 'ketQua', label: 'Kết quả / lý do từ chối (bắt buộc)', type: 'textarea', required: true, maxlength: 1000 }
     ], onSubmit: async values => {
       const ketQua = values.ketQua?.trim();
       const rejected = values.tuChoi === 'true';
@@ -107,13 +109,18 @@
   async function confirm(id) {
     openModal({ title: 'Xác nhận danh tính người thuê', submitLabel: 'Xác nhận danh tính',
       description: 'Khách cần đăng ký tài khoản trước. Chỉ xác nhận sau khi đối chiếu trực tiếp CCCD với người thuê và thông tin tài khoản.',
-      fields: [{ name: 'cccd', label: 'Số CCCD (12 chữ số)', required: true }],
+      fields: [{ name: 'cccd', label: 'Số CCCD (12 chữ số)', required: true, minlength: 12, maxlength: 12, pattern: '[0-9]{12}', title: 'CCCD phải gồm đúng 12 chữ số.' }],
       onSubmit: async values => { await call('DAT_LICH_XAC_NHAN', { datLichId: Number(id), cccd: values.cccd }); await load(); } });
   }
 
   async function create(id) {
-    if (document.getElementById('rental-workflow')?.dataset.role !== 'ChuTro')
-      throw new Error('Chỉ Chủ trọ được lập hợp đồng.');
+    const host = document.getElementById('rental-workflow');
+    const role = host?.dataset.role;
+    if (role !== 'ChuTro') {
+      if (role !== 'QuanLy') throw new Error('Chỉ Chủ trọ hoặc Quản lý được ủy quyền được lập hợp đồng.');
+      const delegation = await call('KHU_TRO_UY_QUYEN_CUA_TOI').catch(() => ({ duocUyQuyen: false }));
+      if (!delegation.duocUyQuyen) throw new Error('Quản lý cần ủy quyền hợp đồng còn hiệu lực từ Chủ trọ.');
+    }
     const rows = await call('DAT_LICH_LAY');
     const booking = rows.find(row => row.datLichId === Number(id) && row.daXacNhan && !row.hopDongId);
     if (!booking) throw new Error('Chọn yêu cầu đã được quản lý xác nhận, chưa có hợp đồng.');
@@ -125,12 +132,13 @@
     openModal({ title: `Lập hợp đồng — ${booking.soPhong} / ${booking.hoTen || ''}`, submitLabel: 'Gửi hợp đồng',
       description: 'Số người được lấy từ yêu cầu đặt lịch đã xác nhận để bảo đảm hợp đồng khớp với thông tin khách đã đăng ký.',
       fields: [
-      { name: 'ngayBatDau', label: 'Ngày bắt đầu', type: 'date', value: iso(today), required: true },
-      { name: 'ngayKetThuc', label: 'Ngày kết thúc', type: 'date', value: iso(end), required: true },
-      { name: 'giaThue', label: 'Giá thuê (đ/tháng)', type: 'number', value: String(room.giaThue), required: true },
-      { name: 'tienCoc', label: 'Tiền cọc (đ)', type: 'number', value: '0' },
-      { name: 'soNguoi', label: `Số người theo đặt lịch (tối đa ${room.soNguoiToiDa})`, type: 'number', value: String(booking.soNguoi ?? 1), min: 1, max: room.soNguoiToiDa, readonly: true, required: true }
+      { name: 'ngayBatDau', label: 'Ngày bắt đầu', type: 'date', value: iso(today), required: true, min: '1000-01-01' },
+      { name: 'ngayKetThuc', label: 'Ngày kết thúc', type: 'date', value: iso(end), required: true, min: '1000-01-01' },
+      { name: 'giaThue', label: 'Giá thuê (đ/tháng)', type: 'number', value: String(room.giaThue), required: true, min: 0.01, max: 9999999999.99, step: 0.01 },
+      { name: 'tienCoc', label: 'Tiền cọc (đ)', type: 'number', value: '0', min: 0, max: 9999999999.99, step: 0.01 },
+      { name: 'soNguoi', label: `Số người theo đặt lịch (tối đa ${room.soNguoiToiDa})`, type: 'number', value: String(booking.soNguoi ?? 1), min: 1, max: room.soNguoiToiDa, step: 1, readonly: true, required: true }
     ], onSubmit: async values => {
+      if (values.ngayKetThuc <= values.ngayBatDau) throw new Error('Ngày kết thúc phải sau ngày bắt đầu.');
       const soNguoi = Number(values.soNguoi);
       if (!Number.isInteger(soNguoi) || soNguoi < 1 || soNguoi > Number(room.soNguoiToiDa)) throw new Error('Số người phải từ 1 đến sức chứa phòng.');
       const terms = 'Số người ở: ' + soNguoi + '. Giá thuê: ' + Number(values.giaThue).toLocaleString('vi-VN') + ' đồng/tháng. Tiền cọc: ' + Number(values.tienCoc || 0).toLocaleString('vi-VN') + ' đồng. Thời hạn: ' + values.ngayBatDau + ' đến ' + values.ngayKetThuc + '.';
@@ -153,8 +161,8 @@
         ? `Tiền cọc theo hợp đồng: ${fmtMoney(contract.tienCoc)} đ. Chỉ ghi nhận khi đã thực nhận đủ tiền cọc.`
         : 'Nhập đầy đủ điều khoản mới, tối đa 10.000 ký tự. Khách cần đọc và đồng ý lại trước khi được cấp mã nhận phòng.',
       fields: deposit
-        ? [{ name: 'soTien', label: 'Số tiền thực tế đã thu (đ)', type: 'number', required: true, value: String(contract.tienCoc) }]
-        : [{ name: 'dieuKhoan', label: 'Điều khoản mới', type: 'textarea', required: true }],
+        ? [{ name: 'soTien', label: 'Số tiền thực tế đã thu (đ)', type: 'number', required: true, value: String(contract.tienCoc), min: Number(contract.tienCoc), max: 9999999999.99, step: 0.01 }]
+        : [{ name: 'dieuKhoan', label: 'Điều khoản mới', type: 'textarea', required: true, minlength: 1, maxlength: 10000 }],
       onSubmit: async values => {
         if (deposit) {
           const amount = Number(values.soTien);
@@ -207,9 +215,11 @@
     const role = document.getElementById('rental-workflow')?.dataset.role;
     if (!['ChuTro', 'QuanLy'].includes(role) && action === 'assign') return;
     if (role !== 'ChuTro' && ['start', 'complete'].includes(action)) return;
-    if (role !== 'ChuTro' && ['create', 'deposit', 'terms', 'code'].includes(action)) return;
+    if (!['ChuTro', 'QuanLy'].includes(role) && ['create', 'deposit', 'terms', 'code'].includes(action)) return;
     button.disabled = true;
     try {
+      if (role === 'QuanLy' && ['create', 'deposit', 'terms', 'code'].includes(action) &&
+          !(await call('KHU_TRO_UY_QUYEN_CUA_TOI')).duocUyQuyen) throw new Error('Ủy quyền hợp đồng đã hết hiệu lực.');
       const id = Number(button.dataset.id);
       if (action === 'assign') await assignViewing(id);
       else if (action === 'forward') {

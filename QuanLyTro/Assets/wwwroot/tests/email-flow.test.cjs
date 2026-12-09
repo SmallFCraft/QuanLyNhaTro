@@ -144,7 +144,7 @@ test('Registration no longer reads or submits workplace', () => {
   assert.doesNotMatch(readFileSync(join(root, 'auth/auth.js'), 'utf8'), /regNoiLamViec/);
 });
 
-test('Registration accepts only 9–10 ASCII phone digits and .com email', () => {
+test('Registration accepts 9–10 ASCII phone digits and valid email domains', () => {
   const a = auth(() => challenge);
   for (const value of ['12345678', '12345678901', '+84912345678', '0912 345 678', '１２３４５６７８９']) {
     a.el('regSdt').value = value;
@@ -155,13 +155,15 @@ test('Registration accepts only 9–10 ASCII phone digits and .com email', () =>
     a.el('regSdt').value = value;
     assert.ok(a.ctx.registrationData(), value);
   }
-  for (const value of ['guest@example.vn', 'guest@example.com.evil', 'a..b@example.com', '.a@example.com', 'a@localhost', 'a@-host.com']) {
+  for (const value of ['a..b@example.com', '.a@example.com', 'a@localhost', 'a@-host.com', 'a@example..org']) {
     a.el('regEmail').value = value;
     assert.equal(a.ctx.registrationData(), null, value);
     assert.equal(a.el('regEmail').attributes['aria-invalid'], 'true');
   }
-  a.el('regEmail').value = 'Name+tag@EXAMPLE.COM';
-  assert.ok(a.ctx.registrationData());
+  for (const value of ['Name+tag@EXAMPLE.COM', 'guest@example.vn', 'guest@example.net', 'guest@example.org', 'guest@school.edu.vn', 'guest@example.com.evil']) {
+    a.el('regEmail').value = value;
+    assert.ok(a.ctx.registrationData(), value);
+  }
 });
 
 test('Registration validates on blur without stealing focus', () => {
@@ -174,4 +176,51 @@ test('Registration validates on blur without stealing focus', () => {
   a.el('regSdt').listeners.blur();
   assert.equal(a.el('regSdt').attributes['aria-invalid'], 'false');
   assert.equal(a.el('registerError').textContent, '');
+});
+
+test('Registration input and change validate each field without submitting or moving focus', () => {
+  for (const [id, invalid, valid] of [
+    ['regEmail', 'bogaming01@gmail', 'guest@example.com'],
+    ['regHoTen', ' ', 'Test'], ['regSdt', '123', '0912345678'],
+    ['regNgaySinh', '2999-01-01', '2000-01-01'],
+    ['regQueQuan', ' ', 'Test'], ['regMatKhau', '123', 'test-only'],
+    ['regMaXacMinh', '123', '001234'],
+  ]) {
+    const a = auth(() => challenge), field = a.el(id);
+    for (const event of ['input', 'change']) {
+      assert.equal(typeof field.listeners[event], 'function', `${id}: ${event}`);
+      field.value = invalid; field.listeners[event]({ target: field });
+      assert.equal(field.attributes['aria-invalid'], 'true', `${id}: ${event}`);
+      field.value = valid; field.listeners[event]({ target: field });
+      assert.equal(field.attributes['aria-invalid'], 'false', `${id}: ${event}`);
+      assert.equal(a.el('registerError').textContent, '');
+      assert.equal(field.focusCount, undefined);
+      assert.equal(a.calls.length, 0);
+    }
+  }
+});
+
+test('Login input validates required fields and lengths without imposing registration rules', async () => {
+  const a = auth(() => null);
+  for (const [id, valid, maximum] of [['loginUsername', 'guest@example.vn', 254], ['loginPassword', 'x', 200]]) {
+    const field = a.el(id);
+    for (const event of ['input', 'change', 'blur']) {
+      assert.equal(typeof field.listeners[event], 'function', `${id}: ${event}`);
+      for (const invalid of [' ', 'x'.repeat(maximum + 1)]) {
+        field.value = invalid; field.listeners[event]({ target: field });
+        assert.equal(field.attributes['aria-invalid'], 'true');
+      }
+      field.value = valid; field.listeners[event]({ target: field });
+      assert.equal(field.attributes['aria-invalid'], 'false');
+      assert.equal(a.el('loginError').textContent, '');
+      assert.equal(field.focusCount, undefined);
+    }
+  }
+  assert.equal(a.calls.length, 0);
+  for (const identifier of ['guest@example.vn', '012345678901', 'existing-account']) {
+    a.el('loginUsername').value = identifier;
+    await a.ctx.doLogin();
+    assert.equal(a.calls.at(-1).data.TenDangNhap, identifier);
+    assert.equal(a.calls.at(-1).data.MatKhau, 'x');
+  }
 });

@@ -50,14 +50,14 @@ test('Bảng thuê gửi đúng lịch đã xác nhận vào hợp đồng chờ
   assert.ok(!calls.some(c => c.action === 'HOP_DONG_SINH_QR'));
 });
 
-test('Chỉ Chủ trọ được mở form lập hợp đồng, kể cả gọi trực tiếp', async () => {
+test('Quản lý chưa ủy quyền và lễ tân không được mở form hợp đồng', async () => {
   for (const role of ['QuanLy', 'LeTan']) {
     const { ctx } = codeDialogContext(role);
     const calls = [];
     ctx.window = { bridge: { call: async action => { calls.push(action); return []; } } };
     runInNewContext(read('shared/js/rental-workflow.js'), ctx);
     await assert.rejects(ctx.window.RentalWorkflow.create(12), /Chủ trọ/);
-    assert.deepEqual(calls, []);
+    assert.deepEqual(calls, role === 'QuanLy' ? ['KHU_TRO_UY_QUYEN_CUA_TOI'] : []);
   }
 });
 
@@ -216,6 +216,8 @@ test('Đặt lịch mở modal chọn phòng và hẹn giờ, không gửi danh 
   assert.match(room.options[0].label, /Khu A.*A101/);
   assert.ok(form.fields.some(f => f.name === 'thoiGian' && f.type === 'datetime-local'));
   assert.equal(form.fields.find(f => f.name === 'email').value, 'own@example.com');
+  assert.equal(form.fields.find(f => f.name === 'soDienThoai').pattern, '[0-9]{9,10}');
+  assert.equal(form.fields.find(f => f.name === 'email').maxlength, 254);
   await form.onSubmit({ soNguoi: '2', email: 'book@example.com', phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
   assert.equal(payload.soNguoi, 2);
   assert.equal(payload.email, 'book@example.com');
@@ -273,7 +275,7 @@ for (const role of ['ChuTro', 'QuanLy', 'LeTan']) {
       calls.length = 0;
       for (const action of ['create', 'deposit', 'terms', 'code'])
         await handler({ target: { closest: () => ({ dataset: { rental: action, id: '7' }, disabled: false }) } });
-      assert.deepEqual(calls, [], 'Nút cũ không được mở thao tác tài chính');
+      assert.ok(calls.every(c => c.action === 'KHU_TRO_UY_QUYEN_CUA_TOI'), 'Chỉ kiểm tra ủy quyền, không gửi lệnh hợp đồng');
       assert.equal(form, undefined);
       return;
     }

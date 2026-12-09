@@ -76,6 +76,37 @@ public sealed class SiteService
         return new { ok = true };
     }
 
+    public async Task<object> MyDelegationAsync(SessionInfo session)
+    {
+        if (session.VaiTro != VaiTroNguoiDung.QuanLy || session.KhuTroId is null) return new { duocUyQuyen = false };
+        return new { duocUyQuyen = await _repo.HasDelegationAsync(session.KhuTroId.Value, session.TaiKhoanId) };
+    }
+
+    public async Task<object> GrantDelegationAsync(SessionInfo session, JsonElement data)
+    {
+        RequireChuTro(session);
+        var site = AccountService.GetInt(data, "khuTroId");
+        var manager = AccountService.GetInt(data, "quanLyId");
+        var reference = AccountService.GetString(data, "soVanBan")?.Trim();
+        if (string.IsNullOrWhiteSpace(reference) || reference.Length > 100)
+            throw new ValidationException("Số văn bản ủy quyền phải có nội dung, tối đa 100 ký tự.");
+        if (!DateOnly.TryParseExact(AccountService.GetString(data, "ngayBatDau"), "yyyy-MM-dd", out var start) ||
+            !DateOnly.TryParseExact(AccountService.GetString(data, "ngayKetThuc"), "yyyy-MM-dd", out var end) || end < start)
+            throw new ValidationException("Thời hạn ủy quyền không hợp lệ (yyyy-MM-dd; ngày kết thúc không trước ngày bắt đầu).");
+        if (await _repo.GrantDelegationAsync(site, manager, session.TaiKhoanId, reference, start, end) == 0)
+            throw new NotFoundOrDeniedException();
+        return new { ok = true };
+    }
+
+    public async Task<object> RevokeDelegationAsync(SessionInfo session, JsonElement data)
+    {
+        RequireChuTro(session);
+        var site = AccountService.GetInt(data, "khuTroId");
+        var manager = AccountService.GetInt(data, "quanLyId");
+        if (await _repo.RevokeDelegationAsync(site, manager) == 0) throw new NotFoundOrDeniedException();
+        return new { ok = true };
+    }
+
     public async Task<object> SuspendAsync(SessionInfo session, JsonElement data)
     {
         RequireChuTro(session);

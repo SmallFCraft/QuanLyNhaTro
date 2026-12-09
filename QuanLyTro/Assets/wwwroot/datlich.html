@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Đặt lịch xem phòng — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="shared/css/tokens.css?v=2" />
-  <link rel="stylesheet" href="shared/css/base.css?v=4" />
+  <link rel="stylesheet" href="shared/css/base.css?v=6" />
   <link rel="stylesheet" href="datlich.css?v=11" />
   <script src="datlich-nav.js?v=6" defer></script>
   <script src="shared/js/date-format.js?v=1" defer></script>
@@ -93,7 +93,7 @@
                 <div class="field"><label for="bookHoTen">Họ tên *</label><input id="bookHoTen" class="input" maxlength="100" autocomplete="name" required /></div>
                 <div class="field"><label for="bookSdt">Số điện thoại *</label><input id="bookSdt" class="input" type="tel" inputmode="numeric" minlength="9" maxlength="10" pattern="[0-9]{9,10}" title="Số điện thoại gồm 9 hoặc 10 chữ số, không kèm dấu + hay dấu cách." aria-describedby="bookSdtHint bookingFeedback" autocomplete="tel" required /><small id="bookSdtHint">Nhập 9 hoặc 10 chữ số, không kèm dấu + hay dấu cách.</small></div>
               </div>
-              <div class="field"><label for="bookEmail">Email *</label><input id="bookEmail" class="input" type="email" autocomplete="email" maxlength="254" aria-describedby="bookEmailHint bookingFeedback" required /><small id="bookEmailHint">Email đuôi .com, dùng để nhận xác nhận và kết quả duyệt lịch.</small></div>
+              <div class="field"><label for="bookEmail">Email *</label><input id="bookEmail" class="input" type="email" autocomplete="email" maxlength="254" aria-describedby="bookEmailHint bookingFeedback" required /><small id="bookEmailHint">Email hợp lệ, dùng để nhận xác nhận và kết quả duyệt lịch.</small></div>
               <div class="field">
                 <label for="bookPhong">Chọn phòng *</label>
                 <select id="bookPhong" class="select" required><option value="">Chưa có phòng để chọn</option></select>
@@ -112,7 +112,7 @@
           <h2>Theo dõi lịch hẹn của bạn</h2>
           <p class="booking-lead" id="bookingLookupHint">Đã hẹn xem phòng? Nhập mã tra cứu để xem thông tin lịch hẹn của bạn.</p>
           <form id="bookingLookupForm">
-            <div class="field"><label for="bookingLookupCode">Mã tra cứu lịch hẹn</label><input id="bookingLookupCode" name="maTraCuu" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="bookingLookupHint" required /></div>
+            <div class="field"><label for="bookingLookupCode">Mã tra cứu lịch hẹn</label><input id="bookingLookupCode" name="maTraCuu" class="input" minlength="48" maxlength="48" pattern="[0-9a-fA-F]{48}" title="Mã tra cứu gồm đúng 48 ký tự hex (số 0-9, chữ a-f)." autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="bookingLookupHint" required /></div>
             <button type="submit" class="booking-pill booking-submit" id="bookingLookupSubmit">Tra cứu lịch</button>
             <p id="bookingLookupResult" class="booking-feedback booking-lookup-result" role="status" aria-atomic="true"></p>
           </form>
@@ -165,7 +165,7 @@
   </div>
 
   <script src="shared/js/bridge.js?v=3"></script>
-  <script src="shared/js/ui.js?v=8"></script>
+  <script src="shared/js/ui.js?v=9"></script>
   <script>
     (function () {
       const grid = document.getElementById("publicVacantGrid");
@@ -206,6 +206,12 @@
       let renderedRooms = null;
       let pendingRooms = null;
       let pendingUpdatedAt = "";
+
+      lookupCode.addEventListener("input", () => {
+        const valid = /^[0-9a-fA-F]{48}$/.test(lookupCode.value.trim());
+        lookupCode.setAttribute("aria-invalid", String(!valid));
+        document.getElementById("bookingLookupResult").textContent = valid ? "" : "Mã tra cứu phải gồm đúng 48 ký tự hex (số 0-9, chữ a-f).";
+      });
 
       function showBookingTab(index) {
         tabs.forEach((tab, i) => {
@@ -342,10 +348,6 @@
       document.addEventListener("focusout", function () {
         if (pendingRooms !== null) requestAnimationFrame(applyPendingRooms);
       });
-      select.addEventListener("change", function () {
-        updateOccupancyLimit();
-        if (vacantRooms.some(room => String(room.phongId) === select.value)) note.textContent = readyNote;
-      });
 
       retry.addEventListener("click", loadVacantRooms);
       grid.addEventListener("click", function (e) {
@@ -371,7 +373,7 @@
         feedback.dataset.tone = "error";
         feedback.textContent = message;
         input.setAttribute("aria-invalid", "true");
-        input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), "bookingFeedback"].filter(Boolean).join(" "));
+        input.setAttribute("aria-describedby", [...new Set([...(input.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean), "bookingFeedback"])].join(" "));
         input.closest(".field").append(feedback);
         invalidField = input;
         if (focus) input.focus();
@@ -386,7 +388,7 @@
         const errors = [
           [nameInput, !nameInput.value.trim() || nameInput.value.trim().length > 100, "Họ tên phải từ 1 đến 100 ký tự."],
           [phone, !/^[0-9]{9,10}$/.test(phone.value.trim()), "Số điện thoại phải gồm đúng 9 hoặc 10 chữ số."],
-          [email, !validateEmailCom(email.value), "Vui lòng nhập email hợp lệ có đuôi .com."],
+          [email, !validateEmail(email.value), "Vui lòng nhập địa chỉ email hợp lệ."],
           [select, !picked, "Vui lòng chọn phòng còn trống trong danh sách."],
           [countInput, !Number.isInteger(count) || count < 1 || (picked && count > picked.soNguoiToiDa), "Số người phải từ 1 đến sức chứa phòng."],
           [timeInput, !Number.isFinite(Date.parse(timeInput.value)) || new Date(timeInput.value) <= new Date(), "Thời gian hẹn xem phòng phải ở tương lai."]
@@ -403,7 +405,16 @@
       }
       for (const id of ["bookHoTen", "bookSdt", "bookEmail", "bookPhong", "bookSoNguoi", "bookThoiGian"]) {
         const input = document.getElementById(id);
-        input.addEventListener("blur", () => validateBooking(false, input));
+        for (const event of ["input", "change", "blur"]) {
+          input.addEventListener(event, () => {
+            if (input === select) {
+              updateOccupancyLimit();
+              if (vacantRooms.some(room => String(room.phongId) === select.value)) note.textContent = readyNote;
+            }
+            validateBooking(false, input);
+            if (input === select && select.value) validateBooking(false, countInput);
+          });
+        }
       }
 
       form.addEventListener("submit", async function (e) {
@@ -446,11 +457,13 @@
         const result = document.getElementById("bookingLookupResult");
         const maTraCuu = lookupCode.value.trim();
         result.dataset.tone = "error";
-        if (!maTraCuu) {
-          result.textContent = "Vui lòng nhập mã tra cứu lịch hẹn.";
+        if (!/^[0-9a-fA-F]{48}$/.test(maTraCuu)) {
+          result.textContent = "Mã tra cứu phải gồm đúng 48 ký tự hex (số 0-9, chữ a-f).";
+          lookupCode.setAttribute("aria-invalid", "true");
           lookupCode.focus();
           return;
         }
+        lookupCode.setAttribute("aria-invalid", "false");
         const requestId = ++lookupRequestId;
         lookupSubmit.disabled = true;
         lookupSubmit.textContent = "Đang tra cứu…";

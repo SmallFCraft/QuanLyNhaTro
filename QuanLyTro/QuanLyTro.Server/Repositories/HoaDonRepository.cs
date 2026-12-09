@@ -49,13 +49,13 @@ public sealed class HoaDonRepository
 
     public Task<List<Dictionary<string, object?>>> ListAsync(string? kyCuoc, int? phongId) => _db.QueryAsync(
         @"SELECT hd.id, hd.phong_id, hd.ky_cuoc, hd.tien_phong, hd.tien_dien, hd.tien_nuoc,
-                 hd.phi_khac, hd.tong_tien, hd.trang_thai, hd.ngay_dong, hd.ghi_chu, p.so_phong, p.khu_tro_id
+                 hd.phi_khac, hd.tong_tien, hd.trang_thai, hd.ngay_dong, hd.phuong_thuc_thu, hd.ghi_chu, p.so_phong, p.khu_tro_id
           FROM hoa_don hd JOIN phong p ON p.id = hd.phong_id
           WHERE (@ky IS NULL OR hd.ky_cuoc = @ky) AND (@p IS NULL OR hd.phong_id = @p)
           ORDER BY hd.ky_cuoc DESC, p.so_phong", new { ky = kyCuoc, p = phongId });
 
     public Task<int> MarkPaidAsync(int id, int nguoiThuId) => _db.ExecuteAsync(
-        @"UPDATE hoa_don SET trang_thai = 'DaThu', ngay_dong = NOW(), nguoi_thu_id = @n
+        @"UPDATE hoa_don SET trang_thai = 'DaThu', phuong_thuc_thu = 'TienMat', ngay_dong = NOW(), nguoi_thu_id = @n
           WHERE id = @id AND trang_thai = 'ChuaThu'",
         new { n = nguoiThuId, id });
 
@@ -96,7 +96,7 @@ public sealed class HoaDonRepository
         try
         {
             return await _db.ExecuteAsync(
-                @"UPDATE hoa_don SET trang_thai='DaThu', ngay_dong=@d, nguoi_thu_id=@n, ma_giao_dich=@gd
+                @"UPDATE hoa_don SET trang_thai='DaThu', phuong_thuc_thu='ChuyenKhoan', ngay_dong=@d, nguoi_thu_id=@n, ma_giao_dich=@gd
                   WHERE id=@id AND trang_thai='ChuaThu' AND ma_giao_dich IS NULL",
                 new { d = ngayDong, n = nguoiThuId, gd = maGiaoDich, id });
         }

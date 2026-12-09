@@ -1,6 +1,8 @@
-function validateEmailCom(value) {
-  const email = String(value ?? '').trim();
-  if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.com$/i.test(email) || email.length > 254) return false;
+function validateEmail(value) {
+  const raw = String(value ?? '');
+  if ([...raw].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) return false;
+  const email = raw.trim();
+  if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/i.test(email) || email.length > 254) return false;
   const [local, domain] = email.split('@');
   return local.length <= 64 && !local.startsWith('.') && !local.endsWith('.') && !local.includes('..') && domain.split('.').every(label => label.length <= 63);
 }
@@ -68,6 +70,55 @@ function startAutoRefresh(fn, ms = 30000) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 }
 
+function validateInput(input) {
+  if (input.willValidate === false || input.disabled || input.readOnly || !input.setAttribute || ['checkbox', 'radio', 'file', 'hidden', 'submit', 'button'].includes(input.type)) return true;
+  const value = String(input.value ?? '');
+  const min = input.getAttribute('minlength'), max = input.getAttribute('maxlength');
+  let message = input.required && !value.trim() ? 'Vui lòng nhập hoặc chọn giá trị.' : '';
+  if (!message && value && min !== null && value.length < Number(min)) message = `Cần ít nhất ${min} ký tự.`;
+  if (!message && max !== null && value.length > Number(max)) message = `Tối đa ${max} ký tự.`;
+  if (!message && value && input.type === 'email' && !validateEmail(value)) message = 'Vui lòng nhập địa chỉ email hợp lệ.';
+  const validity = input.validity;
+  if (!message && validity && !validity.valid) {
+    message = validity.rangeUnderflow ? `Giá trị phải từ ${input.getAttribute('min')} trở lên.` :
+      validity.rangeOverflow ? `Giá trị không được vượt quá ${input.getAttribute('max')}.` :
+      validity.stepMismatch ? 'Giá trị không đúng bước số cho phép.' :
+      validity.typeMismatch ? 'Vui lòng nhập đúng định dạng.' :
+      validity.patternMismatch ? input.title || 'Giá trị không đúng định dạng yêu cầu.' : 'Giá trị không hợp lệ.';
+  }
+  input.setAttribute('aria-invalid', String(!!message));
+  if (input.id) {
+    const id = input.id + 'Error';
+    let error = document.getElementById(id);
+    if (message && !error) {
+      error = document.createElement('small');
+      error.id = id;
+      error.className = 'field-validation-error';
+      error.setAttribute('role', 'status');
+      input.insertAdjacentElement('afterend', error);
+      input.setAttribute('aria-describedby', [...new Set([...(input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean), id])].join(' '));
+    }
+    if (error) error.textContent = message;
+  }
+  return !message;
+}
+
+function validateForm(form) {
+  let first;
+  for (const input of form.querySelectorAll('input, select, textarea')) {
+    if (!validateInput(input) && !first) first = input;
+  }
+  first?.focus();
+  return !first;
+}
+
+if (typeof document !== 'undefined') for (const event of ['input', 'change', 'focusout']) {
+  document.addEventListener(event, e => {
+    const input = e.target;
+    if (input?.matches?.('input, select, textarea') && input.closest('.modal-back, #appModal.open, .cfg-form')) validateInput(input);
+  });
+}
+
 function openModal({ title, fields, onSubmit, description = '', submitLabel = 'Lưu', readOnly = false }) {
   const root = getModalRoot();
   const back = document.createElement('div');
@@ -79,13 +130,15 @@ function openModal({ title, fields, onSubmit, description = '', submitLabel = 'L
       const opts = (f.options || []).map(o =>
         `<option value="${esc(o.value)}"${String(o.value) === String(f.value ?? '') ? ' selected' : ''}>${esc(o.label)}</option>`
       ).join('');
-      ctrl = `<select class="inp" id="${id}" name="${esc(f.name)}"${f.disabled ? ' disabled' : ''}>${opts}</select>`;
+      ctrl = `<select class="inp" id="${id}" name="${esc(f.name)}"${f.disabled ? ' disabled' : ''}${f.required ? ' required' : ''}>${opts}</select>`;
     } else if (f.type === 'textarea') {
       ctrl = `<textarea class="textarea" id="${id}" name="${esc(f.name)}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.required ? ' required' : ''}${f.maxlength ? ` maxlength="${Number(f.maxlength)}"` : ''}>${esc(f.value ?? '')}</textarea>`;
     } else {
       ctrl = `<input class="inp" id="${id}" name="${esc(f.name)}" type="${f.type || 'text'}"
-        value="${esc(f.value ?? '')}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.readonly ? ' readonly' : ''}${f.required ? ' required' : ''}${f.min !== undefined ? ` min="${Number(f.min)}"` : ''}${f.max !== undefined ? ` max="${Number(f.max)}"` : ''}${f.maxlength ? ` maxlength="${Number(f.maxlength)}"` : ''}>`;
+        value="${esc(f.value ?? '')}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}${f.disabled ? ' disabled' : ''}${f.readonly ? ' readonly' : ''}${f.required ? ' required' : ''}${f.min !== undefined ? ` min="${esc(f.min)}"` : ''}${f.max !== undefined ? ` max="${esc(f.max)}"` : ''}${f.maxlength ? ` maxlength="${Number(f.maxlength)}"` : ''}>`;
     }
+    const constraints = `${f.minlength !== undefined ? ` minlength="${Number(f.minlength)}"` : ''}${f.pattern ? ` pattern="${esc(f.pattern)}"` : ''}${f.title ? ` title="${esc(f.title)}"` : ''}${f.step !== undefined ? ` step="${esc(f.step)}"` : ''}`;
+    ctrl = ctrl.replace(/^<(input|textarea)\b/, `<$1${constraints}`);
     const steps = f.type === 'date' && f.monthSteps ? `<div class="modal-date-steps">${f.monthSteps.map(months =>
       `<button type="button" class="btn btn-outline btn-sm" data-months="${months}" data-date-field="${id}">+${months} tháng</button>`).join('')}</div>` : '';
     return `<div class="modal-row"><label for="${id}">${esc(f.label)}</label>${ctrl}${steps}</div>`;
@@ -94,7 +147,7 @@ function openModal({ title, fields, onSubmit, description = '', submitLabel = 'L
   back.innerHTML = `
     <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title || 'Nhập thông tin')}">
       <div class="modal-hdr">${esc(title || '')}</div>
-      <form class="modal-body">${description ? `<p class="helper-text">${esc(description)}</p>` : ''}${rows}
+      <form class="modal-body" novalidate>${description ? `<p class="helper-text">${esc(description)}</p>` : ''}${rows}
         <div class="modal-ft">
           <button type="button" class="btn btn-outline btn-sm" data-cancel>${readOnly ? 'Đóng' : 'Hủy'}</button>
           ${readOnly ? '' : `<button type="submit" class="btn btn-primary btn-sm">${esc(submitLabel)}</button>`}
@@ -130,7 +183,7 @@ function openModal({ title, fields, onSubmit, description = '', submitLabel = 'L
   back.addEventListener('click', e => { if (e.target === back) dismiss(); });
   back.querySelector('form').addEventListener('submit', async e => {
     e.preventDefault();
-    if (readOnly || submitting) return;
+    if (readOnly || submitting || !validateForm(e.target)) return;
     submitting = true;
     if (submit) submit.disabled = true;
     const values = {};

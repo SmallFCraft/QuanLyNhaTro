@@ -89,10 +89,21 @@ async function saveCauHinh() {
   const note = document.getElementById('cfg-note');
   const tokenInput = document.getElementById('cfg-api_token');
   // Ô token để trống = KHÔNG gửi apiToken → server giữ token cũ.
+  const soTaiKhoan = form.soTaiKhoan.trim();
+  const chuTaiKhoan = form.chuTaiKhoan.trim();
+  if (soTaiKhoan && !/^\d{1,30}$/.test(soTaiKhoan)) {
+    toast('Số tài khoản chỉ được chứa chữ số, tối đa 30 ký tự.', 'err');
+    return;
+  }
+  if (soTaiKhoan.length > 30 || chuTaiKhoan.length > 100 || form.nganHang.length > 100 || tokenInput?.value.trim().length > 200) {
+    toast('Ngân hàng và chủ tài khoản tối đa 100 ký tự; API token tối đa 200 ký tự.', 'err');
+    return;
+  }
+
   const payload = {
     tenNganHang: form.nganHang,
-    soTaiKhoan: form.soTaiKhoan,
-    chuTaiKhoan: form.chuTaiKhoan,
+    soTaiKhoan,
+    chuTaiKhoan,
     mauQr: form.templateQr
   };
   const token = tokenInput?.value.trim();

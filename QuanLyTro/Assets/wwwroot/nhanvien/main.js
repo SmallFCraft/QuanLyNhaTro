@@ -112,7 +112,7 @@ function hoanTatSuCo(suCoId) {
     title: 'Hoàn tất sự cố',
     submitLabel: 'Hoàn tất',
     description: 'Ghi lại kết quả để khách thuê theo dõi. Chỉ hoàn tất khi đã xử lý xong.',
-    fields: [{ name: 'ketQua', label: 'Kết quả xử lý', type: 'textarea', required: true }],
+    fields: [{ name: 'ketQua', label: 'Kết quả xử lý', type: 'textarea', required: true, maxlength: 1000 }],
     onSubmit: async v => {
       await window.bridge.call('SU_CO_CAP_NHAT_TRANG_THAI', { suCoId, trangThai: 'DaXuLy', ketQua: v.ketQua });
       toast('Đã hoàn tất sự cố.', 'ok');
@@ -144,7 +144,7 @@ async function openStaffIssueModal() {
     fields: [
       { name: 'phongId', label: 'Phòng', type: 'select', options: rooms, value: rooms[0].value, required: true },
       { name: 'mucDo', label: 'Mức độ', type: 'select', options: [{ value: 'Thap', label: 'Thấp' }, { value: 'TrungBinh', label: 'Trung bình' }, { value: 'Cao', label: 'Cao' }, { value: 'KhanCap', label: 'Khẩn cấp' }], value: 'TrungBinh' },
-      { name: 'moTa', label: 'Mô tả sự cố', type: 'textarea', required: true, placeholder: 'VD: hành lang bị hư đèn, cống thoát nước tắc...' }
+      { name: 'moTa', label: 'Mô tả sự cố', type: 'textarea', required: true, maxlength: 1000, placeholder: 'VD: hành lang bị hư đèn, cống thoát nước tắc...' }
     ],
     onSubmit: async v => {
       const phongId = Number(v.phongId);

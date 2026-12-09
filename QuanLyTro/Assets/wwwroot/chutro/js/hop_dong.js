@@ -274,7 +274,7 @@ function resendTerms(id) {
   if (!c) { toast('Vui lòng chọn hợp đồng cần gửi điều khoản.', 'err'); return; }
   openModal({
     title: `Điều khoản — phòng ${c.soPhong ?? c.phongId}`,
-    fields: [{ name: 'dieuKhoan', label: 'Nội dung điều khoản gửi khách (bắt buộc)', type: 'textarea', required: true, value: c.dieuKhoan ?? '' }],
+    fields: [{ name: 'dieuKhoan', label: 'Nội dung điều khoản gửi khách (bắt buộc)', type: 'textarea', required: true, minlength: 1, maxlength: 10000, value: c.dieuKhoan ?? '' }],
     onSubmit: async v => {
       await window.bridge.call('HOP_DONG_CAP_NHAT_DIEU_KHOAN', { hopDongId: c.id, dieuKhoan: v.dieuKhoan });
       toast('Đã gửi điều khoản mới. Khách cần đồng ý lại trước khi cấp mã.', 'ok');
@@ -289,7 +289,7 @@ function recordDeposit(id) {
   if (!c) { toast('Vui lòng chọn hợp đồng cần ghi nhận cọc.', 'err'); return; }
   openModal({
     title: `Ghi nhận tiền cọc — phòng ${c.soPhong ?? c.phongId}`,
-    fields: [{ name: 'soTien', label: `Số tiền đã thu (cọc ${fmtMoney(c.tienCoc)} đ)`, type: 'number', required: true, value: String(c.tienCoc ?? 0) }],
+    fields: [{ name: 'soTien', label: `Số tiền đã thu (cọc ${fmtMoney(c.tienCoc)} đ)`, type: 'number', required: true, min: Number(c.tienCoc ?? 0), max: 9999999999.99, step: 0.01, value: String(c.tienCoc ?? 0) }],
     onSubmit: async v => {
       await window.bridge.call('HOP_DONG_GHI_NHAN_COC', { hopDongId: c.id, soTien: Number(v.soTien) });
       toast('Đã ghi nhận tiền cọc.', 'ok');
@@ -326,6 +326,7 @@ function terminateContract(id) {
       label: 'Ngày bàn giao dự kiến (quy định báo trước ≥ 30 ngày)',
       type: 'date',
       value: plusDaysIso(30),
+      min: plusDaysIso(30),
       required: true
     },
     {
@@ -333,6 +334,7 @@ function terminateContract(id) {
       label: 'Lý do chấm dứt (bắt buộc)',
       value: c.ghiChu ?? c.ghi_chu ?? '',
       required: true,
+      minlength: 1, maxlength: 255,
       placeholder: 'Nhập căn cứ chấm dứt hợp đồng...'
     }
   ];
@@ -342,11 +344,10 @@ function terminateContract(id) {
     fields,
     onSubmit: async v => {
       const lyDo = (v.ghiChu || '').trim();
-      if (!lyDo) { toast('Bắt buộc phải có lý do chấm dứt.', 'err'); return; }
+      if (!lyDo || lyDo.length > 255) throw new Error('Lý do chấm dứt phải có từ 1 đến 255 ký tự.');
       const ngay = v.ngayBanGiao;
       if (!ngay || ngay < plusDaysIso(30)) {
-        toast('Ngày bàn giao dự kiến phải ít nhất 30 ngày kể từ hôm nay.', 'err');
-        return;
+        throw new Error('Ngày bàn giao dự kiến phải ít nhất 30 ngày kể từ hôm nay.');
       }
       await window.bridge.call('HOP_DONG_CHAM_DUT', { hopDongId: c.id, lyDo, ngayBanGiao: ngay });
       toast('Đã chấm dứt hợp đồng.', 'ok');
@@ -401,24 +402,25 @@ function renderPhuLuc() {
 }
 
 const phuLucFields = n => [
-  { name: 'hoTen', label: 'Họ tên', value: n?.hoTen ?? '', required: true },
-  { name: 'cccd', label: 'CCCD (12 số)', value: n?.cccd ?? '', required: true },
-  { name: 'ngaySinh', label: 'Ngày sinh', type: 'date', value: (n?.ngaySinh ?? '').slice(0, 10), required: true },
-  { name: 'queQuan', label: 'Quê quán', value: n?.queQuan ?? '', required: true },
-  { name: 'noiLamViec', label: 'Nơi học/làm', value: n?.noiLamViec ?? '' },
-  { name: 'soDienThoai', label: 'SĐT', value: n?.soDienThoai ?? '' }
+  { name: 'hoTen', label: 'Họ tên', value: n?.hoTen ?? '', required: true, minlength: 1, maxlength: 100 },
+  { name: 'cccd', label: 'CCCD (12 số)', value: n?.cccd ?? '', required: true, minlength: 12, maxlength: 12, pattern: '[0-9]{12}', title: 'CCCD phải gồm đúng 12 chữ số.' },
+  { name: 'ngaySinh', label: 'Ngày sinh', type: 'date', value: (n?.ngaySinh ?? '').slice(0, 10), required: true, min: '1000-01-01', max: plusDaysIso(-1) },
+  { name: 'queQuan', label: 'Quê quán', value: n?.queQuan ?? '', required: true, maxlength: 200 },
+  { name: 'noiLamViec', label: 'Nơi học/làm', value: n?.noiLamViec ?? '', maxlength: 200 },
+  { name: 'soDienThoai', label: 'SĐT', type: 'tel', value: n?.soDienThoai ?? '', minlength: 9, maxlength: 15, pattern: '[0-9]{9,15}', title: 'SĐT phải gồm 9 đến 15 chữ số.' }
 ];
 
-async function luuPhuLuc() {
+async function luuPhuLuc(nguoiOCung = phuLucCache?.nguoiOCung || []) {
   if (!phuLucHopDongId) return;
   await window.bridge.call('PHU_LUC_CAP_NHAT', {
     hopDongId: phuLucHopDongId,
-    nguoiOCung: (phuLucCache?.nguoiOCung || []).map(n => ({
+    nguoiOCung: nguoiOCung.map(n => ({
       hopDongId: phuLucHopDongId,
       hoTen: n.hoTen, cccd: n.cccd, ngaySinh: n.ngaySinh,
-      queQuan: n.queQuan, noiLamViec: n.noiLamViec, soDienThoai: n.soDienThoai
+      queQuan: n.queQuan, noiLamViec: n.noiLamViec, soDienThoai: n.soDienThoai?.trim() || null
     }))
   });
+  phuLucCache.nguoiOCung = nguoiOCung;
   toast('Đã lưu phụ lục hợp đồng.', 'ok');
   renderPhuLuc();
 }
@@ -431,8 +433,7 @@ function themNguoiOChung() {
     fields: phuLucFields(null),
     onSubmit: async v => {
       if (phuLucHopDongId !== contractId || !phuLucCache) throw new Error('Hợp đồng đã thay đổi. Hãy đóng biểu mẫu và mở lại phụ lục.');
-      phuLucCache.nguoiOCung.push({ ...v, hopDongId: contractId });
-      await luuPhuLuc();
+      await luuPhuLuc([...phuLucCache.nguoiOCung, { ...v, hopDongId: contractId }]);
     }
   });
 }
