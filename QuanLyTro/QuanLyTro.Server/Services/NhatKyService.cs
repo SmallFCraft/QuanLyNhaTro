@@ -38,13 +38,23 @@ public sealed class NhatKyService
         if (pageSize is < 1 or > 100) throw new ValidationException("Số dòng mỗi trang phải từ 1 đến 100.");
         var offset = AccountService.GetOptionalInt(data, "offset") ?? 0;
         if (offset < 0) throw new ValidationException("Vị trí trang không hợp lệ.");
+        var tuKhoa = AccountService.GetString(data, "tuKhoa")?.Trim();
+        if (tuKhoa is { Length: > 100 }) throw new ValidationException("Từ khoá tìm kiếm tối đa 100 ký tự.");
+        if (tuKhoa is { Length: 0 }) tuKhoa = null;
 
         var all = ReadAll();
+        // Đếm theo mức trên toàn bộ tệp để chip giữ nguyên số khi đang tìm kiếm.
+        var rows = all.Where(e => (mucDo is null || e.MucDo == mucDo)
+            && (tuKhoa is null || e.NoiDung.Contains(tuKhoa, StringComparison.OrdinalIgnoreCase))).ToList();
         return new
         {
-            rows = all.Where(e => mucDo is null || e.MucDo == mucDo).Skip(offset).Take(pageSize)
-                .Select(e => new { taoLuc = e.TaoLuc, mucDo = e.MucDo, noiDung = e.NoiDung }).ToArray(),
-            total = all.Count,
+            rows = rows.Skip(offset).Take(pageSize)
+                .Select(e => new
+                {
+                    taoLuc = e.TaoLuc, mucDo = e.MucDo, noiDung = e.NoiDung,
+                    hanhDong = e.HanhDong, ketQua = e.KetQua, thoiGianMs = e.ThoiGianMs,
+                }).ToArray(),
+            total = rows.Count,
             soInfo = all.Count(e => e.MucDo == "INFO"),
             soWarn = all.Count(e => e.MucDo == "WARN"),
             soError = all.Count(e => e.MucDo == "ERROR"),
@@ -52,9 +62,9 @@ public sealed class NhatKyService
         };
     }
 
-    private List<(string TaoLuc, string MucDo, string NoiDung)> ReadAll()
+    private List<NhatKyEntry> ReadAll()
     {
-        var entries = new List<(string, string, string)>();
+        var entries = new List<NhatKyEntry>();
         if (!Directory.Exists(_logDir)) return entries;
         // Tên tệp là ngày nên thứ tự tên giảm dần chính là mới nhất trước.
         foreach (var file in Directory.EnumerateFiles(_logDir, "server-*.log").OrderByDescending(Path.GetFileName, StringComparer.Ordinal))
@@ -63,10 +73,39 @@ public sealed class NhatKyService
             for (var i = lines.Length - 1; i >= 0; i--)
             {
                 var match = LineRegex.Match(lines[i]);
-                if (match.Success)
-                    entries.Add((match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value));
+                if (match.Success) entries.Add(NhatKyEntry.Parse(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value));
             }
         }
         return entries;
+    }
+}
+
+/// <summary>
+/// Một dòng nhật ký. Nội dung dòng request do TcpServer ghi có dạng
+/// "conn | HANH_DONG | OK|Thất bại | 23 ms | ...", nên tách sẵn hành động, kết quả và thời gian
+/// để giao diện hiển thị thành cột thay vì một khối chữ.
+/// </summary>
+public sealed record NhatKyEntry(
+    string TaoLuc, string MucDo, string NoiDung, string HanhDong, string KetQua, int? ThoiGianMs)
+{
+    private static readonly Regex RequestRegex = new(
+        @"^(?<conn>[^|]*?) \| (?<action>[^|]+?) \| (?<ketQua>OK|Thất bại|Phiên không hợp lệ) \| (?<ms>\d+) ms(?: \|.*)?$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex LifecycleRegex = new(
+        @"^(?<conn>[^|]*?) \| (?<action>[^|]+?)(?: \| (?<rest>.*))?$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    public static NhatKyEntry Parse(string taoLuc, string mucDo, string noiDung)
+    {
+        var m = RequestRegex.Match(noiDung);
+        if (m.Success && int.TryParse(m.Groups["ms"].Value, out var ms))
+            return new NhatKyEntry(taoLuc, mucDo, noiDung, m.Groups["action"].Value.Trim(), m.Groups["ketQua"].Value, ms);
+
+        // Dòng vòng đời kết nối ("conn | Client kết nối | addr") chỉ có hành động, không có kết quả.
+        var l = LifecycleRegex.Match(noiDung);
+        return l.Success
+            ? new NhatKyEntry(taoLuc, mucDo, noiDung, l.Groups["action"].Value.Trim(), "", null)
+            : new NhatKyEntry(taoLuc, mucDo, noiDung, "", "", null);
     }
 }

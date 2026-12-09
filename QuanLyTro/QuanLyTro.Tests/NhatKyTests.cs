@@ -61,6 +61,60 @@ public class NhatKyTests
 
             Assert.ThrowsException<ValidationException>(() => service.List(Doc(new { pageSize = 1000 })));
             Assert.ThrowsException<ValidationException>(() => service.List(Doc(new { mucDo = "TRACE" })));
+
+            // Từ khoá lọc nội dung trên toàn bộ tệp, kết hợp được với mức.
+            var search = Doc(service.List(Doc(new { tuKhoa = "CẢNH BÁO" })));
+            Assert.AreEqual(2, search.GetProperty("rows").GetArrayLength(), "Tìm không phân biệt hoa thường.");
+            Assert.AreEqual(2, search.GetProperty("total").GetInt64(), "Đếm theo từ khoá, không theo mức.");
+            Assert.AreEqual(1, Doc(service.List(Doc(new { tuKhoa = "DANG_NHAP", mucDo = "ERROR" })))
+                .GetProperty("rows").GetArrayLength());
+
+            var none = Doc(service.List(Doc(new { tuKhoa = "không có chuỗi này" })));
+            Assert.AreEqual(0, none.GetProperty("rows").GetArrayLength());
+            Assert.AreEqual(0, none.GetProperty("total").GetInt64());
+            Assert.AreEqual(5, none.GetProperty("soInfo").GetInt64() + none.GetProperty("soWarn").GetInt64()
+                + none.GetProperty("soError").GetInt64(), "Số đếm theo mức không đổi khi tìm kiếm.");
+
+            Assert.ThrowsException<ValidationException>(() => service.List(Doc(new { tuKhoa = new string('a', 101) })));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [TestMethod]
+    public void List_TachHanhDong_KetQua_ThoiGianXuLy_TuDongLogRequest()
+    {
+        var dir = NewLogDir();
+        try
+        {
+            WriteLog(dir, "2026-12-03",
+                "2026-12-03 08:00:00.000 INFO  c1 | PHONG_LAY | OK | 23 ms | request=abc | bytes=48 | client=127.0.0.1:5555 | server=127.0.0.1:8888",
+                "2026-12-03 08:00:01.000 WARN  c1 | DAT_LICH_TAO | Thất bại | 7 ms | request=def | bytes=96 | client=127.0.0.1:5555 | server=127.0.0.1:8888",
+                "2026-12-03 08:00:02.000 INFO  c1 | Client kết nối | 127.0.0.1:5555",
+                "2026-12-03 08:00:03.000 ERROR c1 | HOADON_TAO | Lỗi xử lý ngoài dự kiến",
+                "2026-12-03 08:00:04.000 INFO  Server IP LAN: 192.168.1.5");
+            var rows = Doc(new NhatKyService(dir).List(Doc(new { })))
+                .GetProperty("rows").EnumerateArray().ToArray();
+
+            // Mới nhất trước: index 0 là dòng cuối của tệp.
+            Assert.AreEqual("PHONG_LAY", rows[4].GetProperty("hanhDong").GetString());
+            Assert.AreEqual("OK", rows[4].GetProperty("ketQua").GetString());
+            Assert.AreEqual(23, rows[4].GetProperty("thoiGianMs").GetInt32());
+
+            Assert.AreEqual("DAT_LICH_TAO", rows[3].GetProperty("hanhDong").GetString());
+            Assert.AreEqual("Thất bại", rows[3].GetProperty("ketQua").GetString());
+            Assert.AreEqual(7, rows[3].GetProperty("thoiGianMs").GetInt32());
+
+            // Dòng vòng đời kết nối: chỉ có hành động, không có kết quả/ms.
+            Assert.AreEqual("Client kết nối", rows[2].GetProperty("hanhDong").GetString());
+            Assert.AreEqual("", rows[2].GetProperty("ketQua").GetString());
+            Assert.IsFalse(rows[2].TryGetProperty("thoiGianMs", out _), "Không có ms thì bỏ hẳn trường.");
+
+            // Dòng lỗi không kèm ms cũng không được bịa số.
+            Assert.AreEqual("HOADON_TAO", rows[1].GetProperty("hanhDong").GetString());
+            Assert.IsFalse(rows[1].TryGetProperty("thoiGianMs", out _));
+
+            // Dòng không theo khuôn request (IP LAN) không bị cắt thành cột.
+            Assert.AreEqual("", rows[0].GetProperty("hanhDong").GetString());
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }

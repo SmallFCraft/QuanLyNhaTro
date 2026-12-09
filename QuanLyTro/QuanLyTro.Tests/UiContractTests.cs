@@ -203,15 +203,16 @@ public class UiContractTests
         StringAssert.Contains(html, "id=\"tab-nhat_ky\"");
         StringAssert.Contains(html, "id=\"nhatKyBody\"");
         StringAssert.Contains(html, "id=\"nhatKyFilter\"");
+        StringAssert.Contains(html, "id=\"nhatKySearch\"");
         StringAssert.Contains(html, "src=\"js/nhat_ky.js");
         var main = File.ReadAllText(Path.Combine(root, "chutro", "js", "main.js"));
         StringAssert.Contains(main, "nhat_ky: () => loadNhatKy(true)");
         StringAssert.Contains(main, "nhatKyBtn.hidden = isManager", "Quản lý cơ sở không được thấy nhật ký toàn hệ thống");
         var page = File.ReadAllText(Path.Combine(root, "chutro", "js", "nhat_ky.js"));
         StringAssert.Contains(page, "NHAT_KY_LAY");
-        StringAssert.Contains(page, "pill-green", "Mỗi mức nhật ký cần huy hiệu riêng");
-        StringAssert.Contains(page, "pill-amber");
-        StringAssert.Contains(page, "pill-red");
+        StringAssert.Contains(page, "nk-muc", "Mỗi mức nhật ký cần nhãn riêng");
+        StringAssert.Contains(page, "nk-kq", "Trạng thái OK/Thất bại tách cột riêng");
+        StringAssert.Contains(page, "refreshNhatKyLive", "Bảng tự cập nhật khi tab đang mở");
     }
 
     [TestMethod]

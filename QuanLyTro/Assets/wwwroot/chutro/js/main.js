@@ -41,6 +41,9 @@ async function loadLandlordTab(tabKey) {
   });
   try {
     const loader = LANDLORD_LOADERS[_currentTab];
+    // Nhật ký tự làm mới 5s chỉ khi đang mở tab đó.
+    if (_currentTab === 'nhat_ky') window.startNhatKyAutoRefresh?.();
+    else window.stopNhatKyAutoRefresh?.();
     await loader?.();
   } catch (err) {
     toast(err.message, 'err');

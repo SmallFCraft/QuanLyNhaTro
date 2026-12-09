@@ -253,8 +253,8 @@
     </div>
   </div>
   <div class="toolbar">
-    <span class="nhat-ky-filter-label" id="nhatKyFilterLabel">Lọc theo mức</span>
-    <div class="nk-seg" id="nhatKyFilter" role="group" aria-labelledby="nhatKyFilterLabel">
+    <input class="inp" id="nhatKySearch" type="search" placeholder="Tìm theo nội dung, hành động…" aria-label="Tìm trong nhật ký" autocomplete="off">
+    <div class="nk-seg" id="nhatKyFilter" role="group" aria-label="Lọc theo mức">
       <button type="button" class="nk-chip on" data-level="" aria-pressed="true">Tất cả <span class="nk-n" id="nhatKyCountAll">0</span></button>
       <button type="button" class="nk-chip" data-level="INFO" aria-pressed="false">INFO <span class="nk-n" id="nhatKyCountInfo">0</span></button>
       <button type="button" class="nk-chip" data-level="WARN" aria-pressed="false">Cảnh báo <span class="nk-n" id="nhatKyCountWarn">0</span></button>
@@ -262,9 +262,11 @@
     </div>
   </div>
   <div class="tblwrap" tabindex="0" role="region" aria-label="Nhật ký sự kiện máy chủ">
-    <table class="tbl">
-      <thead><tr><th>Thời gian</th><th>Mức độ</th><th>Nội dung</th></tr></thead>
-      <tbody id="nhatKyBody"><tr><td colspan="3">Đang tải nhật ký…</td></tr></tbody>
+    <table class="tbl nhat-ky-tbl">
+      <thead><tr>
+        <th>Thời gian</th><th>Mức</th><th>Hành động</th><th>Kết quả</th><th class="num">Xử lý</th><th>Chi tiết</th>
+      </tr></thead>
+      <tbody id="nhatKyBody"><tr><td colspan="6">Đang tải nhật ký…</td></tr></tbody>
     </table>
   </div>
   <div class="tblfoot">
@@ -736,7 +738,7 @@
   <script src="js/utils.js?v=4"></script>
   <script src="js/reports.js?v=5"></script>
   <script src="js/su_co.js?v=2"></script>
-  <script src="js/nhat_ky.js?v=2"></script>
+  <script src="js/nhat_ky.js?v=3"></script>
   <script src="js/tai_khoan.js?v=9"></script>
   <script src="js/perms.js?v=8"></script>
   <script src="js/cai_dat.js?v=5"></script>
