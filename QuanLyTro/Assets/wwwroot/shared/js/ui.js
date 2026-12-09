@@ -1,4 +1,10 @@
-// Tiện ích dùng chung cho mọi shell. Không phụ thuộc bridge.
+function validateEmailCom(value) {
+  const email = String(value ?? '').trim();
+  if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.com$/i.test(email) || email.length > 254) return false;
+  const [local, domain] = email.split('@');
+  return local.length <= 64 && !local.startsWith('.') && !local.endsWith('.') && !local.includes('..') && domain.split('.').every(label => label.length <= 63);
+}
+
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]

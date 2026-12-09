@@ -141,6 +141,7 @@ public class DemoSeedTests
     [TestMethod]
     public async Task Seed_ConflictingManagerAssignment_RollsBackWithoutReplacingAnyone()
     {
+        await _db.ExecuteAsync("ALTER TABLE tai_khoan ADD INDEX qa_seed_site_fk (khu_tro_id), DROP INDEX UK_tk_khu");
         await _db.ExecuteAsync(@"INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('Existing','Existing');
             INSERT INTO tai_khoan (ten_dang_nhap,mat_khau_hash,ho_ten,vai_tro,khu_tro_id)
             VALUES ('existing-manager','not-a-login-hash','Other manager','QuanLy',1);

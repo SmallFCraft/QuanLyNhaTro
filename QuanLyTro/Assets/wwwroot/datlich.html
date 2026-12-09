@@ -6,7 +6,7 @@
   <title>Đặt lịch xem phòng — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="shared/css/tokens.css?v=2" />
   <link rel="stylesheet" href="shared/css/base.css?v=4" />
-  <link rel="stylesheet" href="datlich.css?v=10" />
+  <link rel="stylesheet" href="datlich.css?v=11" />
   <script src="datlich-nav.js?v=6" defer></script>
   <script src="shared/js/date-format.js?v=1" defer></script>
 </head>
@@ -90,17 +90,17 @@
           <form id="publicBookingForm" novalidate>
             <fieldset id="bookingFields" disabled>
               <div class="booking-contact">
-                <div class="field"><label for="bookHoTen">Họ tên</label><input id="bookHoTen" class="input" maxlength="100" autocomplete="name" required /></div>
-                <div class="field"><label for="bookSdt">SĐT</label><input id="bookSdt" class="input" type="tel" inputmode="numeric" minlength="9" maxlength="15" pattern="[0-9]{9,15}" title="Số điện thoại gồm 9–15 chữ số, không kèm dấu + hay dấu cách." aria-describedby="bookSdtHint bookingFeedback" autocomplete="tel" required /><small id="bookSdtHint">Nhập 9–15 chữ số, không kèm dấu + hay dấu cách.</small></div>
+                <div class="field"><label for="bookHoTen">Họ tên *</label><input id="bookHoTen" class="input" maxlength="100" autocomplete="name" required /></div>
+                <div class="field"><label for="bookSdt">Số điện thoại *</label><input id="bookSdt" class="input" type="tel" inputmode="numeric" minlength="9" maxlength="10" pattern="[0-9]{9,10}" title="Số điện thoại gồm 9 hoặc 10 chữ số, không kèm dấu + hay dấu cách." aria-describedby="bookSdtHint bookingFeedback" autocomplete="tel" required /><small id="bookSdtHint">Nhập 9 hoặc 10 chữ số, không kèm dấu + hay dấu cách.</small></div>
               </div>
-              <div class="field"><label for="bookEmail">Email *</label><input id="bookEmail" class="input" type="email" autocomplete="email" maxlength="254" aria-describedby="bookEmailHint bookingFeedback" required /><small id="bookEmailHint">Dùng để nhận xác nhận và kết quả duyệt lịch.</small></div>
+              <div class="field"><label for="bookEmail">Email *</label><input id="bookEmail" class="input" type="email" autocomplete="email" maxlength="254" aria-describedby="bookEmailHint bookingFeedback" required /><small id="bookEmailHint">Email đuôi .com, dùng để nhận xác nhận và kết quả duyệt lịch.</small></div>
               <div class="field">
-                <label for="bookPhong">Chọn phòng</label>
+                <label for="bookPhong">Chọn phòng *</label>
                 <select id="bookPhong" class="select" required><option value="">Chưa có phòng để chọn</option></select>
               </div>
               <div class="field"><label for="bookSoNguoi">Số người dự kiến *</label><input id="bookSoNguoi" class="input" type="number" min="1" step="1" value="1" aria-describedby="bookOccupancyHint bookingFeedback" required /><small id="bookOccupancyHint">Chọn phòng để xem sức chứa.</small></div>
-              <div class="field"><label for="bookThoiGian">Thời gian</label><input id="bookThoiGian" class="input" type="datetime-local" required /></div>
-              <p id="bookingFeedback" class="booking-feedback" role="status"></p>
+              <div class="field"><label for="bookThoiGian">Thời gian *</label><input id="bookThoiGian" class="input" type="datetime-local" required /></div>
+              <p id="bookingFeedback" class="booking-feedback" role="alert"></p>
               <button type="submit" class="booking-pill booking-submit" id="bookingSubmit">Gửi yêu cầu</button>
             </fieldset>
             <p class="booking-limit">Tối đa 3 yêu cầu chờ duyệt mỗi ngày cho mỗi số điện thoại và 3 lịch mỗi ngày cho mỗi email.</p>
@@ -165,7 +165,7 @@
   </div>
 
   <script src="shared/js/bridge.js?v=3"></script>
-  <script src="shared/js/ui.js?v=7"></script>
+  <script src="shared/js/ui.js?v=8"></script>
   <script>
     (function () {
       const grid = document.getElementById("publicVacantGrid");
@@ -365,40 +365,57 @@
         }
       });
 
+      let invalidField = null;
+      function bookingError(input, message, focus = true) {
+        if (invalidField) invalidField.setAttribute("aria-invalid", "false");
+        feedback.dataset.tone = "error";
+        feedback.textContent = message;
+        input.setAttribute("aria-invalid", "true");
+        input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), "bookingFeedback"].filter(Boolean).join(" "));
+        input.closest(".field").append(feedback);
+        invalidField = input;
+        if (focus) input.focus();
+        return false;
+      }
+
+      function validateBooking(focus = true, field = null) {
+        const phone = document.getElementById("bookSdt");
+        const email = document.getElementById("bookEmail");
+        const picked = vacantRooms.find(room => String(room.phongId) === select.value);
+        const count = Number(countInput.value);
+        const errors = [
+          [nameInput, !nameInput.value.trim() || nameInput.value.trim().length > 100, "Họ tên phải từ 1 đến 100 ký tự."],
+          [phone, !/^[0-9]{9,10}$/.test(phone.value.trim()), "Số điện thoại phải gồm đúng 9 hoặc 10 chữ số."],
+          [email, !validateEmailCom(email.value), "Vui lòng nhập email hợp lệ có đuôi .com."],
+          [select, !picked, "Vui lòng chọn phòng còn trống trong danh sách."],
+          [countInput, !Number.isInteger(count) || count < 1 || (picked && count > picked.soNguoiToiDa), "Số người phải từ 1 đến sức chứa phòng."],
+          [timeInput, !Number.isFinite(Date.parse(timeInput.value)) || new Date(timeInput.value) <= new Date(), "Thời gian hẹn xem phòng phải ở tương lai."]
+        ];
+        const error = errors.find(([input, invalid]) => invalid && (!field || input === field));
+        if (error) return bookingError(error[0], error[2], focus);
+        if (!field || invalidField === field) {
+          if (invalidField) invalidField.setAttribute("aria-invalid", "false");
+          invalidField = null;
+          submit.before(feedback);
+          feedback.textContent = "";
+        }
+        return true;
+      }
+      for (const id of ["bookHoTen", "bookSdt", "bookEmail", "bookPhong", "bookSoNguoi", "bookThoiGian"]) {
+        const input = document.getElementById(id);
+        input.addEventListener("blur", () => validateBooking(false, input));
+      }
+
       form.addEventListener("submit", async function (e) {
         e.preventDefault();
-        if (fields.disabled || submit.disabled) return;
+        if (fields.disabled || submit.disabled || !validateBooking()) return;
         const hoTen = nameInput.value.trim();
         const soDienThoai = document.getElementById("bookSdt").value.trim();
-        const emailInput = document.getElementById("bookEmail");
-        const email = emailInput.value.trim();
+        const email = document.getElementById("bookEmail").value.trim();
         const phongId = Number(select.value);
         const thoiGian = timeInput.value.trim();
         const soNguoi = Number(countInput.value);
         const picked = vacantRooms.find(room => room.phongId === phongId);
-        feedback.dataset.tone = "error";
-        if (!hoTen || !soDienThoai || !picked || !thoiGian) {
-          feedback.textContent = "Vui lòng nhập đầy đủ họ tên, số điện thoại, phòng và thời gian.";
-          return;
-        }
-
-        if (hoTen.length > 100) {
-          feedback.textContent = "Họ tên tối đa 100 ký tự."; nameInput.focus(); return;
-        }
-        if (!/^\d{9,15}$/.test(soDienThoai)) {
-          feedback.textContent = "Số điện thoại phải gồm 9–15 chữ số."; document.getElementById("bookSdt").focus(); return;
-        }
-        if (!Number.isInteger(soNguoi) || soNguoi < 1 || soNguoi > picked.soNguoiToiDa) {
-          feedback.textContent = "Số người phải từ 1 đến sức chứa phòng."; countInput.focus(); return;
-        }
-        if (!Number.isFinite(Date.parse(thoiGian)) || new Date(thoiGian) <= new Date()) {
-          feedback.textContent = "Thời gian hẹn xem phòng phải ở tương lai."; timeInput.focus(); return;
-        }
-        if (!email || email.length > 254 || !/^[^\s@<>;,]+@[^\s@<>;,]+$/.test(email) || /[^\x21-\x7e]/.test(email)) {
-          feedback.textContent = "Vui lòng nhập một địa chỉ email hợp lệ.";
-          emailInput.focus();
-          return;
-        }
         submit.disabled = true;
         submit.textContent = "Đang gửi…";
         feedback.textContent = "";

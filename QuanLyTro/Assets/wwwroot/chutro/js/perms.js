@@ -67,7 +67,8 @@ const PERMISSION_GROUPS = [
   }, 'M3 4h18v16H3V4ZM10 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 16v-1a3 3 0 0 1 6 0v1M14 8h4M14 12h4M14 16h2'],
   ['Đề xuất', { DE_XUAT_TAO: 'Tạo đề xuất', DE_XUAT_LAY_TAT_CA: 'Xem danh sách đề xuất', DE_XUAT_DUYET: 'Duyệt đề xuất', DE_XUAT_TU_CHOI: 'Từ chối đề xuất' }, 'M9 18h6M9 21h6M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 4H9c0-2 0-3-1-4Z'],
   ['Sự cố', { SU_CO_TAO: 'Báo sự cố', SU_CO_LAY_THEO_KHU: 'Xem sự cố theo khu trọ', SU_CO_CAP_NHAT_TRANG_THAI: 'Cập nhật trạng thái sự cố' }, 'm12 3 10 18H2L12 3ZM12 9v5M12 17h.01'],
-  ['Báo cáo doanh thu', { BAO_CAO_TONG_QUAN: 'Xem báo cáo tổng quan doanh thu' }, 'M3 3v18h18M7 16v-5M12 16V7M17 16v-8']
+  ['Báo cáo doanh thu', { BAO_CAO_TONG_QUAN: 'Xem báo cáo tổng quan doanh thu' }, 'M3 3v18h18M7 16v-5M12 16V7M17 16v-8'],
+  ['Nhật ký', { NHAT_KY_LAY: 'Xem nhật ký hệ thống' }, 'M3 5h18v16H3V5ZM16 3v4M8 3v4M3 11h18M8 15l3 3 5-5']
 ];
 
 function permissionMatrixKey(value) {

@@ -13,6 +13,8 @@ public class EmailServiceBoundaryTests
     [DataRow(null)]
     [DataRow("")]
     [DataRow("bad-address")]
+    [DataRow("guest@example.vn")]
+    [DataRow("guest@example.com.evil")]
     public async Task Registration_InvalidEmail_IsRejectedBeforeDatabaseAccess(string? email)
     {
         var db = new Database("not-a-connection-string");
@@ -26,8 +28,49 @@ public class EmailServiceBoundaryTests
     }
 
     [DataTestMethod]
+    [DataRow("12345678")]
+    [DataRow("12345678901")]
+    [DataRow("+84912345678")]
+    [DataRow("１２３４５６７８９")]
+    public async Task Booking_InvalidPhone_IsRejectedBeforeDatabaseAccess(string phone)
+    {
+        var db = new Database("not-a-connection-string");
+        var service = new DatLichService(new DatLichRepository(db), new RoomRepository(db));
+        var data = JsonSerializer.SerializeToElement(new
+        {
+            phongId = 1, hoTen = "Test", soDienThoai = phone,
+            thoiGian = DateTime.Now.AddDays(1), email = "guest@example.com"
+        });
+        var error = await Assert.ThrowsExceptionAsync<ValidationException>(() => service.BookPublicAsync(data));
+        StringAssert.Contains(error.Message, "điện thoại");
+    }
+
+    [DataTestMethod]
+    [DataRow("guest@example.vn")]
+    [DataRow("guest@example.com.evil")]
+    public async Task Verification_NonComEmail_DoesNotSend(string email)
+    {
+        var sender = new NoSend();
+        var verification = new QuanLyTro.Server.Services.Email.EmailVerification(sender);
+        await Assert.ThrowsExceptionAsync<ValidationException>(() => verification.RequestCodeAsync(email));
+        Assert.AreEqual(0, sender.Count);
+    }
+
+    private sealed class NoSend : QuanLyTro.Server.Services.Email.IEmailSender
+    {
+        public int Count;
+        public Task SendAsync(QuanLyTro.Server.Services.Email.EmailMessage message, CancellationToken cancellationToken = default)
+        {
+            Count++;
+            return Task.CompletedTask;
+        }
+    }
+
+    [DataTestMethod]
     [DataRow(null)]
     [DataRow("")]
+    [DataRow("guest@example.vn")]
+    [DataRow("guest@example.com.evil")]
     [DataRow("first@example.com,second@example.com")]
     [DataRow("người@example.com")]
     [DataRow("first@example.com\r\nBcc: second@example.com")]

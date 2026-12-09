@@ -279,7 +279,7 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
     ho_ten VARCHAR(100) NOT NULL,
     so_dien_thoai VARCHAR(15) NOT NULL,
     thoi_gian DATETIME NOT NULL,
-    trang_thai ENUM('ChoDuyet','DaDuyet','TuChoi') NOT NULL DEFAULT 'ChoDuyet',
+    trang_thai ENUM('ChoDuyet','DaDuyet','TuChoi','DangLam','HoanThanh') NOT NULL DEFAULT 'ChoDuyet',
     tao_luc DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_dl_dt (thoi_gian),
     UNIQUE KEY uk_dl (phong_id, thoi_gian, so_dien_thoai),
@@ -303,6 +303,9 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
     CONSTRAINT FK_lkt_dl FOREIGN KEY (dat_lich_id) REFERENCES dat_lich_xem_phong(id) ON DELETE SET NULL,
     CONSTRAINT FK_lkt_nv FOREIGN KEY (nhan_vien_id) REFERENCES tai_khoan(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+        // Existing databases keep the original ENUM definition after CREATE TABLE IF NOT EXISTS.
+        await _db.ExecuteAsync("ALTER TABLE dat_lich_xem_phong MODIFY trang_thai ENUM('ChoDuyet','DaDuyet','TuChoi','DangLam','HoanThanh') NOT NULL DEFAULT 'ChoDuyet'");
 
         foreach (var (table, column, definition) in new[]
         {
@@ -351,9 +354,31 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
                 await _db.ExecuteAsync($"ALTER TABLE {table} ADD CONSTRAINT {constraint} FOREIGN KEY ({column}) REFERENCES {target}(id)");
         }
 
+        var managerIndexes = new[]
+        {
+            (Table: "tai_khoan", Column: "khu_tro_id", Index: "UK_tk_khu"),
+            (Table: "khu_tro", Column: "quan_ly_tai_khoan_id", Index: "UK_khu_quan_ly")
+        };
+        foreach (var (table, column, _) in managerIndexes)
+        {
+            var duplicates = await _db.ScalarT<int>($@"SELECT EXISTS(SELECT 1 FROM {table}
+                WHERE {column} IS NOT NULL GROUP BY {column} HAVING COUNT(*) > 1)");
+            if (duplicates != 0)
+                throw new InvalidOperationException($"Phân công quản lý bị trùng tại {table}.{column}; cần Chủ trọ xử lý trước khi cập nhật ràng buộc. Không tự thay đổi phân công.");
+        }
+        foreach (var (table, column, index) in managerIndexes)
+        {
+            var exists = await _db.ScalarT<int>(@"SELECT COUNT(*) FROM information_schema.statistics
+                WHERE table_schema=DATABASE() AND table_name=@table AND index_name=@index AND non_unique=0",
+                new { table, index });
+            if (exists == 0)
+                await _db.ExecuteAsync($"ALTER TABLE {table} ADD UNIQUE INDEX {index} ({column})");
+        }
+
         // FK tai_khoan.khu_tro_id -> khu_tro tạo sau khu_tro để thứ tự CREATE ổn định
-        await _db.ExecuteAsync(@"SET @fk_exists = (SELECT COUNT(*) FROM information_schema.statistics
-    WHERE table_schema = DATABASE() AND table_name = 'tai_khoan' AND index_name = 'FK_tk_khu');
+        await _db.ExecuteAsync(@"SET @fk_exists = (SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+    WHERE table_schema = DATABASE() AND table_name = 'tai_khoan' AND column_name = 'khu_tro_id'
+        AND referenced_table_name = 'khu_tro' AND referenced_column_name = 'id');
 SET @sql = IF(@fk_exists = 0,
     'ALTER TABLE tai_khoan ADD CONSTRAINT FK_tk_khu FOREIGN KEY (khu_tro_id) REFERENCES khu_tro(id)',
     'SELECT 1');

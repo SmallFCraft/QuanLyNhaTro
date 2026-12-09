@@ -6,7 +6,7 @@ const { runInNewContext } = require('node:vm');
 
 const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
 const js = read('chutro/js/utils.js') + '\n' + read('chutro/js/hoa_don.js');
-const html = read('chutro/index.html');
+const html = read('nhanvien/index.html');
 
 function setup(previous = {}, handler) {
   const elements = {}, calls = [], doc = {};

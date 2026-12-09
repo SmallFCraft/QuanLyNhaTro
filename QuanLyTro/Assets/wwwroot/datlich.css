@@ -126,6 +126,8 @@ html:has(.booking-document) {
 .booking-submit:disabled { cursor: not-allowed; color: var(--booking-muted); background: #dfe4e1; }
 .booking-limit { margin: 12px 0 0; color: var(--booking-muted); font-size: 12px; line-height: 1.6; }
 .booking-feedback { margin: 0 0 10px; color: #a12b20; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.booking-form-card [aria-invalid="true"] { border-color: #a12b20; }
+.booking-form-card .field .booking-feedback { margin: 4px 0 0; }
 .booking-feedback:empty { margin: 0; }
 .booking-feedback[data-tone="success"] { color: #2b5c1c; }
 .booking-feedback[data-tone="loading"] { color: var(--booking-muted); }

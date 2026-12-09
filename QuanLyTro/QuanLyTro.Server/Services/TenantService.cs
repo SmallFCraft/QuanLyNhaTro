@@ -68,15 +68,14 @@ public sealed class TenantService
             throw new ValidationException("Ngày sinh phải từ năm 1000 và là ngày trong quá khứ.");
         if (session is null)
         {
-            soDienThoai = Regex.Replace(soDienThoai.Trim(), @"[ ().-]", "");
-            if (soDienThoai.StartsWith("+84", StringComparison.Ordinal)) soDienThoai = "0" + soDienThoai[3..];
-            if (!Regex.IsMatch(soDienThoai, @"\A0(?:[35789][0-9]{8}|2[0-9]{9})\z"))
-                throw new ValidationException("Số điện thoại không hợp lệ: di động 10 số hoặc cố định 11 số, tính cả số 0 đầu.");
+            soDienThoai = soDienThoai.Trim();
+            if (soDienThoai.Length is < 9 or > 10 || !soDienThoai.All(char.IsAsciiDigit))
+                throw new ValidationException("Số điện thoại phải gồm đúng 9 hoặc 10 chữ số.");
         }
         else if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(char.IsAsciiDigit))
             throw new ValidationException("Số điện thoại không hợp lệ.");
 
-        var email = session is null ? EmailAddress.Normalize(AccountService.GetString(data, "email")) : null;
+        var email = session is null ? EmailAddress.NormalizeCom(AccountService.GetString(data, "email")) : null;
         if (session is null && (_verification is null || string.IsNullOrWhiteSpace(AccountService.GetString(data, "yeuCauId")) ||
             string.IsNullOrWhiteSpace(AccountService.GetString(data, "maXacMinh"))))
             throw new ValidationException("Vui lòng xác minh email trước khi đăng ký.");

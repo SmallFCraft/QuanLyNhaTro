@@ -7,14 +7,15 @@ const root = join(__dirname, '..');
 const read = path => readFileSync(join(root, path), 'utf8');
 
 // DOM tối thiểu cho hộp thoại bàn giao mã: chỉ cần biết hộp thoại có mở và chứa gì.
-function codeDialogContext() {
+function codeDialogContext(role = 'ChuTro') {
   let dialog = null;
   return {
     dialog: () => dialog,
     ctx: {
       getModalRoot: () => ({ appendChild: node => { dialog = node; } }),
       document: {
-        addEventListener() {}, removeEventListener() {}, activeElement: null, getElementById: () => null,
+        addEventListener() {}, removeEventListener() {}, activeElement: null,
+        getElementById: id => id === 'rental-workflow' ? { dataset: { role } } : null,
         createElement: () => ({ className: '', _html: '', set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; },
           querySelector: () => ({ addEventListener() {}, focus() {} }), remove() {} }),
       },
@@ -47,6 +48,17 @@ test('Bảng thuê gửi đúng lịch đã xác nhận vào hợp đồng chờ
   assert.equal(payload.trangThai, 'ChoNhanPhong');
   assert.match(payload.dieuKhoan, /Giá thuê.*1\.000\.000/);
   assert.ok(!calls.some(c => c.action === 'HOP_DONG_SINH_QR'));
+});
+
+test('Chỉ Chủ trọ được mở form lập hợp đồng, kể cả gọi trực tiếp', async () => {
+  for (const role of ['QuanLy', 'LeTan']) {
+    const { ctx } = codeDialogContext(role);
+    const calls = [];
+    ctx.window = { bridge: { call: async action => { calls.push(action); return []; } } };
+    runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+    await assert.rejects(ctx.window.RentalWorkflow.create(12), /Chủ trọ/);
+    assert.deepEqual(calls, []);
+  }
 });
 
 test('Số người trong hợp đồng không vượt sức chứa phòng', async () => {
@@ -83,10 +95,12 @@ function tenant(contract, bookings = [], rooms = []) {
   const ctx = { document: { addEventListener() {}, getElementById: element, querySelector: () => null, querySelectorAll: () => [] },
     window: { bridge: { call: async action => { calls.push(action); if (action === 'HOP_DONG_CUA_TOI') return contract;
       if (action === 'DAT_LICH_CUA_TOI') return bookings;
-      if (action === 'KHACH_THUE_HO_SO_CUA_TOI') return { email: 'own@example.test' };
+      if (action === 'KHACH_THUE_HO_SO_CUA_TOI') return { email: 'own@example.com' };
       if (action === 'PHONG_LAY_TRONG_PUBLIC') return rooms; throw Error(action); } } },
     esc: s => String(s ?? ''), fmtMoney: String, fmtDate: String, toast() {},
   };
+  runInNewContext(read('shared/js/ui.js'), ctx);
+  ctx.toast = () => {};
   runInNewContext(read('khachthue/js/khach_thue.js'), ctx);
   ctx.showCheckinScreen = show => { element('tab-nhan-phong').hidden = !show; };
   return { ctx, els, calls };
@@ -132,7 +146,7 @@ test('Cấp lại mã cho khách hiển thị QR quét được và PIN, không 
       getModalRoot: () => ({ appendChild: node => { dialog = node; } }),
       document: {
         addEventListener(type, fn) { if (type === 'click') handler = fn; },
-        getElementById: () => null,
+        getElementById: id => id === 'rental-workflow' ? { dataset: { role: 'ChuTro' } } : null,
         createElement: () => ({ className: '', _html: '', set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; },
           querySelector: () => ({ addEventListener() {}, focus() {} }) }),
       },
@@ -201,10 +215,10 @@ test('Đặt lịch mở modal chọn phòng và hẹn giờ, không gửi danh 
   assert.equal(room.type, 'select');
   assert.match(room.options[0].label, /Khu A.*A101/);
   assert.ok(form.fields.some(f => f.name === 'thoiGian' && f.type === 'datetime-local'));
-  assert.equal(form.fields.find(f => f.name === 'email').value, 'own@example.test');
-  await form.onSubmit({ soNguoi: '2', email: 'book@example.test', phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
+  assert.equal(form.fields.find(f => f.name === 'email').value, 'own@example.com');
+  await form.onSubmit({ soNguoi: '2', email: 'book@example.com', phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
   assert.equal(payload.soNguoi, 2);
-  assert.equal(payload.email, 'book@example.test');
+  assert.equal(payload.email, 'book@example.com');
   assert.equal(payload.phongId, 5);
   assert.equal(payload.taiKhoanId, undefined);
 });
@@ -236,8 +250,8 @@ test('Khách thấy điều khoản đúng phiên bản và gửi phản hồi k
   assert.equal(els['checkin-booking-prompt'].hidden, true);
 });
 
-for (const role of ['QuanLy', 'LeTan']) {
-  test(`${role}: bàn giao hợp đồng chỉ mở thao tác cọc và điều khoản cho quản lý`, async () => {
+for (const role of ['ChuTro', 'QuanLy', 'LeTan']) {
+  test(`${role}: bàn giao chỉ mở hợp đồng và tiền cọc cho Chủ trọ`, async () => {
     let handler, form;
     const calls = [];
     const host = { dataset: { role }, innerHTML: '' };
@@ -253,9 +267,14 @@ for (const role of ['QuanLy', 'LeTan']) {
     };
     runInNewContext(read('shared/js/rental-workflow.js'), ctx);
     await ctx.window.RentalWorkflow.load();
-    if (role === 'LeTan') {
-      assert.doesNotMatch(host.innerHTML, /data-rental="(?:deposit|terms)"/);
+    if (role !== 'ChuTro') {
+      assert.doesNotMatch(host.innerHTML, /data-rental="(?:create|deposit|terms|code)"|Chờ xác nhận tiền cọc/);
       assert.equal(calls.some(c => c.action === 'HOP_DONG_LAY_TAT_CA'), false);
+      calls.length = 0;
+      for (const action of ['create', 'deposit', 'terms', 'code'])
+        await handler({ target: { closest: () => ({ dataset: { rental: action, id: '7' }, disabled: false }) } });
+      assert.deepEqual(calls, [], 'Nút cũ không được mở thao tác tài chính');
+      assert.equal(form, undefined);
       return;
     }
     assert.match(host.innerHTML, /data-rental="deposit"/);
@@ -301,7 +320,7 @@ test('Ghi nhận khách đồng ý thuê dùng đúng nhãn và hộp xác nhậ
   }
 });
 
-for (const role of ['ChuTro', 'QuanLy']) {
+for (const role of ['ChuTro']) {
   test(`${role}: dẫn xem và ghi kết quả dùng lichId thay vì datLichId`, async () => {
     let handler, form;
     const calls = [];

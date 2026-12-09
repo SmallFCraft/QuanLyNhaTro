@@ -16,8 +16,9 @@ function auth(call) {
     document: { getElementById: el, addEventListener(_, handler) { ready = handler; } },
     window: { bridge: { async call(action, data) { calls.push({ action, data }); return call(action, data); } } },
     UIChrome: { openModal() {} } };
+  runInNewContext(readFileSync(join(root, 'shared/js/ui.js'), 'utf8'), ctx);
   runInNewContext(readFileSync(join(root, 'auth/auth.js'), 'utf8'), ctx); ready();
-  for (const [id, value] of Object.entries({ regHoTen: 'Test', regNgaySinh: '2000-01-01', regCccd: '012345678901', regSdt: '0912345678', regQueQuan: 'Test', regMatKhau: 'test-only', regEmail: 'test@example.test' })) el(id).value = value;
+  for (const [id, value] of Object.entries({ regHoTen: 'Test', regNgaySinh: '2000-01-01', regCccd: '012345678901', regSdt: '0912345678', regQueQuan: 'Test', regMatKhau: 'test-only', regEmail: 'test@example.com' })) el(id).value = value;
   return { el, calls, ctx, advance(ms) { now += ms; ctx.updateRegistrationButtons(); } };
 }
 const challenge = { yeuCauId: 'id', hetHanSauGiay: 600, guiLaiSauGiay: 90 };
@@ -27,7 +28,7 @@ test('Late send response cannot restore challenge after email edit; duplicate se
   const pending = a.ctx.doRegister();
   await a.ctx.doRegister();
   assert.equal(a.calls.length, 1);
-  a.el('regEmail').value = 'changed@example.test'; a.el('regEmail').listeners.input();
+  a.el('regEmail').value = 'changed@example.com'; a.el('regEmail').listeners.input();
   finish(challenge); await pending;
   assert.equal(a.el('regVerification').hidden, true);
   assert.equal(a.el('btnRegister').disabled, false);
@@ -141,4 +142,36 @@ test('Registration no longer reads or submits workplace', () => {
   const data = a.ctx.registrationData();
   assert.equal(Object.hasOwn(data, 'NoiLamViec'), false);
   assert.doesNotMatch(readFileSync(join(root, 'auth/auth.js'), 'utf8'), /regNoiLamViec/);
+});
+
+test('Registration accepts only 9–10 ASCII phone digits and .com email', () => {
+  const a = auth(() => challenge);
+  for (const value of ['12345678', '12345678901', '+84912345678', '0912 345 678', '１２３４５６７８９']) {
+    a.el('regSdt').value = value;
+    assert.equal(a.ctx.registrationData(), null, value);
+    assert.equal(a.el('regSdt').attributes['aria-invalid'], 'true');
+  }
+  for (const value of ['123456789', '0912345678']) {
+    a.el('regSdt').value = value;
+    assert.ok(a.ctx.registrationData(), value);
+  }
+  for (const value of ['guest@example.vn', 'guest@example.com.evil', 'a..b@example.com', '.a@example.com', 'a@localhost', 'a@-host.com']) {
+    a.el('regEmail').value = value;
+    assert.equal(a.ctx.registrationData(), null, value);
+    assert.equal(a.el('regEmail').attributes['aria-invalid'], 'true');
+  }
+  a.el('regEmail').value = 'Name+tag@EXAMPLE.COM';
+  assert.ok(a.ctx.registrationData());
+});
+
+test('Registration validates on blur without stealing focus', () => {
+  const a = auth(() => challenge);
+  a.el('regSdt').value = '123';
+  a.el('regSdt').listeners.blur();
+  assert.equal(a.el('regSdt').attributes['aria-invalid'], 'true');
+  assert.equal(a.el('regSdt').focusCount, undefined);
+  a.el('regSdt').value = '123456789';
+  a.el('regSdt').listeners.blur();
+  assert.equal(a.el('regSdt').attributes['aria-invalid'], 'false');
+  assert.equal(a.el('registerError').textContent, '');
 });

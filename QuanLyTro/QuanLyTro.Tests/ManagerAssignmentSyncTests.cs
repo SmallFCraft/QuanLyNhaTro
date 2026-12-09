@@ -55,6 +55,32 @@ public sealed class ManagerAssignmentSyncTests
         Call(ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY, new { khuTroId = siteId, tenDangNhapQuanLy = manager });
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Schema_RejectsDuplicateAssignments(bool duplicateManager)
+    {
+        await new SchemaInitializer(_db).InitializeAsync();
+        Assert.IsTrue((await Assign(_siteA, "manager-a")).Success);
+        var error = await Assert.ThrowsExceptionAsync<MySqlConnector.MySqlException>(() => duplicateManager
+            ? _db.ExecuteAsync("UPDATE khu_tro SET quan_ly_tai_khoan_id=@manager WHERE id=@id", new { manager = _managerA, id = _siteB })
+            : _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@site WHERE id=@id", new { site = _siteA, id = _managerB }));
+        Assert.AreEqual(1062, error.Number);
+    }
+
+    [TestMethod]
+    public async Task AccountCreate_AssignsBothLinksAndReplacesPreviousManager()
+    {
+        Assert.IsTrue((await Assign(_siteA, "manager-a")).Success);
+        var response = await Call(ActionNames.TAI_KHOAN_TAO,
+            new { tenDangNhap = "manager-c", hoTen = "Manager C", matKhau = "manager-c", vaiTro = "QuanLy", khuTroId = _siteA });
+        Assert.IsTrue(response.Success, response.Message);
+        var id = await _db.ScalarT<int>("SELECT id FROM tai_khoan WHERE ten_dang_nhap='manager-c'");
+        Assert.AreEqual(id, await _db.ScalarT<int?>("SELECT quan_ly_tai_khoan_id FROM khu_tro WHERE id=@id", new { id = _siteA }));
+        Assert.AreEqual(_siteA, await _db.ScalarT<int?>("SELECT khu_tro_id FROM tai_khoan WHERE id=@id", new { id }));
+        Assert.IsNull(await _db.ScalarT<int?>("SELECT khu_tro_id FROM tai_khoan WHERE id=@id", new { id = _managerA }));
+    }
+
+    [TestMethod]
     public async Task AccountEdit_MovingManager_UpdatesBothSiteLinks()
     {
         Assert.IsTrue((await Assign(_siteA, "manager-a")).Success);

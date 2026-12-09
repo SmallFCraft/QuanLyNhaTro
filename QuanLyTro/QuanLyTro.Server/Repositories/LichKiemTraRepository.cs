@@ -79,7 +79,7 @@ public sealed class LichKiemTraRepository
         UpdateStatusAsync(lichKiemTraId, null, "TuChoi", "DangLam,HoanThanh", lyDoTuChoi, null);
 
     private async Task<LichKiemTraTransition> UpdateStatusAsync(int id, int? datLichId, string status,
-        string allowedStatuses, string? reason, int? employeeId)
+        string allowedStatuses, string? reason, int? employeeId, int? assignedEmployee = null, string? result = null)
     {
         var (conn, tx) = await _db.BeginAsync();
         await using var connection = conn;
@@ -113,8 +113,10 @@ public sealed class LichKiemTraRepository
             cmd.Transaction = tx;
             cmd.CommandText = @"UPDATE lich_kiem_tra
                 SET trang_thai = @status, ly_do_tu_choi = @reason,
-                    nhan_vien_id = COALESCE(@employee, nhan_vien_id)
+                    nhan_vien_id = COALESCE(@employee, nhan_vien_id),
+                    ket_qua = COALESCE(@result, ket_qua)
                 WHERE id = @id AND FIND_IN_SET(trang_thai, @allowed) > 0
+                  AND (@assigned IS NULL OR nhan_vien_id = @assigned)
                   AND (@status = 'TuChoi' OR EXISTS (
                     SELECT 1 FROM phong p JOIN khu_tro k ON k.id=p.khu_tro_id
                     WHERE p.id=lich_kiem_tra.phong_id AND k.bi_ngung_hoat_dong=0))";
@@ -122,6 +124,8 @@ public sealed class LichKiemTraRepository
             cmd.Parameters.AddWithValue("@reason", (object?)reason ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@employee", (object?)employeeId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@allowed", allowedStatuses);
+            cmd.Parameters.AddWithValue("@assigned", (object?)assignedEmployee ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@result", (object?)result ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@id", id);
             var n = await cmd.ExecuteNonQueryAsync();
             if (n > 0 && datLichId is not null)
@@ -176,7 +180,7 @@ public sealed class LichKiemTraRepository
         (await AssignEmployeeWithTransitionAsync(lichKiemTraId, datLichId, nhanVienId)).Changed;
 
     public Task<LichKiemTraTransition> AssignEmployeeWithTransitionAsync(int lichKiemTraId, int? datLichId, int nhanVienId) =>
-        UpdateStatusAsync(lichKiemTraId, datLichId, "DaDuyet", "ChoDuyet,DaDuyet", null, nhanVienId);
+        UpdateStatusAsync(lichKiemTraId, datLichId, "DaDuyet", "DaDuyet", null, nhanVienId);
 
     public Task<List<Dictionary<string, object?>>> ListByEmployeeAsync(int nhanVienId) =>
         _db.QueryAsync(
@@ -193,17 +197,9 @@ public sealed class LichKiemTraRepository
                        l.thoi_gian DESC, l.id DESC",
             new { nv = nhanVienId });
 
-    public Task<int> AcceptTaskAsync(int lichKiemTraId) =>
-        _db.ExecuteAsync(
-            @"UPDATE lich_kiem_tra
-              SET trang_thai = 'DangLam'
-              WHERE id = @id AND trang_thai = 'DaDuyet'",
-            new { id = lichKiemTraId });
+    public async Task<int> AcceptTaskAsync(int lichKiemTraId, int? assignedEmployee = null) =>
+        (await UpdateStatusAsync(lichKiemTraId, null, "DangLam", "DaDuyet", null, null, assignedEmployee)).Changed;
 
-    public Task<int> CompleteTaskAsync(int lichKiemTraId, string ketQua) =>
-        _db.ExecuteAsync(
-            @"UPDATE lich_kiem_tra
-              SET trang_thai = 'HoanThanh', ket_qua = @kq
-              WHERE id = @id AND trang_thai = 'DangLam'",
-            new { id = lichKiemTraId, kq = ketQua });
+    public async Task<int> CompleteTaskAsync(int lichKiemTraId, string ketQua, int? assignedEmployee = null) =>
+        (await UpdateStatusAsync(lichKiemTraId, null, "HoanThanh", "DangLam", null, null, assignedEmployee, ketQua)).Changed;
 }

@@ -157,10 +157,30 @@ public sealed class AccountService
         if (Convert.ToInt64(exists) > 0)
             throw new ValidationException("Tên đăng nhập đã tồn tại.");
 
-        var id = await _db.ExecuteAsync(
-            @"INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id, chuyen_mon)
-              VALUES (@u, @h, @n, @v, @k, @c)",
-            new { u = tenDangNhap, h = PasswordHasher.Hash(matKhau), n = hoTen, v = vaiTro, k = khuTroId, c = chuyenMon });
+        var (conn, tx) = await _db.BeginAsync();
+        await using var connection = conn;
+        await using var transaction = tx;
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = @"INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, chuyen_mon)
+            VALUES (@u, @h, @n, @v, @c)";
+        cmd.Parameters.AddWithValue("@u", tenDangNhap);
+        cmd.Parameters.AddWithValue("@h", PasswordHasher.Hash(matKhau));
+        cmd.Parameters.AddWithValue("@n", hoTen);
+        cmd.Parameters.AddWithValue("@v", vaiTro);
+        cmd.Parameters.AddWithValue("@c", (object?)chuyenMon ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync();
+        var id = (int)cmd.LastInsertedId;
+        if (khuTroId is not null)
+        {
+            if (!await SiteRepository.SyncManagerSiteAsync(conn, tx, id, khuTroId))
+                throw new ValidationException("Khu trọ không tồn tại.");
+            cmd.CommandText = "UPDATE tai_khoan SET khu_tro_id=@k WHERE id=@id";
+            cmd.Parameters.AddWithValue("@k", khuTroId);
+            cmd.Parameters.AddWithValue("@id", id);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
         return new { taiKhoanId = id };
     }
 

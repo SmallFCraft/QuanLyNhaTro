@@ -1,6 +1,7 @@
-// Lễ tân trực tiếp dẫn xem, ghi kết quả, đối chiếu và chuyển yêu cầu thuê.
-let lichCache = [];
-let nhanVienCache = [];
+// Lễ tân duyệt lịch, theo dõi kết quả và chuyển yêu cầu thuê.
+let lichCache = null;
+let _lichLoc = 'can';
+let lichRequest = 0;
 
 const LICH_TAG = {
   ChoDuyet:  ['Chờ duyệt', 'pill-amber'],
@@ -22,76 +23,99 @@ function loadLeTanTab(key) {
 }
 
 async function napLich() {
+  const request = ++lichRequest;
+  const refresh = document.getElementById('refresh-lich');
+  if (refresh) refresh.disabled = true;
   try {
-    lichCache = (await window.bridge.call('LICH_KIEM_TRA_LAY', {})) || [];
-    try {
-      // Danh sách nhân viên để gán việc: dùng chung LICH_KIEM_TRA_LAY kèm cache phía server;
-      // nếu server chưa trả, dropdown rỗng và nút Gán sẽ nhắc chọn.
-      nhanVienCache = (await window.bridge.call('LICH_KIEM_TRA_NHAN_VIEN', {})) || [];
-    } catch (error) { nhanVienCache = []; toast('Không tải được nhân viên: ' + error.message, 'err'); }
+    const lich = (await window.bridge.call('LICH_KIEM_TRA_LAY', {})) || [];
+    if (request !== lichRequest) return;
+    lichCache = lich;
     renderLich();
-  } catch (err) {
-    lichCache = [];
+  } catch (error) {
+    if (request !== lichRequest) return;
+    lichCache = null;
+    const cnt = document.getElementById('cnt-lich');
+    if (cnt) cnt.textContent = '\u2014';
     const el = document.getElementById('ltab-lich');
-    if (el) el.innerHTML = `<p role="status">Không tải được lịch: ${esc(err.message)}. Vui lòng thử lại.</p>`;
-    toast(err.message, 'err');
+    if (el) el.innerHTML = `<p class="lich-message" role="alert">Không tải được lịch: ${esc(error.message)}. Bấm Làm mới để thử lại.</p>`;
+  } finally {
+    if (request === lichRequest && refresh) refresh.disabled = false;
   }
+}
+
+function canXuLy(l) {
+  return l.trangThai === 'ChoDuyet' || (l.trangThai === 'HoanThanh' && !l.daChuyenThue);
+}
+
+function lichRow(l) {
+  const id = Number(l.id);
+  const bookingId = Number(l.datLichId);
+  const room = esc(`${l.tenKhu || 'Chưa rõ khu'} / ${l.soPhong || '\u2014'}`);
+  const time = l.thoiGian ? new Date(l.thoiGian) : new Date(NaN);
+  const pad = n => String(n).padStart(2, '0');
+  const when = isNaN(time) ? '\u2014' : `<time datetime="${time.toISOString()}" title="${time.getFullYear()}">${pad(time.getDate())}/${pad(time.getMonth() + 1)} · ${pad(time.getHours())}:${pad(time.getMinutes())}</time>`;
+  const [label, tag] = l.trangThai === 'HoanThanh' && l.daChuyenThue
+    ? ['Đã chuyển quản lý', 'pill-green'] : LICH_TAG[l.trangThai] || ['Chưa rõ', 'pill-gray'];
+  const lyDo = l.trangThai === 'TuChoi' ? l.lyDoTuChoi : '';
+  const ketQua = l.trangThai === 'HoanThanh' && !l.daChuyenThue ? l.ketQua : '';
+  const primary = (handler, copy) => `<button type="button" class="btn btn-primary btn-sm" onclick="${handler}">${copy}</button>`;
+  let action = '', reject = '';
+  if (l.trangThai === 'ChoDuyet') {
+    action = primary(`duyetLich(${id})`, 'Duyệt');
+    reject = 'Từ chối';
+  } else if (l.trangThai === 'DaDuyet') {
+    reject = 'Từ chối lịch';
+
+  } else if (l.trangThai === 'HoanThanh') {
+    if (!l.daChuyenThue) {
+      if (bookingId > 0) action = primary(`chuyenThue(${bookingId})`, 'Chuyển quản lý');
+      reject = 'Từ chối khách';
+    } else if (!l.daXacNhan && bookingId > 0) {
+      action = primary(`doiChieu(${bookingId})`, 'Đối chiếu CCCD');
+    }
+  }
+  const more = reject ? `<details class="lich-more" name="lich-more">
+    <summary aria-label="Thao tác khác · ${room} · ${esc(l.hoTen)}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary>
+    <button type="button" class="btn btn-reject btn-sm" onclick="moNhanh(this); tuChoiLich(${id})">${reject}</button>
+  </details>` : '';
+  return `<tr>
+    <td data-label="Phòng"><div><strong>${esc(l.soPhong || '\u2014')}</strong><small>${esc(l.tenKhu)}</small></div></td>
+    <td data-label="Khách"><div><strong>${esc(l.hoTen || '\u2014')}</strong>${l.soDienThoai ? `<small class="tabular">${esc(l.soDienThoai)}</small>` : ''}${l.email ? `<small>${esc(l.email)}</small>` : ''}${lyDo ? `<small class="lich-note">Lý do từ chối: ${esc(lyDo)}</small>` : ''}${ketQua ? `<small class="lich-note">Kết quả: ${esc(ketQua)}</small>` : ''}</div></td>
+    <td data-label="Thời gian"><span class="tabular">${when}</span></td>
+    <td data-label="Trạng thái"><span class="pill ${tag}">${label}</span></td>
+    <td data-label="Phụ trách"><div>${l.nhanVienTen ? esc(l.nhanVienTen) : l.trangThai === 'DaDuyet' ? 'Chờ quản lý phân công' : '—'}</div></td>
+    <td data-label="Thao tác"><div class="lich-actions">${action || more ? action + more : '\u2014'}</div></td>
+  </tr>`;
 }
 
 function renderLich() {
   const el = document.getElementById('ltab-lich');
-  if (!el) return;
+  if (!el || !lichCache) return;
   const cnt = document.getElementById('cnt-lich');
-  if (cnt) cnt.textContent = lichCache.length;
+  if (cnt) cnt.textContent = lichCache.filter(canXuLy).length;
+  const rows = lichCache.filter(l => _lichLoc === 'can' ? canXuLy(l) : _lichLoc === 'tong' || l.trangThai === _lichLoc);
+  el.innerHTML = rows.length ? `<table class="data-table lich-table" aria-labelledby="ptitle">
+    <thead><tr>${['Phòng', 'Khách', 'Thời gian', 'Trạng thái', 'Phụ trách', 'Thao tác'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(lichRow).join('')}</tbody>
+  </table>` : `<p class="lich-message" role="status">${_lichLoc === 'can' ? 'Không có lịch cần xử lý.' : 'Không có lịch trong bộ lọc này.'}</p>`;
+}
 
-  const rows = lichCache.map(l => {
-    const [label, tag] = LICH_TAG[l.trangThai] || [l.trangThai, 'pill-amber'];
-    const tg = new Date(l.thoiGian).toLocaleString('vi-VN');
-    const hanhDong = l.trangThai === 'ChoDuyet'
-      ? `<button class="btn btn-primary btn-sm" onclick="duyetLich(${l.id})">Duyệt</button>
-         <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})">Từ chối</button>`
-      : l.trangThai === 'DaDuyet'
-        ? `${l.nhanVienTen ? `<span>Nhân viên phụ trách: ${esc(l.nhanVienTen)}</span>` : ''}
-           <select class="select" id="nv-${l.id}" aria-label="Nhân viên phụ trách ${esc(l.tenKhu)} / ${esc(l.soPhong)}"${nhanVienCache.length ? '' : ' disabled'}>
-             <option value="">— Chọn nhân viên phụ trách —</option>
-             ${nhanVienCache.map(n => {
-               const mon = ({ KyThuat: 'Kỹ thuật', DonPhong: 'Dọn phòng', ThuTien: 'Thu tiền' })[n.chuyenMon] || n.chuyenMon || '';
-               return `<option value="${n.id}"${Number(n.id) === Number(l.nhanVienId) ? ' selected' : ''}>${esc(n.hoTen)}${mon ? ` (${esc(mon)})` : ''}</option>`;
-             }).join('')}
-           </select>
-           <button class="btn btn-secondary btn-sm" onclick="ganNv(${l.id})"${nhanVienCache.length ? '' : ' disabled'}>Gán nhân viên phụ trách phòng</button>
-           <button class="btn btn-primary btn-sm" onclick="nhanViec(${l.id})">Dẫn khách xem phòng</button>
-           <button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})">Từ chối lịch</button>`
-        : l.trangThai === 'DangLam'
-          ? `<button class="btn btn-primary btn-sm" onclick="hoanThanhViec(${l.id})">Ghi nhận kết quả</button>`
-          : l.daChuyenThue
-            ? `<span class="pill pill-green">Đã chuyển quản lý</span>${!l.daXacNhan ? ` <button class="btn btn-primary btn-sm" onclick="doiChieu(${Number(l.datLichId)})">Đối chiếu CCCD / tài khoản</button>` : ''}`
-            : l.trangThai === 'HoanThanh'
-              ? `<button class="btn btn-reject btn-sm" onclick="tuChoiLich(${l.id})">Từ chối khách</button>${l.datLichId ? ` <button class="btn btn-primary btn-sm" onclick="chuyenThue(${Number(l.datLichId)})">Khách đồng ý thuê — chuyển quản lý</button>` : ''}`
-              : '—';
-    return `<tr>
-      <td>${esc(l.tenKhu)} / <b>${esc(l.soPhong)}</b></td>
-      <td>${esc(l.hoTen)}<br><span class="mono" style="font-size:11px">${esc(l.soDienThoai)}</span>${l.email ? `<br><span style="overflow-wrap:anywhere">${esc(l.email)}</span>` : ''}</td>
-      <td class="mono">${esc(tg)}</td>
-      <td><span class="pill ${tag}">${esc(label)}</span></td>
-      <td>${l.lyDoTuChoi ? esc(l.lyDoTuChoi) : (l.ketQua ? esc(l.ketQua) : '—')}</td>
-      <td><div class="table-actions">${hanhDong}</div></td>
-    </tr>`;
-  }).join('');
+function locLich(filter) {
+  _lichLoc = filter;
+  document.querySelectorAll('#ltab-loc button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lich === filter)));
+  renderLich();
+}
 
-  el.innerHTML = `
-    <div class="table-wrap">
-    <table class="data-table">
-      <thead><tr><th>Phòng</th><th>Khách</th><th>Thời gian</th><th>Trạng thái</th><th>Ghi chú</th><th>Thao tác</th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Chưa có lịch nào</td></tr>'}</tbody>
-    </table>
-    </div>`;
+function moNhanh(button) {
+  const details = button.closest('details');
+  details.open = false;
+  details.querySelector('summary').focus();
 }
 
 async function duyetLich(id) {
   try {
     await window.bridge.call('LICH_KIEM_TRA_DUYET', { lichId: id });
-    toast('Đã duyệt lịch.', 'ok');
+    toast('Đã duyệt lịch và chuyển quản lý phân công.', 'ok');
     await napLich();
   } catch (err) { toast(err.message, 'err'); }
 }
@@ -112,37 +136,6 @@ async function tuChoiLich(id) {
   });
 }
 
-async function nhanViec(id) {
-  try {
-    await window.bridge.call('LICH_KIEM_TRA_NHAN_VIEC', { lichId: id });
-    toast('Đã bắt đầu dẫn khách xem phòng.', 'ok');
-    await napLich();
-  } catch (err) { toast(err.message, 'err'); }
-}
-
-function hoanThanhViec(id) {
-  openModal({
-    title: 'Ghi nhận kết quả buổi xem phòng',
-    submitLabel: 'Lưu kết quả',
-    fields: [
-      { name: 'tuChoi', label: 'Kết quả', type: 'select', options: [
-        { value: 'false', label: 'Đã xem phòng' }, { value: 'true', label: 'Từ chối khách' }
-      ] },
-      { name: 'ketQua', label: 'Kết quả / lý do từ chối (bắt buộc)', type: 'textarea', required: true }
-    ],
-    onSubmit: async v => {
-      const ketQua = v.ketQua?.trim();
-      const rejected = v.tuChoi === 'true';
-      if (!ketQua) throw new Error('Vui lòng nhập kết quả hoặc lý do từ chối.');
-      if (ketQua.length > (rejected ? 500 : 1000)) throw new Error(`Nội dung tối đa ${rejected ? 500 : 1000} ký tự.`);
-      await window.bridge.call(rejected ? 'LICH_KIEM_TRA_TU_CHOI' : 'LICH_KIEM_TRA_HOAN_THANH',
-        rejected ? { lichId: id, lyDo: ketQua } : { lichId: id, ketQua });
-      toast('Đã ghi nhận kết quả.', 'ok');
-      await napLich();
-    }
-  });
-}
-
 function doiChieu(datLichId) {
   openModal({
     title: 'Đối chiếu CCCD / tài khoản',
@@ -158,22 +151,12 @@ function doiChieu(datLichId) {
   });
 }
 
-/** Chuyển yêu cầu thuê cho quản lý sau khi lễ tân ghi nhận khách xem phòng xong. */
+/** Chuyển yêu cầu thuê cho quản lý sau khi nhân viên ghi nhận khách xem phòng xong. */
 async function chuyenThue(datLichId) {
   if (!await confirmDialog('Khách đã xem phòng xong và đồng ý thuê phòng này?', 'Chuyển yêu cầu thuê cho quản lý')) return;
   try {
     await window.bridge.call('DAT_LICH_CHUYEN_THUE', { datLichId });
     toast('Đã chuyển yêu cầu cho quản lý.', 'ok');
-    await napLich();
-  } catch (err) { toast(err.message, 'err'); }
-}
-
-async function ganNv(id) {
-  const nhanVienId = Number(document.getElementById('nv-' + id)?.value);
-  if (!nhanVienId) { toast('Vui lòng chọn nhân viên.', 'err'); return; }
-  try {
-    await window.bridge.call('LICH_KIEM_TRA_GAN_NV', { lichId: id, nhanVienId });
-    toast('Đã phân công nhân viên.', 'ok');
     await napLich();
   } catch (err) { toast(err.message, 'err'); }
 }
@@ -198,6 +181,18 @@ document.addEventListener('DOMContentLoaded', () => {
   if (hoTen) document.getElementById('pname').textContent = hoTen;
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b =>
     b.addEventListener('click', () => loadLeTanTab(b.dataset.tab)));
+  document.getElementById('ltab-loc').addEventListener('click', event => {
+    const filter = event.target.closest('button[data-lich]');
+    if (filter) locLich(filter.dataset.lich);
+  });
+  document.addEventListener('click', event => {
+    if (!event.target.closest('#ltab-lich details')) {
+      document.querySelectorAll('#ltab-lich details[open]').forEach(details => { details.open = false; });
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') document.querySelectorAll('#ltab-lich details[open]').forEach(details => moNhanh(details.querySelector('summary')));
+  });
   loadLeTanTab('schedule');
-  startAutoRefresh(() => loadLeTanTab(_activeTab), 30000);
+  startAutoRefresh(() => _activeTab === 'incidents' ? napSuCo() : undefined, 30000);
 });

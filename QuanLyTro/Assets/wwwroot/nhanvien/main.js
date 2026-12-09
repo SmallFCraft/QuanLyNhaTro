@@ -9,7 +9,7 @@ function loadNhanVienTab(key) {
   document.getElementById('pane-incidents').hidden = key !== 'incidents';
   document.getElementById('pane-billing').hidden = key !== 'billing';
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
-  if (key === 'tasks') { document.getElementById('ptitle').textContent = 'Phòng phụ trách'; return napViec(); }
+  if (key === 'tasks') { document.getElementById('ptitle').textContent = 'Việc được giao'; return napViec(); }
   else if (key === 'incidents') return napSuCo();
   else if (key === 'billing') return loadInvoices();
 }
@@ -29,21 +29,45 @@ async function napViec() {
 function renderViec() {
   const el = document.getElementById('ntab-viec');
   if (!el) return;
-  const rooms = [...new Map(viecCache.map(v => [v.phongId, v])).values()];
   const cnt = document.getElementById('cnt-viec');
-  if (cnt) cnt.textContent = rooms.length;
-  const rows = rooms.map(v => `<tr>
-    <td>${esc(v.tenKhu)}</td><td><b>${esc(v.soPhong)}</b></td>
-    <td>Phụ trách kỹ thuật</td>
+  if (cnt) cnt.textContent = viecCache.length;
+  const labels = { DaDuyet: 'Chờ nhận việc', DangLam: 'Đang xem phòng', HoanThanh: 'Đã xem phòng', TuChoi: 'Đã từ chối' };
+  const rows = viecCache.map(v => `<tr>
+    <td>${esc(v.tenKhu)} / <b>${esc(v.soPhong)}</b></td>
+    <td>${esc(v.hoTen || '—')}${v.soDienThoai ? `<br>${esc(v.soDienThoai)}` : ''}</td>
+    <td>${esc(fmtDate(v.thoiGian))}</td><td>${esc(labels[v.trangThai] || v.trangThai || 'Phụ trách kỹ thuật')}</td>
+    <td>${esc(v.ketQua || '—')}</td><td>${v.trangThai === 'DaDuyet'
+      ? `<button type="button" class="btn btn-primary btn-sm" onclick="nhanViec(${Number(v.id)}, this)">Nhận việc dẫn xem</button>`
+      : v.trangThai === 'DangLam' ? `<button type="button" class="btn btn-primary btn-sm" onclick="hoanThanhViec(${Number(v.id)})">Ghi nhận kết quả</button>` : '—'}</td>
   </tr>`).join('');
+  el.innerHTML = `<div class="table-wrap"><table class="data-table">
+    <thead><tr>${['Phòng', 'Khách', 'Lịch hẹn', 'Trạng thái', 'Kết quả', 'Thao tác'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+    <tbody>${rows || '<tr><td colspan="6">Chưa có việc được quản lý phân công.</td></tr>'}</tbody></table></div>`;
+}
 
-  el.innerHTML = `
-    <div class="table-wrap">
-    <table class="data-table">
-      <thead><tr><th>Khu trọ</th><th>Phòng</th><th>Nhiệm vụ</th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="3">Chưa được phân công phòng phụ trách kỹ thuật.</td></tr>'}</tbody>
-    </table>
-    </div>`;
+async function nhanViec(lichId, button) {
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+  try {
+    await window.bridge.call('LICH_KIEM_TRA_NHAN_VIEC', { lichId });
+    toast('Đã nhận việc dẫn khách xem phòng.', 'ok');
+    await napViec();
+  } catch (err) { toast(err.message, 'err'); }
+  finally { if (button) button.disabled = false; }
+}
+
+function hoanThanhViec(lichId) {
+  openModal({ title: 'Ghi nhận kết quả buổi xem phòng', submitLabel: 'Lưu kết quả',
+    fields: [{ name: 'ketQua', label: 'Kết quả buổi xem', type: 'textarea', required: true, maxlength: 1000 }],
+    onSubmit: async values => {
+      const ketQua = values.ketQua?.trim();
+      if (!ketQua) throw new Error('Vui lòng nhập kết quả buổi xem.');
+      if (ketQua.length > 1000) throw new Error('Kết quả tối đa 1000 ký tự.');
+      await window.bridge.call('LICH_KIEM_TRA_HOAN_THANH', { lichId, ketQua });
+      toast('Đã ghi nhận kết quả.', 'ok');
+      await napViec();
+    }
+  });
 }
 
 async function napSuCo() {

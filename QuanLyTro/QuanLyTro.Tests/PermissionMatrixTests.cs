@@ -24,6 +24,23 @@ public class PermissionMatrixTests
     }
 
     [TestMethod]
+    public void QuanLy_CannotBeGrantedFinancialActions()
+    {
+        var supported = DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.QuanLy);
+        foreach (var action in new[]
+        {
+            ActionNames.CAU_HINH_LAY, ActionNames.PHONG_THEM, ActionNames.HopDongTao,
+            ActionNames.HopDongGiaHan, ActionNames.HopDongCapNhatDieuKhoan,
+            ActionNames.HopDongGhiNhanCoc, ActionNames.HopDongSinhQr,
+        })
+            Assert.IsFalse(supported.Contains(action), action);
+
+        foreach (var action in new[] { ActionNames.PHONG_CAP_NHAT, ActionNames.HopDongLayTatCa,
+            ActionNames.PhuLucCapNhat, ActionNames.DatLichXacNhan, ActionNames.LichKiemTraGanNv })
+            Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, action), action);
+    }
+
+    [TestMethod]
     public void NhanVien_CanManageAllElectricityWaterAndInvoices()
     {
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.PHONG_LAY_TAT_CA));
@@ -123,15 +140,22 @@ public class PermissionMatrixTests
     }
 
     [TestMethod]
-    public void Reception_OwnsViewingAndIdentity_ButNotContractsOrTechnicalUpdates()
+    public void Reception_OwnsApprovalAndIdentity_ButNotAssignmentOrViewingActions()
     {
-        foreach (var action in new[] { ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
+        foreach (var action in new[] { ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet,
             ActionNames.LichKiemTraTuChoi, ActionNames.DatLichXacNhan, ActionNames.DatLichChuyenThue })
             Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, action), action);
-        foreach (var action in new[] { ActionNames.DatLichXacNhan, ActionNames.DatLichChuyenThue, ActionNames.LichKiemTraTuChoi,
+        foreach (var action in new[] { ActionNames.LichKiemTraNhanVien, ActionNames.LichKiemTraGanNv,
             ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh })
-            Assert.IsFalse(DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.NhanVien).Contains(action), action);
+        {
+            Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, action), action);
+            Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, action), action);
+        }
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.LichKiemTraCuaToi));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.LichKiemTraNhanViec));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.LichKiemTraHoanThanh));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.LichKiemTraDuyet));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.NhanVien, ActionNames.DatLichChuyenThue));
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.HopDongTao));
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.LeTan, ActionNames.SuCoCapNhatTrangThai));
     }

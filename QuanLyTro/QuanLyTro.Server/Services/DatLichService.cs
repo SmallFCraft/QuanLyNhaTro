@@ -50,13 +50,13 @@ public sealed class DatLichService
             ?? throw new ValidationException("Thiếu thời gian xem phòng.");
         if (string.IsNullOrWhiteSpace(hoTen) || hoTen.Length > 100)
             throw new ValidationException("Họ tên không hợp lệ.");
-        if (soDienThoai.Length < 9 || soDienThoai.Length > 15 || !soDienThoai.All(char.IsAsciiDigit))
-            throw new ValidationException("Số điện thoại không hợp lệ.");
+        if (soDienThoai.Length is < 9 or > 10 || !soDienThoai.All(char.IsAsciiDigit))
+            throw new ValidationException("Số điện thoại phải gồm đúng 9 hoặc 10 chữ số.");
         if (!DateTime.TryParse(thoiGianStr, out var thoiGian))
             throw new ValidationException("Thời gian xem phòng không đúng định dạng.");
         if (thoiGian <= DateTime.Now)
             throw new ValidationException("Thời gian hẹn xem phòng phải ở tương lai.");
-        var email = Email.EmailAddress.Normalize(AccountService.GetString(data, "email"));
+        var email = Email.EmailAddress.NormalizeCom(AccountService.GetString(data, "email"));
         var phong = await _rooms.RoomByIdAsync(phongId) ?? throw new NotFoundOrDeniedException();
         if ((string)phong["trang_thai"]! != "Trong")
             throw new BusinessRuleException("Phòng không còn trống để đặt lịch xem.");
@@ -79,9 +79,11 @@ public sealed class DatLichService
 
     private const string BookingSelect = @"SELECT d.id AS dat_lich_id, l.id AS lich_id, d.phong_id, p.so_phong, k.ten_khu_tro AS ten_khu,
         d.thoi_gian, l.trang_thai, d.tai_khoan_id, d.chuyen_thue_luc, d.xac_nhan_boi,
-        d.ho_ten, d.so_dien_thoai, d.email, d.so_nguoi, h.id AS hop_dong_id, h.trang_thai AS hop_dong_trang_thai
+        d.ho_ten, d.so_dien_thoai, d.email, d.so_nguoi, l.nhan_vien_id, nv.ho_ten AS nhan_vien_ten,
+        h.id AS hop_dong_id, h.trang_thai AS hop_dong_trang_thai
         FROM dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id JOIN khu_tro k ON k.id=p.khu_tro_id
-        JOIN lich_kiem_tra l ON l.dat_lich_id=d.id LEFT JOIN hop_dong h ON h.dat_lich_id=d.id ";
+        JOIN lich_kiem_tra l ON l.dat_lich_id=d.id LEFT JOIN tai_khoan nv ON nv.id=l.nhan_vien_id
+        LEFT JOIN hop_dong h ON h.dat_lich_id=d.id";
 
     private static object MapBooking(Dictionary<string, object?> r) => new
     {
@@ -90,6 +92,8 @@ public sealed class DatLichService
         thoiGian = Convert.ToDateTime(r["thoi_gian"]).ToString("yyyy-MM-ddTHH:mm"),
         trangThai = (string)r["trang_thai"]!, hoTen = r["ho_ten"], soDienThoai = r["so_dien_thoai"], email = r["email"] as string,
         taiKhoanId = r["tai_khoan_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["tai_khoan_id"]),
+        nhanVienId = r["nhan_vien_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["nhan_vien_id"]),
+        nhanVienTen = r["nhan_vien_ten"] as string,
         daChuyenThue = r["chuyen_thue_luc"] is not (null or DBNull),
         daXacNhan = r["xac_nhan_boi"] is not (null or DBNull),
         hopDongId = r["hop_dong_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["hop_dong_id"]),
@@ -163,14 +167,14 @@ public sealed class DatLichService
     public async Task<object> ForwardAsync(SessionInfo session, JsonElement data)
     {
         RequireStaff(session);
-        // Chỉ chuyển khi lễ tân đã ghi nhận buổi xem phòng hoàn tất.
+        // Chỉ chuyển sau khi nhân viên ghi nhận buổi xem phòng hoàn tất.
         var n = await _repo.Db.ExecuteAsync(@"UPDATE dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id
             JOIN khu_tro k ON k.id=p.khu_tro_id
             JOIN lich_kiem_tra l ON l.dat_lich_id=d.id SET d.chuyen_thue_luc=NOW()
             WHERE d.id=@id AND l.trang_thai='HoanThanh' AND k.bi_ngung_hoat_dong=0
               AND d.chuyen_thue_luc IS NULL AND (@site IS NULL OR p.khu_tro_id=@site)",
             new { id = AccountService.GetInt(data, "datLichId"), site = session.VaiTro == VaiTroNguoiDung.QuanLy ? session.KhuTroId : null });
-        if (n == 0) throw new BusinessRuleException("Lễ tân cần ghi nhận khách xem phòng xong và khách đồng ý thuê trước khi chuyển; kiểm tra phạm vi hoặc yêu cầu đã chuyển.");
+        if (n == 0) throw new BusinessRuleException("Nhân viên cần ghi nhận khách xem phòng xong và khách đồng ý thuê trước khi chuyển; kiểm tra phạm vi hoặc yêu cầu đã chuyển.");
         return new { ok = true };
     }
 

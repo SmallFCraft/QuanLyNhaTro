@@ -41,6 +41,7 @@ public sealed class DeXuatService
         var loai = AccountService.GetString(data, "loai") ?? throw new ValidationException("Thiếu loại đề xuất.");
         if (loai == "XoaHoaDon")
         {
+            if (session.VaiTro == VaiTroNguoiDung.QuanLy) throw new NotFoundOrDeniedException();
             var hoaDonId = AccountService.GetOptionalInt(data, "hoaDonId")
                 ?? throw new ValidationException("Thiếu hóa đơn cần xóa.");
             var trangThai = await _db.ScalarT<string>("SELECT trang_thai FROM hoa_don WHERE id=@id", new { id = hoaDonId });

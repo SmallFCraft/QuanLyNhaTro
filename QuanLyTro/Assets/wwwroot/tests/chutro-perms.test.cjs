@@ -73,7 +73,7 @@ test('Đổi thứ tự ma trận trước và sau Lưu không mất bản nháp
 test('Mỗi nhóm có SVG trang trí và vẫn giữ tên nhóm bằng chữ', async () => {
   const { groups: { innerHTML: html } } = await openPerms();
   const summaries = [...html.matchAll(/<summary\b[^>]*>([\s\S]*?)<\/summary>/g)];
-  assert.equal(summaries.length, 13);
+  assert.equal(summaries.length, 14);
   for (const [, summary] of summaries) {
     assert.match(summary, /<svg class="perm-group-icon"[^>]*aria-hidden="true"/);
     assert.match(summary, /<path d="[^"]+"/);
@@ -93,7 +93,7 @@ test('Nhóm nghiệp vụ mặc định thu gọn và hiển thị đủ quyền
   const headings = [...html.matchAll(/class="perm-group-title">([^<]+)</g)].map(m => m[1].replaceAll('&amp;', '&'));
   assert.deepEqual(headings, ['Tài khoản & đăng nhập', 'Phân quyền & cấu hình', 'Khu trọ', 'Phòng', 'Khách thuê',
     'Hợp đồng & nhận phòng', 'Điện nước', 'Hóa đơn & đối soát', 'Đặt lịch & công việc',
-    'Tạm trú & lịch sử cư trú', 'Đề xuất', 'Sự cố', 'Báo cáo doanh thu']);
+    'Tạm trú & lịch sử cư trú', 'Đề xuất', 'Sự cố', 'Báo cáo doanh thu', 'Nhật ký']);
   assert.equal([...html.matchAll(/<details\b/g)].length, headings.length);
   assert.doesNotMatch(html, /<details\b[^>]*\b(?:open|name)\b/);
   assert.deepEqual([...html.matchAll(/data-code="([A-Z0-9_]+)"/g)].map(m => m[1]).sort(), [...codes].sort());

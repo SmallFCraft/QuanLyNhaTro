@@ -149,9 +149,16 @@ public class UiContractTests
     {
         var html = File.ReadAllText(Path.Combine(FindWwwroot(), "chutro", "index.html"));
         Assert.IsFalse(html.Contains("id=\"tab-utils\""));
-        StringAssert.Contains(html, "id=\"inv-create\"");
-        StringAssert.Contains(html, "id=\"inv-create-error\" role=\"alert\"");
-        foreach (var tab in new[] { "phong", "hop_dong", "hoa_don", "perms", "cai_dat" })
+        Assert.IsFalse(html.Contains("id=\"inv-create\""), "Modal hóa đơn thuộc shell Nhân viên");
+        Assert.IsFalse(html.Contains("id=\"inv-create-error\""), "Modal hóa đơn thuộc shell Nhân viên");
+        var staff = File.ReadAllText(Path.Combine(FindWwwroot(), "nhanvien", "index.html"));
+        StringAssert.Contains(staff, "data-tab=\"billing\"");
+        StringAssert.Contains(staff, "id=\"pane-billing\"");
+        StringAssert.Contains(staff, "id=\"tab-hoa_don\"");
+        StringAssert.Contains(staff, "id=\"inv-create\"");
+        StringAssert.Contains(staff, "role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"inv-create-title\"");
+        StringAssert.Contains(staff, "id=\"inv-create-error\" role=\"alert\"");
+        foreach (var tab in new[] { "phong", "hop_dong", "perms", "cai_dat" })
         {
             StringAssert.Contains(html, $"data-tab=\"{tab}\"", $"sidebar phải mở tab {tab}");
             StringAssert.Contains(html, $"id=\"tab-{tab}\"", $"thiếu pane tab-{tab}");
@@ -423,7 +430,7 @@ public class UiContractTests
         var root = FindWwwroot();
         var letAn = File.ReadAllText(Path.Combine(root, "letan", "main.js"));
         var nhanVien = File.ReadAllText(Path.Combine(root, "nhanvien", "main.js"));
-        StringAssert.Contains(letAn, "startAutoRefresh(() => loadLeTanTab(_activeTab)");
+        StringAssert.Contains(letAn, "startAutoRefresh(() => _activeTab === 'incidents' ? napSuCo() : undefined", "Lễ tân tự làm mới sự cố; lịch chỉ tải khi mở tab hoặc bấm Làm mới");
         StringAssert.Contains(nhanVien, "startAutoRefresh(() => loadNhanVienTab(_activeTab)");
     }
 

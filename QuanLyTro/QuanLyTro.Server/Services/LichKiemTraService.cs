@@ -6,12 +6,6 @@ using QuanLyTro.Shared.Models;
 
 namespace QuanLyTro.Server.Services;
 
-/// <summary>
-/// Nghiệp vụ lịch kiểm tra phòng (M5):
-/// - Lễ tân / Chủ trọ / Quản lý (scope khu): duyệt, từ chối, trực tiếp dẫn xem (nhận việc, ghi kết quả),
-///   từ chối khách sau buổi xem kèm lý do.
-/// - Nhân viên: chỉ đọc việc được giao (lưu trữ); tập trung xử lý sự cố kỹ thuật.
-/// </summary>
 public sealed class LichKiemTraService
 {
     private readonly LichKiemTraRepository _repo;
@@ -104,7 +98,7 @@ public sealed class LichKiemTraService
 
     public async Task<object> ListEmployeesAsync(SessionInfo session)
     {
-        RequireCoordinator(session);
+        RequireManager(session);
         var rows = await _repo.ListEmployeesAsync();
         return rows.Select(r => new
         {
@@ -117,7 +111,7 @@ public sealed class LichKiemTraService
 
     public async Task<object> AssignEmployeeAsync(SessionInfo session, JsonElement data)
     {
-        RequireCoordinator(session);
+        RequireManager(session);
         var lichId = AccountService.GetInt(data, "lichId");
         var nhanVienId = AccountService.GetInt(data, "nhanVienId");
 
@@ -125,8 +119,8 @@ public sealed class LichKiemTraService
         RequireRoomScope(session, row);
 
         var trangThai = (string)row["trang_thai"]!;
-        if (trangThai is not ("ChoDuyet" or "DaDuyet"))
-            throw new BusinessRuleException("Chỉ có thể gán nhân viên cho lịch chờ duyệt hoặc đã duyệt.");
+        if (trangThai != "DaDuyet")
+            throw new BusinessRuleException("Lễ tân cần duyệt lịch trước khi quản lý phân công nhân viên.");
 
         var nv = await _repo.GetEmployeeByIdAsync(nhanVienId)
             ?? throw new ValidationException("Nhân viên được chọn không hợp lệ.");
@@ -134,8 +128,6 @@ public sealed class LichKiemTraService
         var lktId = Convert.ToInt32(row["id"]);
         var result = await _repo.AssignEmployeeWithTransitionAsync(lktId, null, nhanVienId);
         if (result.Changed == 0) throw new BusinessRuleException("Không thể gán nhân viên cho lịch kiểm tra.");
-        if (result.PreviousStatus == "ChoDuyet" && result.Booking is not null)
-            _mail?.TryEnqueue(EmailTemplates.Approved(result.Booking));
 
         return new
         {
@@ -152,29 +144,22 @@ public sealed class LichKiemTraService
         if (session.VaiTro != VaiTroNguoiDung.NhanVien)
             throw new NotFoundOrDeniedException();
         var rows = await _repo.ListByEmployeeAsync(session.TaiKhoanId);
-        // Chỉ trả phòng phụ trách kỹ thuật; không gửi danh tính/kết quả buổi xem cho Nhân viên.
-        return rows.GroupBy(r => Convert.ToInt32(r["phong_id"])).Select(group => new
-        {
-            phongId = group.Key,
-            soPhong = (string)group.First()["so_phong"]!,
-            tenKhu = group.First()["ten_khu"] as string ?? "",
-        }).ToArray();
+        return rows.Select(r => MapDto(r, withEmail: false)).ToArray();
     }
 
-    /// <summary>Lễ tân (hoặc Chủ trọ/Quản lý) nhận dẫn khách xem phòng: DaDuyet → DangLam.</summary>
     public async Task<object> AcceptTaskAsync(SessionInfo session, JsonElement data)
     {
-        RequireCoordinator(session);
+        RequirePerformer(session);
         var lichId = AccountService.GetInt(data, "lichId");
         var row = await _repo.FindByIdOrDatLichAsync(lichId) ?? throw new NotFoundOrDeniedException();
-        RequireRoomScope(session, row);
+        RequireTaskScope(session, row);
 
         var trangThai = (string)row["trang_thai"]!;
         if (trangThai != "DaDuyet")
             throw new BusinessRuleException("Chỉ có thể nhận lịch đang ở trạng thái đã duyệt.");
 
         var lktId = Convert.ToInt32(row["id"]);
-        var n = await _repo.AcceptTaskAsync(lktId);
+        var n = await _repo.AcceptTaskAsync(lktId, session.VaiTro == VaiTroNguoiDung.NhanVien ? session.TaiKhoanId : null);
         if (n == 0) throw new BusinessRuleException("Không thể nhận việc.");
 
         return new
@@ -187,7 +172,7 @@ public sealed class LichKiemTraService
 
     public async Task<object> CompleteTaskAsync(SessionInfo session, JsonElement data)
     {
-        RequireCoordinator(session);
+        RequirePerformer(session);
         var lichId = AccountService.GetInt(data, "lichId");
         var ketQua = AccountService.GetString(data, "ketQua")?.Trim()
             ?? throw new ValidationException("Thiếu kết quả kiểm tra.");
@@ -197,14 +182,14 @@ public sealed class LichKiemTraService
             throw new ValidationException("Kết quả kiểm tra không được vượt quá 1000 ký tự.");
 
         var row = await _repo.FindByIdOrDatLichAsync(lichId) ?? throw new NotFoundOrDeniedException();
-        RequireRoomScope(session, row);
+        RequireTaskScope(session, row);
 
         var trangThai = (string)row["trang_thai"]!;
         if (trangThai != "DangLam")
             throw new BusinessRuleException("Phải nhận việc trước khi hoàn thành.");
 
         var lktId = Convert.ToInt32(row["id"]);
-        var n = await _repo.CompleteTaskAsync(lktId, ketQua);
+        var n = await _repo.CompleteTaskAsync(lktId, ketQua, session.VaiTro == VaiTroNguoiDung.NhanVien ? session.TaiKhoanId : null);
         if (n == 0) throw new BusinessRuleException("Không thể hoàn thành công việc.");
 
         return new
@@ -214,6 +199,26 @@ public sealed class LichKiemTraService
             trangThai = "HoanThanh",
             ketQua,
         };
+    }
+
+    private static void RequireManager(SessionInfo session)
+    {
+        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy) ||
+            session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId is null)
+            throw new NotFoundOrDeniedException();
+    }
+
+    private static void RequirePerformer(SessionInfo session)
+    {
+        if (session.VaiTro != VaiTroNguoiDung.NhanVien) RequireManager(session);
+    }
+
+    private static void RequireTaskScope(SessionInfo session, Dictionary<string, object?> row)
+    {
+        RequireRoomScope(session, row);
+        if (session.VaiTro == VaiTroNguoiDung.NhanVien &&
+            (row["nhan_vien_id"] is null or DBNull || Convert.ToInt32(row["nhan_vien_id"]) != session.TaiKhoanId))
+            throw new NotFoundOrDeniedException();
     }
 
     private static void RequireCoordinator(SessionInfo session)

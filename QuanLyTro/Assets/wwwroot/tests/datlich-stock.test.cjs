@@ -24,6 +24,7 @@ async function openPage(initial) {
         id, value: '', textContent: '', dataset: {}, disabled: false, hidden: /\bhidden(?:\s|>)/.test(tag),
         tagName: id === 'bookPhong' ? 'SELECT' : 'DIV',
         contains(el) { return el === this; },
+        before() {}, closest() { return { append() {} }; },
         addEventListener(type, handler) { this[type] = handler; },
         setAttribute(name, value) { attributes[name] = String(value); },
         getAttribute(name) { return attributes[name] ?? null; },
@@ -36,7 +37,7 @@ async function openPage(initial) {
     },
   };
   doc.getElementById('bookSdt');
-  doc.getElementById('bookEmail').value = 'guest@example.test';
+  doc.getElementById('bookEmail').value = 'guest@example.com';
   doc.getElementById('bookSoNguoi').value = '2';
   const page = { read: () => success(initial), book: () => success({}), lookup: () => success({}), lookups: [], loads: 0, elements, doc, listeners, timers, bookings };
   const ctx = { document: doc, requestAnimationFrame: setImmediate, setInterval: (tick, ms) => timers.push({ tick, ms }),
@@ -86,7 +87,7 @@ test('Số điện thoại sai định dạng được báo tại ô nhập trư
     e.bookSdt.value = invalid;
     await e.publicBookingForm.submit({ preventDefault() {} });
     assert.equal(p.bookings.length, 0);
-    assert.match(e.bookingFeedback.textContent, /số điện thoại.*9–15 chữ số/i);
+    assert.match(e.bookingFeedback.textContent, /số điện thoại.*9 hoặc 10 chữ số/i);
     assert.equal(p.doc.activeElement, e.bookSdt);
   }
   e.bookSdt.value = '0900123456';
@@ -339,4 +340,22 @@ test('Phản hồi đang bay không đổi select đang mở, không gửi phòn
   p.doc.hidden = false; p.read = () => success([room]);
   p.listeners.visibilitychange(); await settle();
   assert.deepEqual(ids(e), ['11']);
+});
+
+test('Booking rejects long phones, malformed email and past times without calling server', async () => {
+  const p = await openPage([room]), e = p.elements;
+  e.bookHoTen.value = 'Khách'; e.bookPhong.value = '11'; e.bookSdt.value = '0912345678';
+  for (const [id, value] of [['bookSdt', '12345678901'], ['bookEmail', 'a@example.vn'], ['bookEmail', 'a..b@example.com'], ['bookEmail', 'a@localhost'], ['bookEmail', 'a@example.com.evil'], ['bookThoiGian', '2000-01-01T09:00']]) {
+    const field = p.doc.getElementById(id), previous = field.value;
+    field.value = value;
+    await e.publicBookingForm.submit({ preventDefault() {} });
+    assert.equal(p.bookings.length, 0, value);
+    assert.equal(p.doc.activeElement, field);
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    field.value = previous;
+  }
+  e.bookSdt.value = '123456789';
+  await e.publicBookingForm.submit({ preventDefault() {} });
+  assert.equal(p.bookings.length, 1);
+  assert.equal(e.bookSdt.getAttribute('aria-invalid'), 'false');
 });

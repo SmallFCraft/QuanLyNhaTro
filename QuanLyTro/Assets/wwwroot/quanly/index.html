@@ -84,7 +84,6 @@
                   <input class="inp" id="room-search" aria-label="Tìm phòng" placeholder="Tìm phòng…" style="width:170px" oninput="renderManagerRooms()">
                   <select class="inp" id="room-trang_thai" aria-label="Trạng thái phòng" onchange="renderManagerRooms()"><option value="">Tất cả trạng thái</option><option value="Trong">Trống</option><option value="DaThue">Đang thuê</option><option value="BaoTri">Bảo trì</option></select>
                   <span class="spacer"></span>
-                  <button type="button" class="btn btn-outline btn-sm" id="btn-add-room" onclick="addManagerRoom()" hidden disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Thêm</button>
                   <button type="button" class="btn btn-outline btn-sm" id="btn-edit-room" onclick="editSelectedManagerRoom()" hidden disabled title="Chọn một phòng trong bảng để sửa"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg> Sửa</button>
                   <button type="button" class="btn btn-danger btn-sm" id="btn-del-room" onclick="deleteSelectedManagerRoom()" hidden disabled title="Chọn một phòng trong bảng để xóa"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg> Xóa</button>
                 </div>
@@ -92,9 +91,9 @@
                 <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách phòng">
                 <table class="tbl">
                   <thead>
-                    <tr><th>Mã số phòng</th><th class="num">Giá/tháng</th><th class="num">Sức chứa</th><th class="num">Đang ở</th><th>Trạng thái</th><th>Mô tả</th><th>Thao tác</th></tr>
+                    <tr><th>Mã số phòng</th><th class="num">Sức chứa</th><th class="num">Đang ở</th><th>Trạng thái</th><th>Mô tả</th><th>Thao tác</th></tr>
                   </thead>
-                  <tbody id="phong-body"><tr><td class="manager-table-state" colspan="7"><p role="status">Đang tải phòng…</p></td></tr></tbody>
+                  <tbody id="phong-body"><tr><td class="manager-table-state" colspan="6"><p role="status">Đang tải phòng…</p></td></tr></tbody>
                 </table>
                 <div class="tblfoot" id="phong-count">Đang tải…</div>
                 </div>
@@ -166,11 +165,11 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
-  <script src="../shared/js/ui.js?v=7"></script>
+  <script src="../shared/js/ui.js?v=8"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
   <script src="../shared/js/chrome.js?v=5"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
-  <script src="main.js?v=15"></script>
-  <script src="../shared/js/rental-workflow.js?v=6"></script>
+  <script src="main.js?v=16"></script>
+  <script src="../shared/js/rental-workflow.js?v=8"></script>
 </body>
 </html>

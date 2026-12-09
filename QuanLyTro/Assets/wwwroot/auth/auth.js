@@ -38,23 +38,23 @@ let emailRevision = 0;
 let resendAt = 0;
 let resendTimer;
 
-function registrationError(id, message) {
+function registrationError(id, message, focus = true) {
   showError('registerError', message);
   $(id).setAttribute('aria-describedby', ['regEmail', 'regSdt'].includes(id) ? `${id}Hint registerError` : 'registerError');
   $(id).setAttribute('aria-invalid', 'true');
   $(id).closest('.field').append($('registerError'));
   errorFields.registerError = $(id);
-  $(id).focus();
+  if (focus) $(id).focus();
 }
 
 function localDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function registrationData() {
+function registrationData(focus = true, fieldId = null) {
   const data = {
     HoTen: $('regHoTen').value.trim(), NgaySinh: $('regNgaySinh').value,
-    Cccd: $('regCccd').value.trim(), SoDienThoai: $('regSdt').value.trim().replace(/[ ().-]/g, '').replace(/^\+84/, '0'),
+    Cccd: $('regCccd').value.trim(), SoDienThoai: $('regSdt').value.trim(),
     QueQuan: $('regQueQuan').value.trim(),
     matKhau: $('regMatKhau').value, email: $('regEmail').value.trim()
   };
@@ -64,16 +64,17 @@ function registrationData() {
     [!/^\d{12}$/.test(data.Cccd), 'regCccd', 'Số CCCD phải gồm đúng 12 chữ số.'],
     [!data.NgaySinh, 'regNgaySinh', 'Vui lòng chọn ngày sinh.'],
     [!/^\d{4}-\d{2}-\d{2}$/.test(data.NgaySinh) || data.NgaySinh < '1000-01-01' || !Number.isFinite(Date.parse(data.NgaySinh)) || data.NgaySinh >= localDate(), 'regNgaySinh', 'Ngày sinh phải từ năm 1000 và là ngày trong quá khứ.'],
-    [!/^0(?:[35789][0-9]{8}|2[0-9]{9})$/.test(data.SoDienThoai), 'regSdt', 'Số điện thoại không hợp lệ: di động 10 số hoặc cố định 11 số, tính cả số 0 đầu.'],
+    [!/^[0-9]{9,10}$/.test(data.SoDienThoai), 'regSdt', 'Số điện thoại phải gồm đúng 9 hoặc 10 chữ số.'],
     [!data.QueQuan, 'regQueQuan', 'Vui lòng nhập quê quán.'],
     [data.QueQuan.length > 200, 'regQueQuan', 'Quê quán tối đa 200 ký tự.'],
     [!data.matKhau.trim(), 'regMatKhau', 'Mật khẩu không được chỉ có khoảng trắng.'],
     [data.matKhau.length > 200, 'regMatKhau', 'Mật khẩu tối đa 200 ký tự.'],
     [data.matKhau.length < 6, 'regMatKhau', 'Mật khẩu phải từ 6 ký tự trở lên.'],
-    [data.email.length > 254 || !/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/.test(data.email), 'regEmail', 'Vui lòng nhập một địa chỉ email hợp lệ.']
+    [!validateEmailCom(data.email), 'regEmail', 'Vui lòng nhập email hợp lệ có đuôi .com.']
   ];
-  const error = errors.find(([invalid]) => invalid);
-  if (error) { registrationError(error[1], error[2]); return null; }
+  const error = errors.find(([invalid, id]) => invalid && (!fieldId || id === fieldId));
+  if (error) { registrationError(error[1], error[2], focus); return null; }
+  if (fieldId && errorFields.registerError === $(fieldId)) showError('registerError');
   return { ...data, tenDangNhap: data.Cccd };
 }
 
@@ -194,6 +195,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('loginForm').addEventListener('submit', e => { e.preventDefault(); doLogin(); });
   $('formRegister').addEventListener('submit', e => { e.preventDefault(); doRegister(); });
   $('regEmail').addEventListener('input', changeRegistrationEmail);
+  for (const id of ['regEmail', 'regHoTen', 'regNgaySinh', 'regSdt', 'regCccd', 'regQueQuan', 'regMatKhau']) {
+    $(id).addEventListener('blur', () => registrationData(false, id));
+  }
   $('btnResendCode').addEventListener('click', sendRegistrationCode);
   $('btnChangeEmail').addEventListener('click', () => { changeRegistrationEmail(); $('regEmail').focus(); });
   // Giữ vị trí con trỏ khi loại ký tự khỏi giữa số CCCD.

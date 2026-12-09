@@ -11,7 +11,7 @@ function shell(role, call) {
     if (!elements.has(id)) elements.set(id, { id, hidden: false, textContent: '', innerHTML: '', value: '', classList: { toggle() {}, remove() {} } });
     return elements.get(id);
   };
-  const ctx = { document: { getElementById: get, querySelectorAll: () => [], addEventListener() {} }, window: { bridge: { call } }, esc: s => String(s ?? ''), toast() {}, console };
+  const ctx = { document: { getElementById: get, querySelectorAll: () => [], addEventListener() {} }, window: { bridge: { call } }, esc: s => String(s ?? ''), fmtDate: String, toast() {}, console };
   runInNewContext(source(`${role}/main.js`), ctx);
   return { ctx, get };
 }
@@ -53,27 +53,19 @@ test('Receptionist sees assigned employee, site, and can reject an approved appo
     ? [{ id: 7, soPhong: '101', tenKhu: 'Khu B', trangThai: 'DaDuyet', nhanVienId: 4, nhanVienTen: 'Người được giao', thoiGian: '2026-12-10T09:00:00' }]
     : [{ id: 4, hoTen: 'Người được giao', chuyenMon: 'KyThuat' }]);
   await ctx.napLich();
+  ctx.locLich('DaDuyet');
   const html = get('ltab-lich').innerHTML;
   assert.match(html, /Khu B/);
-  assert.match(html, /value="4" selected/);
+  assert.match(html, /Người được giao/);
   assert.match(html, /tuChoiLich\(7\)/);
-  assert.match(html, /<th>Thao tác<\/th>/);
-  assert.match(html, /<td><div class="table-actions">/);
+  assert.match(html, /<th[^>]*>Thao tác<\/th>/);
+  assert.doesNotMatch(html, /<select/);
 });
 
 test('Lễ tân dùng một bảng lịch, không gắn bảng tiếp nhận thuê riêng', () => {
   const html = source('letan/index.html');
   assert.doesNotMatch(html, /id="rental-workflow"|src="[^\"]*rental-workflow\.js/);
   assert.match(html, /id="ltab-lich"/);
-});
-
-test('Lễ tân không hiện ngoặc rỗng khi nhân viên chưa có chuyên môn', async () => {
-  const { ctx, get } = shell('letan', async action => action === 'LICH_KIEM_TRA_LAY'
-    ? [{ id: 7, soPhong: '101', tenKhu: 'Khu B', trangThai: 'DaDuyet', thoiGian: '2026-12-10T09:00:00' }]
-    : [{ id: 4, hoTen: 'Nhân viên mẫu', chuyenMon: '' }]);
-  await ctx.napLich();
-  assert.match(get('ltab-lich').innerHTML, /Nhân viên mẫu/);
-  assert.doesNotMatch(get('ltab-lich').innerHTML, /\(\s*\)/);
 });
 
 test('Lễ tân chỉ chuyển lịch đã xem xong và chưa chuyển, dùng ID đặt lịch không phải ID công việc', async () => {
@@ -91,6 +83,7 @@ test('Lễ tân chỉ chuyển lịch đã xem xong và chưa chuyển, dùng ID
     return [];
   });
   await ctx.napLich();
+  ctx.locLich('tong');
   const html = get('ltab-lich').innerHTML;
   const handlers = [...html.matchAll(/onclick="(chuyenThue\([^\"]+\))"/g)].map(m => m[1]);
   assert.equal(handlers.length, 1);
@@ -106,7 +99,7 @@ test('Lễ tân chỉ chuyển lịch đã xem xong và chưa chuyển, dùng ID
   assert.doesNotMatch(get('ltab-lich').innerHTML, /onclick="chuyenThue\(/);
 });
 
-test('Nhân viên chỉ thấy phòng phụ trách kỹ thuật, không thông tin khách hoặc nút dẫn xem', async () => {
+test('Nhân viên thấy từng lịch được giao, kể cả nhiều lịch cùng phòng', async () => {
   const { ctx, get } = shell('nhanvien', async () => [
     { id: 7, phongId: 9, trangThai: 'HoanThanh', hoTen: 'Khách riêng', soDienThoai: '0909999999', ketQua: 'Đồng ý thuê', tenKhu: 'Khu A', soPhong: '101' },
     { id: 8, phongId: 9, tenKhu: 'Khu A', soPhong: '101' }
@@ -115,19 +108,20 @@ test('Nhân viên chỉ thấy phòng phụ trách kỹ thuật, không thông t
   const html = get('ntab-viec').innerHTML;
   assert.match(html, /Khu A/);
   assert.match(html, /Phụ trách kỹ thuật/);
-  assert.doesNotMatch(html, /Khách riêng|0909999999|Đồng ý thuê|Đã xem phòng|onclick="(?:nhanViec|hoanThanhViec)/);
-  assert.equal(get('cnt-viec').textContent, 1);
+  assert.match(html, /Khách riêng|0909999999|Đồng ý thuê|Đã xem phòng/);
+  assert.doesNotMatch(html, /onclick="(?:nhanViec|hoanThanhViec)/);
+  assert.equal(get('cnt-viec').textContent, 2);
 });
 
-test('Lễ tân ghi kết quả hoặc từ chối khách; Nhân viên không còn sửa kết quả xem', async () => {
-  const { ctx } = shell('letan', async () => []);
+test('Nhân viên ghi kết quả buổi xem, lễ tân không còn thao tác này', async () => {
+  const { ctx } = shell('nhanvien', async () => []);
   let modal;
   ctx.openModal = value => { modal = value; };
   ctx.hoanThanhViec(7);
   const result = modal.fields.find(field => field.name === 'ketQua');
   assert.equal(result.type, 'textarea');
   assert.equal(result.required, true);
-  assert.equal(typeof shell('nhanvien', async () => []).ctx.hoanThanhViec, 'undefined');
+  assert.equal(typeof shell('letan', async () => []).ctx.hoanThanhViec, 'undefined');
 });
 
 test('Role shells enable shared icons and put the page heading before rental intake', () => {

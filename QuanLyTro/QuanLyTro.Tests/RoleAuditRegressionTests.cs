@@ -351,7 +351,7 @@ public class RoleAuditRegressionTests
         var mine = Data(await Call(ActionNames.PHAN_QUYEN_CUA_TOI, "audit-manager", new { }));
         Assert.IsFalse(mine.GetProperty("quyen").EnumerateArray().Any(a => a.GetString() == ActionNames.TAI_KHOAN_LAY_TAT_CA));
         var matrix = Data(await Call(ActionNames.PHAN_QUYEN_LAY_MA_TRAN, "audit-owner", new { }));
-        Assert.IsTrue(matrix.GetProperty("hieuLuc").EnumerateArray().Any(a =>
+        Assert.IsFalse(matrix.GetProperty("hieuLuc").EnumerateArray().Any(a =>
             a.GetProperty("vaiTro").GetString() == "QuanLy" && a.GetProperty("hanhDong").GetString() == ActionNames.TAI_KHOAN_LAY_TAT_CA));
         var ceiling = matrix.GetProperty("hoTro").EnumerateArray().Single(a => a.GetProperty("vaiTro").GetString() == "QuanLy").GetProperty("hanhDong");
         Assert.IsTrue(ceiling.EnumerateArray().Any(a => a.GetString() == ActionNames.PHONG_XOA));
@@ -467,7 +467,7 @@ public class RoleAuditRegressionTests
         Assert.AreEqual(6, supported.GetArrayLength());
         var manager = supported.EnumerateArray().Single(r => r.GetProperty("vaiTro").GetString() == "QuanLy")
             .GetProperty("hanhDong").EnumerateArray().Select(a => a.GetString()).ToArray();
-        CollectionAssert.Contains(manager, ActionNames.PHONG_THEM);
+        CollectionAssert.DoesNotContain(manager, ActionNames.PHONG_THEM);
         CollectionAssert.Contains(manager, ActionNames.PHONG_CAP_NHAT);
         CollectionAssert.Contains(manager, ActionNames.PHONG_XOA);
         CollectionAssert.DoesNotContain(manager, ActionNames.KHACH_THUE_XOA);

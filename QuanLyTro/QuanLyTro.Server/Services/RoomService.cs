@@ -31,7 +31,8 @@ public sealed class RoomService
             ? session.KhuTroId ?? throw new NotFoundOrDeniedException()
             : requested;
         var rows = await _repo.RoomsAsync(khuId);
-        return rows.Select(RoomDto).ToArray();
+        var includePrice = session.VaiTro != VaiTroNguoiDung.QuanLy;
+        return rows.Select(r => RoomDto(r, includePrice)).ToArray();
     }
 
     public async Task<object?> GetDetailAsync(SessionInfo session, JsonElement data)
@@ -42,7 +43,7 @@ public sealed class RoomService
         var khuId = Convert.ToInt32(room["khu_tro_id"]);
         if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId != khuId)
             throw new NotFoundOrDeniedException(); // ngoài scope: cùng thông báo như không tồn tại
-        return RoomDto(room);
+        return RoomDto(room, session.VaiTro != VaiTroNguoiDung.QuanLy);
     }
 
     public async Task<object> CreateAsync(SessionInfo session, JsonElement data)
@@ -95,7 +96,9 @@ public sealed class RoomService
         if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy))
             throw new NotFoundOrDeniedException();
 
-        var giaThue = GetDecimal(data, "giaThue");
+        if (session.VaiTro == VaiTroNguoiDung.QuanLy && data.TryGetProperty("giaThue", out _))
+            throw new NotFoundOrDeniedException();
+        decimal? giaThue = session.VaiTro == VaiTroNguoiDung.ChuTro ? GetDecimal(data, "giaThue") : null;
         var soNguoiToiDa = AccountService.GetInt(data, "soNguoiToiDa");
         if (giaThue <= 0) throw new ValidationException("Giá thuê phải lớn hơn 0.");
         var soCuTru = await _repo.CountResidentsAsync(id);
@@ -162,12 +165,12 @@ public sealed class RoomService
         throw new ValidationException($"Thiếu hoặc sai kiểu trường {name}.");
     }
 
-    private static object RoomDto(Dictionary<string, object?> r) => new
+    private static object RoomDto(Dictionary<string, object?> r, bool includePrice) => new
     {
         id = Convert.ToInt32(r["id"]),
         khuTroId = Convert.ToInt32(r["khu_tro_id"]),
         soPhong = (string)r["so_phong"]!,
-        giaThue = Convert.ToDecimal(r["gia_thue"]),
+        giaThue = includePrice ? Convert.ToDecimal(r["gia_thue"]) : (decimal?)null,
         soNguoiToiDa = Convert.ToInt32(r["so_nguoi_toi_da"]),
         trangThai = (string)r["trang_thai"]!,
         moTa = r["mo_ta"] as string,

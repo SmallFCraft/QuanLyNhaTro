@@ -43,7 +43,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   const managerButtons = [
-    ['btn-add-room', 'PHONG_THEM'],
     ['btn-edit-room', 'PHONG_CAP_NHAT', 'room'],
     ['btn-del-room', 'PHONG_XOA', 'room'],
   ];
@@ -224,7 +223,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     managerRooms = [];
     selectManagerRoom(null);
     set('phong-count', 'Đang tải…');
-    body.innerHTML = managerTableState(7, 'Đang tải phòng…');
+    body.innerHTML = managerTableState(6, 'Đang tải phòng…');
     try {
       const result = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
       if (request !== roomsRequest) return;
@@ -244,14 +243,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const cls = st === 'DaThue' ? 'rent' : st === 'BaoTri' ? 'warn' : 'avail';
         return `<tr data-id="${id}" class="${selectedRoomId === id ? 'sel' : ''}" onclick="selectManagerRoom(${id})">
           <td><button type="button" class="manager-row-choice" aria-pressed="${selectedRoomId === id}" onclick="event.stopPropagation();selectManagerRoom(${id})">${esc(r.soPhong ?? r.so_phong ?? '')}</button></td>
-          <td class="num">${fmtMoney(r.giaThue ?? r.gia_thue)}</td>
           <td class="num">${esc(r.soNguoiToiDa ?? r.so_nguoi_toi_da ?? '')}</td>
           <td class="num">${esc(r.soNguoiHienTai ?? 0)}/${esc(r.soNguoiToiDa ?? '')}</td>
           <td><span class="tag ${cls}">${label}</span></td>
           <td>${esc(r.moTa ?? r.mo_ta ?? '')}</td>
           <td>${managerCan('PHONG_CAP_NHAT') ? `<button type="button" class="btn btn-outline btn-sm" aria-label="Sửa phòng ${esc(r.soPhong ?? r.so_phong ?? '')}" onclick="event.stopPropagation();editSelectedManagerRoom(${id})">${editIcon}</button>` : '—'}</td>
         </tr>`;
-      }).join('') || managerTableState(7, q || filter
+      }).join('') || managerTableState(6, q || filter
         ? 'Không có phòng phù hợp với bộ lọc. Hãy đổi từ khóa hoặc trạng thái.'
         : 'Chưa có phòng nào trong khu được gán.');
       const count = document.getElementById('phong-count');
@@ -262,43 +260,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       managerRooms = [];
       selectedRoomId = null;
       selectManagerRoom(null);
-      await showManagerLoadError(e, body, 7, 'phong-count', 'renderManagerRooms', () => request === roomsRequest);
+      await showManagerLoadError(e, body, 6, 'phong-count', 'renderManagerRooms', () => request === roomsRequest);
     }
   }
 
   function managerRoomValues(v) {
     const soPhong = String(v.soPhong ?? '').trim();
-    const giaThue = Number(v.giaThue);
     const soNguoiToiDa = Number(v.soNguoiToiDa);
     if (!soPhong) throw Error('Vui lòng nhập mã số phòng.');
-    if (!Number.isFinite(giaThue) || giaThue <= 0) throw Error('Giá thuê phải là số lớn hơn 0.');
     if (!Number.isInteger(soNguoiToiDa) || soNguoiToiDa <= 0 || soNguoiToiDa > 2147483647)
       throw Error('Sức chứa phải là số nguyên dương hợp lệ.');
-    return { soPhong, giaThue, soNguoiToiDa, moTa: String(v.moTa ?? '').trim() };
+    return { soPhong, soNguoiToiDa, moTa: String(v.moTa ?? '').trim() };
   }
 
   function managerRoomFields(room) {
     return [
       { name: 'soPhong', label: 'Mã số phòng', value: room?.soPhong ?? room?.so_phong ?? '', required: true },
-      { name: 'giaThue', label: 'Giá thuê (đ)', type: 'number', value: room?.giaThue ?? room?.gia_thue ?? '', required: true },
       { name: 'soNguoiToiDa', label: 'Sức chứa', type: 'number', value: room?.soNguoiToiDa ?? room?.so_nguoi_toi_da ?? 2, required: true },
       { name: 'moTa', label: 'Mô tả', type: 'textarea', value: room?.moTa ?? room?.mo_ta ?? '' },
     ];
-  }
-
-  function addManagerRoom() {
-    const khuTroId = managerSiteId();
-    if (!managerCan('PHONG_THEM') || !khuTroId) { UIChrome.showToast('Cần quyền thêm phòng và khu được phân công.'); return; }
-    openModal({
-      title: 'Thêm phòng trong khu được phân công', fields: managerRoomFields(),
-      onSubmit: async v => {
-        if (!managerCan('PHONG_THEM') || managerSiteId() !== khuTroId) throw Error('Quyền thao tác hoặc khu phụ trách đã thay đổi.');
-        await window.bridge.call('PHONG_THEM', { khuTroId, ...managerRoomValues(v) });
-        UIChrome.showToast('Đã thêm phòng.');
-        selectManagerRoom(null);
-        await renderManagerRooms();
-      },
-    });
   }
 
   function editSelectedManagerRoom(roomId) {
@@ -527,7 +507,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
   Object.assign(window, { renderManagerRooms, renderManagerTenants, openManagerTenantDocs, editSelectedManagerRoom, selectManagerRoom,
-    resetTenantPasswordUI, addManagerRoom, deleteSelectedManagerRoom, selectManagerTenant,
+    resetTenantPasswordUI, deleteSelectedManagerRoom, selectManagerTenant,
     editSelectedManagerTenant, moveSelectedManagerTenant, checkoutSelectedManagerTenant, updateManagerTenantTamTru });
   syncManagerButtons();
   await loadManagerPermissions();

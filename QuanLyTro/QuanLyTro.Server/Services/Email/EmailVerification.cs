@@ -19,7 +19,7 @@ public sealed class EmailVerification(IEmailSender sender, TimeProvider? clock =
 
     public async Task<EmailChallenge> RequestCodeAsync(string email)
     {
-        email = EmailAddress.Normalize(email);
+        email = EmailAddress.NormalizeCom(email);
         lock (_gate)
         {
             var now = _clock.GetUtcNow();

@@ -224,6 +224,19 @@ public sealed class HopDongService
             khu = session.KhuTroId;
         }
         var rows = await _repo.GetAllAsync(khu);
+        if (session.VaiTro == VaiTroNguoiDung.QuanLy)
+            return rows.Select(r => new
+            {
+                id = Convert.ToInt32(r["id"]),
+                phongId = Convert.ToInt32(r["phong_id"]),
+                nguoiDaiDienId = Convert.ToInt32(r["nguoi_dai_dien_id"]),
+                tenNguoiDaiDien = (string)r["ten_nguoi_dai_dien"]!,
+                soPhong = (string)r["so_phong"]!,
+                ngayBatDau = Convert.ToDateTime(r["ngay_bat_dau"]).ToString("yyyy-MM-dd"),
+                ngayKetThuc = Convert.ToDateTime(r["ngay_ket_thuc"]).ToString("yyyy-MM-dd"),
+                soNguoi = Convert.ToInt32(r["so_nguoi"]),
+                trangThai = (string)r["trang_thai"]!,
+            }).ToArray();
         var result = new List<object>();
         foreach (var r in rows)
         {
@@ -272,7 +285,7 @@ public sealed class HopDongService
         var hopDong = await LayTheoQuyenAsync(session, AccountService.GetInt(data, "hopDongId"));
         var hopDongId = Convert.ToInt32(hopDong["id"]);
         var phuLucs = await _repo.PhuLucByHopDongAsync(hopDongId);
-        var rows = phuLucs.Select(r => (
+        var rows = phuLucs.Where(r => session.VaiTro != VaiTroNguoiDung.QuanLy || (string)r["loai"]! == "ThemNguoi").Select(r => (
             id: Convert.ToInt32(r["id"]),
             loai: (string)r["loai"]!,
             noiDung: (string)r["noi_dung"]!,

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   
   <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=4" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=5" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head><body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -44,10 +44,19 @@
             </header>
             <main class="content">
               <section id="pane-schedule">
-                <div class="page-header"><div><h1 class="page-title" id="ptitle">Lịch kiểm tra phòng</h1><p class="page-subtitle">Lễ tân trực tiếp dẫn xem và ghi kết quả; nhân viên được phân công phụ trách phòng.</p></div></div>
-                <div class="card">
-                  <div class="card-header"><h2 class="card-title">Lịch kiểm tra phòng <span class="pill pill-gray pill-nodot" id="cnt-lich">0</span></h2></div>
-                  <div id="ltab-lich"><p class="helper-text">Đang tải lịch kiểm tra…</p></div>
+                <div class="page-header">
+                  <div><h1 class="page-title" id="ptitle">Lịch kiểm tra phòng</h1><p class="page-subtitle" role="status">Cần xử lý: <strong id="cnt-lich">—</strong></p></div>
+                  <button type="button" class="btn btn-secondary" id="refresh-lich" onclick="napLich()">Làm mới</button>
+                </div>
+                <div class="schedule-list">
+                  <div id="ltab-loc" role="group" aria-label="Lọc lịch">
+                    <button type="button" class="btn btn-sm" data-lich="can" aria-pressed="true">Cần xử lý</button>
+                    <button type="button" class="btn btn-sm" data-lich="tong" aria-pressed="false">Tất cả</button>
+                    <button type="button" class="btn btn-sm" data-lich="ChoDuyet" aria-pressed="false">Chờ duyệt</button>
+                    <button type="button" class="btn btn-sm" data-lich="DaDuyet" aria-pressed="false">Đã duyệt</button>
+                    <button type="button" class="btn btn-sm" data-lich="DangLam" aria-pressed="false">Đang xem</button>
+                  </div>
+                  <div id="ltab-lich"><p class="lich-message" role="status">Đang tải lịch kiểm tra…</p></div>
                 </div>
               </section>
               <section id="pane-incidents" hidden>
@@ -69,8 +78,8 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
-  <script src="../shared/js/ui.js?v=7"></script>
+  <script src="../shared/js/ui.js?v=8"></script>
   <script src="../shared/js/chrome.js?v=4"></script>
-  <script src="main.js?v=10"></script>
+  <script src="main.js?v=12"></script>
 </body>
 </html>

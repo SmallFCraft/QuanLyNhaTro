@@ -38,6 +38,7 @@ function authEnv() {
     window: { bridge: { call: async (action, data) => { calls.push({ action, data }); return action === 'KHACH_THUE_GUI_MA_EMAIL' ? { yeuCauId: 'test-challenge', hetHanSauGiay: 600, guiLaiSauGiay: 60 } : { soLichDaGan: 2 }; } } },
     UIChrome: { openModal: (title, body) => { modal = { title, body }; } },
   };
+  runInNewContext(readFileSync(join(root, 'shared/js/ui.js'), 'utf8'), ctx);
   runInNewContext(readFileSync(join(root, 'auth/auth.js'), 'utf8'), ctx);
   ready();
   el('regHoTen').value = 'Khách thử nghiệm';
@@ -46,7 +47,7 @@ function authEnv() {
   el('regSdt').value = '0912345678';
   el('regQueQuan').value = 'Đà Nẵng';
   el('regMatKhau').value = 'fixture-only';
-  el('regEmail').value = 'guest@example.test';
+  el('regEmail').value = 'guest@example.com';
   return { el, calls, register: ctx.doRegister, get modal() { return modal; } };
 }
 
@@ -62,18 +63,18 @@ test('Ô điện thoại giữ nguyên số quốc tế khi nhập để kiểm 
 
 test('Không gửi yêu cầu đăng ký nếu số điện thoại không hợp lệ', async () => {
   const { el, calls, register } = authEnv();
-  for (const invalid of ['09123456789', '091234567', '0241234567', '01234567891', '1234567890', '+840912345678', '+0912345678', '09+12345678', '', '0123456789012345']) {
+  for (const invalid of ['09123456789', '12345678', '01234567891', '+840912345678', '+0912345678', '09+12345678', '', '0123456789012345', '１２３４５６７８９']) {
     el('regSdt').value = invalid;
     await register();
     assert.equal(calls.length, 0, invalid);
-    assert.match(el('registerError').textContent, /di động.*10.*cố định.*11/i);
+    assert.match(el('registerError').textContent, /9.*10.*chữ số/i);
   }
 });
 
-test('Đăng ký gửi cùng số nội địa dù nhập số di động hoặc số bàn bằng +84', async () => {
+test('Đăng ký giữ nguyên số gồm 9 hoặc 10 chữ số', async () => {
   for (const [input, expected] of [
-    ['+84 912 345 678', '0912345678'], ['02438765432', '02438765432'],
-    ['+84 (24) 3876-5432', '02438765432'], ['+842363456789', '02363456789'],
+    ['0912345678', '0912345678'], ['123456789', '123456789'],
+    ['0241234567', '0241234567'], ['1234567890', '1234567890'],
   ]) {
     const auth = authEnv();
     const phone = auth.el('regSdt');
@@ -111,7 +112,7 @@ test('Đăng ký giữ số 0 đầu và không nhắc tới mã QR/PIN khi thà
   auth.el('regMaXacMinh').value = ' 001234 ';
   await auth.register();
   assert.equal(auth.calls[1].data.maXacMinh, '001234');
-  assert.equal(auth.calls[1].data.email, 'guest@example.test');
+  assert.equal(auth.calls[1].data.email, 'guest@example.com');
   assert.match(auth.modal.body, /2 lịch/);
 });
  test('Ô đăng ký và đăng nhập khai báo đúng kiểu và giới hạn độ dài cột dữ liệu', () => {
@@ -120,7 +121,7 @@ test('Đăng ký giữ số 0 đầu và không nhắc tới mã QR/PIN khi thà
   assert.match(input('loginUsername'), /maxlength="254"/);
   assert.match(input('loginPassword'), /maxlength="200"/);
   assert.match(input('regHoTen'), /maxlength="100"/);
-  assert.match(input('regSdt'), /maxlength="20"/);
+  assert.match(input('regSdt'), /maxlength="10"/);
   assert.match(input('regSdt'), /inputmode="tel"/);
   assert.match(input('regSdt'), /aria-describedby="regSdtHint registerError"/);
   assert.match(input('regQueQuan'), /maxlength="200"/);
@@ -155,7 +156,7 @@ test('Ô CCCD chỉ nhận chữ số khi nhập', () => {
 test('Đổi email hủy yêu cầu xác minh mà giữ thông tin đã nhập', async () => {
   const auth = authEnv();
   await auth.register();
-  auth.el('regEmail').value = 'other@example.test';
+  auth.el('regEmail').value = 'other@example.com';
   auth.el('regEmail').listeners.input();
   assert.equal(auth.el('regVerification').hidden, true);
   assert.equal(auth.el('regMatKhau').value, 'fixture-only');

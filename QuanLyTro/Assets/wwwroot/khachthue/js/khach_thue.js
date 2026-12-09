@@ -110,7 +110,7 @@ async function openTenantBooking() {
         options: rooms.map(room => ({ value: room.phongId, label: `${room.tenKhu} / ${room.soPhong} · ${fmtMoney(room.giaThue)} đ/tháng` })) },
       { name: 'soNguoi', label: 'Số người dự kiến', type: 'number', value: '1', min: 1, max: 1, required: true },
       { name: 'hoTen', label: 'Họ tên liên hệ', required: true, maxlength: 100 },
-      { name: 'soDienThoai', label: 'Số điện thoại liên hệ', type: 'tel', required: true, maxlength: 15 },
+      { name: 'soDienThoai', label: 'Số điện thoại liên hệ', type: 'tel', required: true, maxlength: 10 },
       { name: 'email', label: 'Email *', type: 'email', required: true, value: profile?.email || '' },
       { name: 'thoiGian', label: 'Thời gian hẹn xem', type: 'datetime-local', required: true }
     ], onSubmit: async values => {
@@ -120,8 +120,13 @@ async function openTenantBooking() {
       const soNguoi = Number(values.soNguoi);
       if (!Number.isInteger(soNguoi) || soNguoi < 1 || soNguoi > (room.soNguoiToiDa || 1)) throw new Error('Số người phải từ 1 đến sức chứa phòng.');
       const email = (values.email || '').trim();
-      if (!email || email.length > 254 || !/^[^\s@<>;,]+@[^\s@<>;,]+$/.test(email) || /[^\x21-\x7e]/.test(email)) throw new Error('Vui lòng nhập một địa chỉ email hợp lệ.');
-      await window.bridge.call('KHACH_THUE_DAT_LICH', { email, soNguoi, phongId, hoTen: values.hoTen.trim(), soDienThoai: values.soDienThoai, thoiGian: values.thoiGian });
+      if (!validateEmailCom(email)) throw new Error('Vui lòng nhập email hợp lệ có đuôi .com.');
+      const hoTen = String(values.hoTen || '').trim();
+      const soDienThoai = String(values.soDienThoai || '').trim();
+      if (!hoTen || hoTen.length > 100) throw new Error('Họ tên phải từ 1 đến 100 ký tự.');
+      if (!/^[0-9]{9,10}$/.test(soDienThoai)) throw new Error('Số điện thoại phải gồm đúng 9 hoặc 10 chữ số.');
+      if (!Number.isFinite(Date.parse(values.thoiGian)) || new Date(values.thoiGian) <= new Date()) throw new Error('Thời gian hẹn xem phòng phải ở tương lai.');
+      await window.bridge.call('KHACH_THUE_DAT_LICH', { email, soNguoi, phongId, hoTen, soDienThoai, thoiGian: values.thoiGian });
       toast('Đã gửi lịch xem phòng. Bạn có thể theo dõi lịch ngay bên dưới.', 'ok');
       await loadTenantOnboarding();
     } });

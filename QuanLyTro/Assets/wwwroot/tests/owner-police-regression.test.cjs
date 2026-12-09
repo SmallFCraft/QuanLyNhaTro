@@ -6,7 +6,10 @@ const { runInNewContext } = require('node:vm');
 
 const wwwroot = join(__dirname, '..');
 const ownerHtml = readFileSync(join(wwwroot, 'chutro', 'index.html'), 'utf8');
+const staffHtml = readFileSync(join(wwwroot, 'nhanvien', 'index.html'), 'utf8');
 const ownerJs = readFileSync(join(wwwroot, 'chutro', 'js', 'main.js'), 'utf8');
+const staffJs = readFileSync(join(wwwroot, 'chutro', 'js', 'utils.js'), 'utf8') + '\n' + readFileSync(join(wwwroot, 'nhanvien', 'main.js'), 'utf8');
+const policeMainJs = readFileSync(join(wwwroot, 'congan', 'js', 'main.js'), 'utf8');
 const residenceJs = readFileSync(join(wwwroot, 'congan', 'js', 'residence.js'), 'utf8');
 const policeHtml = readFileSync(join(wwwroot, 'congan', 'index.html'), 'utf8');
 const tagOf = (html, id) => [...html.matchAll(/<(\w+)\b[^>]*>/g)].map(([t]) => t).find(t => t.includes(`id="${id}"`)) || '';
@@ -21,25 +24,30 @@ test('Chủ trọ quản lý nhân viên và người thuê chung một trang T�
 
 test('Kỳ cước dùng input tháng gốc và mặc định là tháng hiện tại của máy', () => {
   for (const id of ['inv-month']) {
-    const tag = tagOf(ownerHtml, id);
+    const tag = tagOf(staffHtml, id);
     assert.match(tag, /^<input\b/, `${id} phải là input tháng`);
     assert.match(tag, /type="month"/, `${id} phải dùng type="month"`);
     assert.doesNotMatch(tag, /<option>/);
   }
 
-  const els = {
-    'inv-month': { value: '' },
-  };
-  const ctx = { document: { addEventListener() {}, getElementById: id => els[id] ?? null } };
-  runInNewContext(ownerJs, ctx);
   const now = new Date();
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  ctx.initBillingMonths();
-  assert.equal(els['inv-month'].value, thisMonth);
-
-  els['inv-month'].value = '2025-01';
-  ctx.initBillingMonths();
-  assert.equal(els['inv-month'].value, '2025-01', 'Không được ghi đè kỳ người dùng đã chọn');
+  for (const initialMonth of ['', '2025-01']) {
+    const els = { 'inv-month': { value: initialMonth } };
+    let initialize;
+    const ctx = {
+      document: {
+        addEventListener(type, callback) { if (type === 'DOMContentLoaded') initialize = callback; },
+        getElementById: id => els[id] ??= { addEventListener() {} },
+        querySelectorAll: () => [],
+      },
+      window: { location: { search: '' }, bridge: { call: async () => [] } },
+      URLSearchParams, startAutoRefresh() {},
+    };
+    runInNewContext(staffJs, ctx);
+    initialize();
+    assert.equal(els['inv-month'].value, initialMonth || thisMonth, 'Khởi tạo tháng hiện tại, giữ kỳ người dùng đã chọn');
+  }
 });
 
 function loadResidence({ status = 'all', room = '', cache }) {
@@ -49,8 +57,9 @@ function loadResidence({ status = 'all', room = '', cache }) {
     'p-res-room-filter': { value: room },
   };
   const ctx = {
-    policeCache: cache,
+    cache,
     document: {
+      addEventListener() {},
       getElementById: id => els[id] ?? null,
       querySelector: selector => selector.endsWith('tbody') ? body : foot,
       createElement: () => ({ set href(v) { captured.href = v; }, get href() { return captured.href; }, set download(v) { captured.filename = v; }, click() {} }),
@@ -62,7 +71,7 @@ function loadResidence({ status = 'all', room = '', cache }) {
     fmtDateOnly: iso => String(iso).slice(8, 10) + '/' + String(iso).slice(5, 7) + '/' + String(iso).slice(0, 4),
     toast: (msg, kind) => { captured.toast = msg; captured.kind = kind; },
   };
-  runInNewContext(residenceJs, ctx);
+  runInNewContext(policeMainJs + '\npoliceCache = cache;\n' + residenceJs, ctx);
   return { ctx, captured, els, body, foot };
 }
 
@@ -116,8 +125,8 @@ test('Xuất Đã đăng ký khớp bộ lọc phòng và trạng thái trên b�
 test('Xuất "Tất cả" ghi đúng trạng thái từng dòng, tên file trung tính và escape CSV', async () => {
   const { ctx, captured } = loadResidence({ status: 'all', cache });
   await ctx.exportResidence();
-  assert.match(captured.csv, /"Trần Văn B","05\/05\/1995","901","Đà Nẵng, ""QA""","P101","Đã đăng ký"/);
-  assert.match(captured.csv, /"Ngô Thị E","06\/06\/1996","902","Quảng Nam","P102","Chưa đăng ký"/);
+  assert.match(captured.csv, /"Trần Văn B","05\/05\/1995","901","Đà Nẵng, ""QA""","P101","","Đã đăng ký","","Chưa có hợp đồng"/);
+  assert.match(captured.csv, /"Ngô Thị E","06\/06\/1996","902","Quảng Nam","P102","","Chưa đăng ký","","Chưa có hợp đồng"/);
   assert.doesNotMatch(captured.href, /^https?:/);
   assert.match(captured.filename, /^TamTru_\d{4}-\d{2}-\d{2}\.csv$/);
   assert.match(captured.toast, /Đã xuất 2 công dân ra file CSV$/);

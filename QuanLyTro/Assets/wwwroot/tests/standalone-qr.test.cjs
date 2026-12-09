@@ -45,7 +45,7 @@ test('Các shell không tải font và thư viện từ CDN ngoài', () => {
   for (const name of ['auth', 'chutro', 'congan', 'khachthue', 'letan', 'nhanvien', 'quanly']) {
     const html = read(`${name}/index.html`);
     assert.doesNotMatch(html, /https:\/\/(?:fonts\.(?:googleapis|gstatic)\.com|cdn\.jsdelivr\.net)/, name);
-    assert.match(html, /base\.css\?v=4/, name);
+    assert.match(html, /base\.css\?v=(?:4|5)/, name);
   }
   assert.match(read('shared/css/base.css'), /@font-face[\s\S]*BeVietnamPro-Regular\.ttf/);
   assert.match(read('preview_all.html'), /src="shared\/js\/vendor\/chart\.umd\.min\.js/);

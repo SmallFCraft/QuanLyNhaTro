@@ -156,7 +156,7 @@ public class DatLichLuuTruTests
     }
 
     [TestMethod]
-    public async Task LuongLichKiemTra_Duyet_GanKyThuat_LeTanDanXem_LuuKetQuaDung()
+    public async Task LuongLichKiemTra_LeTanDuyet_ChuTroGan_NhanVienDanXem()
     {
         var datLich = await Call(ActionNames.KhachThueDatLich, null, new
         {
@@ -174,35 +174,33 @@ public class DatLichLuuTruTests
         var stSauDuyet = await _db.ScalarT<string>("SELECT trang_thai FROM lich_kiem_tra WHERE id = @id", new { id = lichId });
         Assert.AreEqual("DaDuyet", stSauDuyet);
 
-        // 2. Lễ tân lấy danh sách nhân viên và gán việc
-        var dsNv = await Call(ActionNames.LichKiemTraNhanVien, _leTanToken, new { });
+        // 2. Chủ trọ phân công nhân viên sau khi lễ tân duyệt.
+        var dsNv = await Call(ActionNames.LichKiemTraNhanVien, _chuTroToken, new { });
         Assert.IsTrue(dsNv.Success, dsNv.Message);
         StringAssert.Contains(Raw(dsNv), "DonPhong");
 
-        var gan = await Call(ActionNames.LichKiemTraGanNv, _leTanToken, new
+        var gan = await Call(ActionNames.LichKiemTraGanNv, _chuTroToken, new
         {
             lichId,
             nhanVienId = _nhanVienId,
         });
         Assert.IsTrue(gan.Success, gan.Message);
 
-        // 3. Nhân viên vẫn thấy phòng phụ trách kỹ thuật nhưng không còn dẫn khách xem
+        // 3. Nhân viên thấy lịch được giao.
         var cuaToi = await Call(ActionNames.LichKiemTraCuaToi, _nhanVienToken, new { });
         Assert.IsTrue(cuaToi.Success, cuaToi.Message);
         StringAssert.Contains(Raw(cuaToi), "phongId");
-        Assert.IsFalse(Raw(cuaToi).Contains("Tran Thi Xem Phong"), "Nhân viên chỉ đọc phòng phụ trách kỹ thuật.");
-        Assert.IsFalse((await Call(ActionNames.LichKiemTraNhanViec, _nhanVienToken, new { lichId })).Success,
-            "Nhân viên không còn nhận lịch dẫn khách xem phòng.");
+        StringAssert.Contains(Raw(cuaToi), "Tran Thi Xem Phong");
+        Assert.IsFalse((await Call(ActionNames.LichKiemTraNhanViec, _leTanToken, new { lichId })).Success);
 
-        // 4. Lễ tân trực tiếp dẫn xem -> DangLam
-        var nhanViec = await Call(ActionNames.LichKiemTraNhanViec, _leTanToken, new { lichId });
+        var nhanViec = await Call(ActionNames.LichKiemTraNhanViec, _nhanVienToken, new { lichId });
         Assert.IsTrue(nhanViec.Success, nhanViec.Message);
         var stDangLam = await _db.ScalarT<string>("SELECT trang_thai FROM lich_kiem_tra WHERE id = @id", new { id = lichId });
         Assert.AreEqual("DangLam", stDangLam);
 
-        // 5. Lễ tân ghi kết quả -> HoanThanh + ketQua lưu đúng
+        // 5. Nhân viên ghi kết quả -> HoanThanh + ketQua lưu đúng
         const string ketQuaKiemTra = "Da don phong sach se, khach dong y dat coc";
-        var hoanThanh = await Call(ActionNames.LichKiemTraHoanThanh, _leTanToken, new
+        var hoanThanh = await Call(ActionNames.LichKiemTraHoanThanh, _nhanVienToken, new
         {
             lichId,
             ketQua = ketQuaKiemTra,
@@ -332,25 +330,58 @@ public class DatLichLuuTruTests
     }
 
     [TestMethod]
-    public async Task CapNhatHaiBang_LoiBuocHaiRollbackBuocMot()
+    public async Task LegacyBookingStatus_MigratesWithoutLosingBookings_AndCanBeViewed()
     {
         var booking = await new QuanLyTro.Server.Repositories.DatLichRepository(_db)
-            .CreateBookingAsync(_phongTrongId, "Rollback", "0903333333", DateTime.Now.AddDays(1));
+            .CreateBookingAsync(_phongTrongId, "Legacy status", "0903333332", DateTime.Now.AddDays(1));
+        await _db.ExecuteAsync("ALTER TABLE dat_lich_xem_phong MODIFY trang_thai ENUM('ChoDuyet','DaDuyet','TuChoi') NOT NULL DEFAULT 'ChoDuyet'");
+        await new SchemaInitializer(_db).InitializeAsync();
+        await new SchemaInitializer(_db).InitializeAsync();
+        var repo = new QuanLyTro.Server.Repositories.LichKiemTraRepository(_db);
+        Assert.AreEqual(1, await repo.ApproveAsync(booking.LichKiemTraId, booking.DatLichId));
+        Assert.AreEqual(1, await repo.AssignEmployeeAsync(booking.LichKiemTraId, booking.DatLichId, _nhanVienId));
+        Assert.AreEqual(1, await repo.AcceptTaskAsync(booking.LichKiemTraId, _nhanVienId));
+        Assert.AreEqual("DangLam", await _db.ScalarT<string>("SELECT trang_thai FROM dat_lich_xem_phong WHERE id=@id", new { id = booking.DatLichId }));
+        Assert.AreEqual(1, await repo.CompleteTaskAsync(booking.LichKiemTraId, "Đã xem phòng", _nhanVienId));
+        Assert.AreEqual("HoanThanh", await _db.ScalarT<string>("SELECT trang_thai FROM dat_lich_xem_phong WHERE id=@id", new { id = booking.DatLichId }));
+        Assert.AreEqual("Legacy status", await _db.ScalarT<string>("SELECT ho_ten FROM dat_lich_xem_phong WHERE id=@id", new { id = booking.DatLichId }));
+    }
+
+    [TestMethod]
+    public async Task CapNhatHaiBang_LoiBuocHaiRollbackBuocMot()
+    {
+        var repo = new QuanLyTro.Server.Repositories.LichKiemTraRepository(_db);
+        var pending = await new QuanLyTro.Server.Repositories.DatLichRepository(_db)
+            .CreateBookingAsync(_phongTrongId, "Rollback pending", "0903333333", DateTime.Now.AddDays(1));
+        var approved = await new QuanLyTro.Server.Repositories.DatLichRepository(_db)
+            .CreateBookingAsync(_phongTrongId, "Rollback approved", "0903333334", DateTime.Now.AddDays(2));
+        var working = await new QuanLyTro.Server.Repositories.DatLichRepository(_db)
+            .CreateBookingAsync(_phongTrongId, "Rollback working", "0903333335", DateTime.Now.AddDays(3));
+        await repo.ApproveAsync(approved.LichKiemTraId, approved.DatLichId);
+        await repo.AssignEmployeeAsync(approved.LichKiemTraId, approved.DatLichId, _nhanVienId);
+        await repo.ApproveAsync(working.LichKiemTraId, working.DatLichId);
+        await repo.AssignEmployeeAsync(working.LichKiemTraId, working.DatLichId, _nhanVienId);
+        await repo.AcceptTaskAsync(working.LichKiemTraId, _nhanVienId);
         await _db.ExecuteAsync(@"CREATE TRIGGER fail_booking_update BEFORE UPDATE ON dat_lich_xem_phong
             FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test rollback'");
         try
         {
-            var repo = new QuanLyTro.Server.Repositories.LichKiemTraRepository(_db);
-            foreach (var update in new Func<Task<int>>[] {
-                () => repo.ApproveAsync(booking.LichKiemTraId, booking.DatLichId),
-                () => repo.RejectAsync(booking.LichKiemTraId, booking.DatLichId, "No"),
-                () => repo.AssignEmployeeAsync(booking.LichKiemTraId, booking.DatLichId, _nhanVienId) })
+            await Assert.ThrowsExceptionAsync<MySqlConnector.MySqlException>(() => repo.ApproveAsync(pending.LichKiemTraId, pending.DatLichId));
+            await Assert.ThrowsExceptionAsync<MySqlConnector.MySqlException>(() => repo.RejectAsync(pending.LichKiemTraId, pending.DatLichId, "No"));
+            await Assert.ThrowsExceptionAsync<MySqlConnector.MySqlException>(() => repo.AssignEmployeeAsync(approved.LichKiemTraId, approved.DatLichId, _nhanVienId));
+            await Assert.ThrowsExceptionAsync<MySqlConnector.MySqlException>(() => repo.AcceptTaskAsync(approved.LichKiemTraId, _nhanVienId));
+            await Assert.ThrowsExceptionAsync<MySqlConnector.MySqlException>(() => repo.CompleteTaskAsync(working.LichKiemTraId, "Viewed", _nhanVienId));
+
+            foreach (var (booking, status, employee) in new[]
             {
-                await Assert.ThrowsExceptionAsync<MySqlConnector.MySqlException>(async () => { await update(); });
-                Assert.AreEqual("ChoDuyet", await _db.ScalarT<string>(
-                    "SELECT trang_thai FROM lich_kiem_tra WHERE id = @id", new { id = booking.LichKiemTraId }));
-                Assert.IsNull(await _db.ScalarT<int?>(
-                    "SELECT nhan_vien_id FROM lich_kiem_tra WHERE id = @id", new { id = booking.LichKiemTraId }));
+                (pending, "ChoDuyet", (int?)null),
+                (approved, "DaDuyet", (int?)_nhanVienId),
+                (working, "DangLam", (int?)_nhanVienId)
+            })
+            {
+                Assert.AreEqual(status, await _db.ScalarT<string>("SELECT trang_thai FROM lich_kiem_tra WHERE id=@id", new { id = booking.LichKiemTraId }));
+                Assert.AreEqual(status, await _db.ScalarT<string>("SELECT trang_thai FROM dat_lich_xem_phong WHERE id=@id", new { id = booking.DatLichId }));
+                Assert.AreEqual(employee, await _db.ScalarT<int?>("SELECT nhan_vien_id FROM lich_kiem_tra WHERE id=@id", new { id = booking.LichKiemTraId }));
             }
         }
         finally { await _db.ExecuteAsync("DROP TRIGGER fail_booking_update"); }
@@ -417,6 +448,7 @@ public class DatLichLuuTruTests
         await service.ApproveAsync(owner, JsonSerializer.SerializeToElement(new { lichId = withEmail.LichKiemTraId }));
         await service.AssignEmployeeAsync(owner, JsonSerializer.SerializeToElement(new { lichId = withEmail.LichKiemTraId, nhanVienId = _nhanVienId }));
         await service.ApproveAsync(owner, JsonSerializer.SerializeToElement(new { lichId = legacy.LichKiemTraId }));
+        await service.ApproveAsync(owner, JsonSerializer.SerializeToElement(new { lichId = assigned.LichKiemTraId }));
         await service.AssignEmployeeAsync(owner, JsonSerializer.SerializeToElement(new { lichId = assigned.LichKiemTraId, nhanVienId = _nhanVienId }));
         Assert.IsTrue(queue.TryEnqueue(new EmailMessage("", "", "", "", "sentinel")));
         await captured.Drained.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -425,7 +457,7 @@ public class DatLichLuuTruTests
         CollectionAssert.AreEqual(new[] { "assign@example.com", "transition@example.com" }, sent.Select(m => m.To).OrderBy(x => x, StringComparer.Ordinal).ToArray());
         Assert.IsTrue(sent.All(m => m.Type == "approved"));
         var assignedMail = sent.Single(m => m.To == "assign@example.com");
-        StringAssert.Contains(assignedMail.TextBody, "Lễ tân sẽ đón và dẫn bạn xem phòng");
+        StringAssert.Contains(assignedMail.TextBody, "Nhân viên được quản lý phân công");
         Assert.IsFalse(assignedMail.TextBody.Contains("Nhan Vien Don Phong"));
     }
 }

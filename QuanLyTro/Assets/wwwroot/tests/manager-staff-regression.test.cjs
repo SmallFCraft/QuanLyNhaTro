@@ -378,7 +378,6 @@ test('Tiếp nhận thuê phòng phân biệt thiếu phân công với lỗi t�
   runInNewContext(readFileSync(join(root, 'shared/js/rental-workflow.js'), 'utf8'), ctx);
   for (const sites of [[], [{ id: 1 }], null]) {
     ctx.window.bridge.call = async action => {
-      if (action === 'DAT_LICH_LAY') return [];
       if (action === 'KHU_TRO_LAY_TAT_CA' && sites !== null) return sites;
       throw new Error('Khong tim thay du lieu hoac khong co quyen truy cap.');
     };
@@ -549,7 +548,7 @@ test('Quyền lỗi hoặc rỗng đóng mọi thao tác ghi, không suy quyền
     ctx.window.resetTenantPasswordUI(70);
     assert.equal(modals.length, 0);
     assert.equal(document.els['btn-edit-room'].hidden, true);
-    assert.equal(document.els['btn-add-room'].hidden, true);
+    assert.doesNotMatch(managerHtml, /id="btn-add-room"/);
     assert.doesNotMatch(document.els['phong-body'].innerHTML, /onclick="[^"]*editSelectedManagerRoom/);
     assert.doesNotMatch(document.els['khach_thue-body'].innerHTML, /onclick="[^"]*resetTenantPasswordUI/);
     if (permission instanceof Error || !permission.quyen) assert.match(document.els['manager-permissions-status'].textContent, /Chưa tải được quyền thao tác/);
@@ -557,28 +556,19 @@ test('Quyền lỗi hoặc rỗng đóng mọi thao tác ghi, không suy quyền
   }
 });
 
-test('Thêm phòng dùng khu phiên và chặn giá/sức chứa sai trước khi gửi; sửa giữ mô tả', async () => {
-  const { ctx, modals, calls } = await managerContext();
-  ctx.window.addManagerRoom();
-  assert.equal(modals.length, 1);
-  assert.ok(!modals[0].fields.some(f => f.name === 'khuTroId'));
-  for (const value of [{ giaThue: 'NaN', soNguoiToiDa: '2' }, { giaThue: '0', soNguoiToiDa: '2' }, { giaThue: '10', soNguoiToiDa: '2.5' }, { giaThue: '10', soNguoiToiDa: '-1' }]) {
-    await assert.rejects(modals[0].onSubmit({ soPhong: 'A9', ...value }));
-  }
-  assert.ok(!calls.some(c => c.action === 'PHONG_THEM'));
-  await modals[0].onSubmit({ khuTroId: '99', soPhong: ' A9 ', giaThue: '3000000', soNguoiToiDa: '3', moTa: 'Ban công' });
-  assert.deepEqual(calls.find(c => c.action === 'PHONG_THEM').data, { khuTroId: 1, soPhong: 'A9', giaThue: 3000000, soNguoiToiDa: 3, moTa: 'Ban công' });
+test('Quản lý không thấy giá, chỉ gửi thông tin vận hành khi sửa phòng', async () => {
+  const { ctx, document, modals, calls } = await managerContext();
+  await ctx.window.renderManagerRooms();
+  assert.doesNotMatch(managerHtml, /Giá\/tháng|id="btn-add-room"/);
+  assert.doesNotMatch(document.els['phong-body'].innerHTML, /2[.,]000[.,]000|2[.,]500[.,]000/);
   ctx.window.editSelectedManagerRoom(6);
-  await modals[1].onSubmit({ soPhong: 'A6', giaThue: '2000000', soNguoiToiDa: '2', moTa: 'Cửa sổ', trangThai: 'Trong' });
-  assert.deepEqual(calls.find(c => c.action === 'PHONG_CAP_NHAT').data, { phongId: 6, soPhong: 'A6', giaThue: 2000000, soNguoiToiDa: 2, moTa: 'Cửa sổ', trangThai: 'Trong' });
-});
-
-test('Thêm phòng không có khu phiên hoặc quyền không mở form', async () => {
-  for (const permission of [{ ...managerPermissions, khuTroId: null }, { ...managerPermissions, quyen: [] }]) {
-    const { ctx, modals } = await managerContext(undefined, () => {}, permission);
-    ctx.window.addManagerRoom();
-    assert.equal(modals.length, 0);
+  const form = modals[0];
+  assert.ok(!form.fields.some(f => f.name === 'giaThue'));
+  for (const soNguoiToiDa of ['2.5', '-1']) {
+    await assert.rejects(form.onSubmit({ soPhong: 'A6', soNguoiToiDa, trangThai: 'Trong' }), /Sức chứa/);
   }
+  await form.onSubmit({ soPhong: 'A6', giaThue: '2000000', soNguoiToiDa: '2', moTa: 'Cửa sổ', trangThai: 'Trong' });
+  assert.deepEqual(calls.find(c => c.action === 'PHONG_CAP_NHAT').data, { phongId: 6, soPhong: 'A6', soNguoiToiDa: 2, moTa: 'Cửa sổ', trangThai: 'Trong' });
 });
 
 test('Xóa phòng cần quyền riêng và xác nhận, giữ lỗi nghiệp vụ, tải lại và bỏ chọn', async () => {

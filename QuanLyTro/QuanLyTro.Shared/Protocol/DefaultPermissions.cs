@@ -51,21 +51,18 @@ public static class DefaultPermissions
         var ql = new HashSet<string>(StringComparer.Ordinal)
         {
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
-            ActionNames.CAU_HINH_LAY,
             ActionNames.TAI_KHOAN_DAT_LAI_MAT_KHAU,
             ActionNames.KHU_TRO_LAY_TAT_CA,
             ActionNames.PHONG_LAY_TAT_CA, ActionNames.PHONG_LAY_CHI_TIET,
-            ActionNames.PHONG_THEM, ActionNames.PHONG_CAP_NHAT,
+            ActionNames.PHONG_CAP_NHAT,
             ActionNames.KHACH_THUE_THEM, ActionNames.KHACH_THUE_CAP_NHAT,
             ActionNames.KHACH_THUE_CAP_NHAT_TAM_TRU, ActionNames.KHACH_THUE_CHUYEN_PHONG,
             ActionNames.KHACH_THUE_TRA_PHONG, ActionNames.KHACH_THUE_TIM_KIEM,
             ActionNames.KHACH_THUE_LAY_THEO_PHONG,
             ActionNames.TamTruFileDanhSach, ActionNames.TamTruFileLay,
-            // M3: hop dong trong khu duoc gan
+            // Chỉ dữ liệu hợp đồng phục vụ bàn giao và quản lý người ở.
             ActionNames.DatLichLay, ActionNames.DatLichChuyenThue, ActionNames.DatLichXacNhan,
-            ActionNames.HopDongTao, ActionNames.HopDongGiaHan,
-            ActionNames.HopDongLayTatCa, ActionNames.HopDongSinhQr,
-            ActionNames.HopDongCapNhatDieuKhoan, ActionNames.HopDongGhiNhanCoc,
+            ActionNames.HopDongLayTatCa,
             ActionNames.PhuLucLay, ActionNames.PhuLucCapNhat,
             ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi, ActionNames.LichKiemTraNhanVien, ActionNames.LichKiemTraGanNv,
             ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
@@ -81,8 +78,7 @@ public static class DefaultPermissions
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
             ActionNames.PHONG_LAY_TAT_CA, ActionNames.PHONG_LAY_CHI_TIET,
             ActionNames.DatLichLay, ActionNames.DatLichChuyenThue, ActionNames.DatLichXacNhan,
-            ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi, ActionNames.LichKiemTraNhanVien, ActionNames.LichKiemTraGanNv,
-            ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
+            ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi,
             // M4b: le tan bao su co + xem su co khu
             ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
         };
@@ -95,7 +91,7 @@ public static class DefaultPermissions
             ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
             ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_LAY_TAT_CA,
             ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY,
-            ActionNames.LichKiemTraCuaToi,
+            ActionNames.LichKiemTraCuaToi, ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
             // Nhân viên tiếp nhận và xử lý sự cố trong phạm vi phòng được giao.
             ActionNames.DeXuatTao, ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
             ActionNames.SuCoCapNhatTrangThai,

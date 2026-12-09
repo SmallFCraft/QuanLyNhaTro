@@ -727,7 +727,7 @@ public class DeXuatSuCoTests
     {
         var hoaDonId = await _db.ExecuteAsync(@"INSERT INTO hoa_don (phong_id, ky_cuoc, tien_phong, tien_dien, tien_nuoc, phi_khac, tong_tien, trang_thai)
             VALUES (@p, '2026-11', 1000000, 0, 0, 0, 1000000, 'DaThu')", new { p = _phong1Id });
-        var resp = await Call(ActionNames.DeXuatTao, _quanLyToken, new
+        var resp = await Call(ActionNames.DeXuatTao, _nhanVienToken, new
         {
             loai = "XoaHoaDon", noiDung = "Xóa hóa đơn", hoaDonId
         });
