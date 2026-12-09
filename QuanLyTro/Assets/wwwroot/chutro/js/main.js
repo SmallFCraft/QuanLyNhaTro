@@ -9,7 +9,8 @@ const LANDLORD_TITLES = {
   su_co: 'Quản lý sự cố',
   tai_khoan: 'Quản lý tài khoản',
   perms: 'Quản lý phân quyền',
-  cai_dat: 'Cài đặt nhận tiền & QR thanh toán'
+  cai_dat: 'Cài đặt nhận tiền & QR thanh toán',
+  nhat_ky: 'Nhật ký hệ thống'
 };
 
 const LANDLORD_LOADERS = {
@@ -22,7 +23,8 @@ const LANDLORD_LOADERS = {
   su_co: () => loadIncidents(),
   tai_khoan: () => refreshAccountsPane(),
   perms: () => loadPerms(),
-  cai_dat: () => loadCaiDat()
+  cai_dat: () => loadCaiDat(),
+  nhat_ky: () => loadNhatKy(true)
 };
 
 let _currentTab = 'dash';
@@ -89,5 +91,9 @@ function applyLandlordRoleView(vai_tro) {
   // Cài đặt nhận tiền cũng chỉ Chủ trọ: đổi STK là đổi nơi khách chuyển tiền.
   const caiDatBtn = document.getElementById('tabbtn-cai_dat');
   if (caiDatBtn) caiDatBtn.style.display = isManager ? 'none' : '';
+  // Nhật ký hệ thống chỉ Chủ trọ: chứa hành vi của toàn bộ người dùng.
+  const nhatKyBtn = document.querySelector('[data-tab="nhat_ky"]');
+  if (nhatKyBtn) nhatKyBtn.hidden = isManager;
+  if (isManager && _currentTab === 'nhat_ky') loadLandlordTab('dash');
   document.title = isManager ? 'Quản Lý Khu Trọ — Quản lý cơ sở' : 'Quản Lý Khu Trọ — Chủ trọ';
 }

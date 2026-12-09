@@ -19,14 +19,14 @@ public static class Program
         Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         var smtp = SmtpOptions.FromEnvironment(EnvFile.Load(AppContext.BaseDirectory));
         var opts = ServerOptions.FromEnvironment();
-        Console.WriteLine($"Server IP LAN: {GetLocalIpv4()}");
+        ServerLog.Write("INFO", $"Server IP LAN: {GetLocalIpv4()}");
 
         // Phân tích trước khi mở kết nối: sai tuỳ chọn thì báo gọn, không in stack trace hay giá trị trong chuỗi.
         try { _ = new MySqlConnector.MySqlConnectionStringBuilder(opts.ConnectionString); }
         catch (ArgumentException)
         {
-            Console.Error.WriteLine("QUANLYTRO_CONN không hợp lệ. Server chưa khởi động.");
-            Console.Error.WriteLine("Kiểm tra tên và giá trị các tuỳ chọn trong QUANLYTRO_CONN (ví dụ Server, Port, Database, Uid, Pwd), rồi chạy lại server.");
+            ServerLog.Write("ERROR", "QUANLYTRO_CONN không hợp lệ. Server chưa khởi động.");
+            ServerLog.Write("ERROR", "Kiểm tra tên và giá trị các tuỳ chọn trong QUANLYTRO_CONN (ví dụ Server, Port, Database, Uid, Pwd), rồi chạy lại server.");
             return 1;
         }
 
@@ -34,20 +34,20 @@ public static class Program
         try
         {
             await EnsureDatabaseExistsAsync(opts.ConnectionString);
-            Console.WriteLine("Khoi tao schema...");
+            ServerLog.Write("INFO", "Khởi tạo schema...");
             await new SchemaInitializer(db).InitializeAsync();
-            Console.WriteLine("Schema OK.");
+            ServerLog.Write("INFO", "Schema OK.");
             await SeedDemoAsync(db);
         }
         catch (Exception ex) when (ex is SocketException or MySqlConnector.MySqlException { ErrorCode: MySqlConnector.MySqlErrorCode.UnableToConnectToHost })
         {
-            Console.Error.WriteLine("Không thể kết nối MySQL. Server chưa khởi động.");
-            Console.Error.WriteLine("Hãy bật MySQL, kiểm tra địa chỉ và cổng trong QUANLYTRO_CONN (mặc định localhost:3306), rồi chạy lại server.");
+            ServerLog.Write("ERROR", "Không thể kết nối MySQL. Server chưa khởi động.");
+            ServerLog.Write("ERROR", "Hãy bật MySQL, kiểm tra địa chỉ và cổng trong QUANLYTRO_CONN (mặc định localhost:3306), rồi chạy lại server.");
             return 1;
         }
         catch (MySqlConnector.MySqlException ex)
         {
-            Console.Error.WriteLine($"MySQL báo lỗi {ex.Number} khi khởi tạo cơ sở dữ liệu. Server chưa khởi động.");
+            ServerLog.Write("ERROR", $"MySQL báo lỗi {ex.Number} khi khởi tạo cơ sở dữ liệu. Server chưa khởi động.");
             return 1;
         }
 
@@ -73,7 +73,7 @@ public static class Program
                 while (await timer.WaitForNextTickAsync(doiSoatCts.Token))
                 {
                     try { await router.DoiSoatTuDongAsync(); }
-                    catch (Exception ex) { Console.Error.WriteLine($"Đối soát SePay lỗi: {ex.Message}"); }
+                    catch (Exception ex) { ServerLog.Write("ERROR", $"Đối soát SePay lỗi: {ex.Message}"); }
                 }
             }
             catch (OperationCanceledException) { }
@@ -119,7 +119,7 @@ public static class Program
     {
         var count = await db.ScalarT<int>("SELECT COUNT(*) FROM tai_khoan");
         if (count > 0) return;
-        Console.WriteLine("DB trong — gieo tai khoan demo...");
+        ServerLog.Write("INFO", "DB trống — gieo tài khoản demo...");
         foreach (var (user, pass, role) in new[]
         {
             ("chutro", "chutro", "ChuTro"), ("quanly", "quanly", "QuanLy"),
@@ -138,6 +138,6 @@ public static class Program
         await db.ExecuteAsync(
             "INSERT INTO ho_so_khach_thue (tai_khoan_id, cccd, ngay_sinh, so_dien_thoai, que_quan) SELECT id, @u, '2000-01-01', '0900000001', 'Da Nang' FROM tai_khoan WHERE ten_dang_nhap = @u",
             new { u = kt });
-        Console.WriteLine("Seed demo OK: 6 tài khoản demo.");
+        ServerLog.Write("INFO", "Seed demo OK: 6 tài khoản demo.");
     }
 }

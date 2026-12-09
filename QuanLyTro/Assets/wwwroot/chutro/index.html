@@ -37,6 +37,7 @@
               <li><button type="button" class="nav-btn" data-tab="perms"><span>Phân quyền</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="cai_dat"><span>Cấu hình nhận tiền</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="reports"><span>Thống kê doanh thu</span></button></li>
+              <li><button type="button" class="nav-btn" data-tab="nhat_ky"><span>Nhật ký</span></button></li>
             </ul>
           </aside>
 
@@ -242,6 +243,35 @@
         </table>
         </div>
       </div>
+
+      <!-- NHẬT KÝ: sự kiện server ghi ra thư mục logs, lọc theo mức -->
+<div id="tab-nhat_ky" hidden>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Nhật ký hệ thống</h1>
+      <p class="page-subtitle">Sự kiện máy chủ ghi ra thư mục logs — mới nhất trước.</p>
+    </div>
+  </div>
+  <div class="toolbar">
+    <span class="nhat-ky-filter-label" id="nhatKyFilterLabel">Lọc theo mức</span>
+    <div class="nk-seg" id="nhatKyFilter" role="group" aria-labelledby="nhatKyFilterLabel">
+      <button type="button" class="nk-chip on" data-level="" aria-pressed="true">Tất cả <span class="nk-n" id="nhatKyCountAll">0</span></button>
+      <button type="button" class="nk-chip" data-level="INFO" aria-pressed="false">INFO <span class="nk-n" id="nhatKyCountInfo">0</span></button>
+      <button type="button" class="nk-chip" data-level="WARN" aria-pressed="false">Cảnh báo <span class="nk-n" id="nhatKyCountWarn">0</span></button>
+      <button type="button" class="nk-chip" data-level="ERROR" aria-pressed="false">Lỗi <span class="nk-n" id="nhatKyCountError">0</span></button>
+    </div>
+  </div>
+  <div class="tblwrap" tabindex="0" role="region" aria-label="Nhật ký sự kiện máy chủ">
+    <table class="tbl">
+      <thead><tr><th>Thời gian</th><th>Mức độ</th><th>Nội dung</th></tr></thead>
+      <tbody id="nhatKyBody"><tr><td colspan="3">Đang tải nhật ký…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="tblfoot">
+    <span id="nhatKyFoot" role="status">—</span>
+    <button type="button" class="btn btn-outline btn-sm" id="nhatKyLoadMore" hidden>Tải thêm</button>
+  </div>
+</div>
 
       <!-- INCIDENTS -->
 <div id="tab-su_co" hidden>
@@ -706,6 +736,7 @@
   <script src="js/utils.js?v=4"></script>
   <script src="js/reports.js?v=5"></script>
   <script src="js/su_co.js?v=2"></script>
+  <script src="js/nhat_ky.js?v=2"></script>
   <script src="js/tai_khoan.js?v=9"></script>
   <script src="js/perms.js?v=8"></script>
   <script src="js/cai_dat.js?v=5"></script>

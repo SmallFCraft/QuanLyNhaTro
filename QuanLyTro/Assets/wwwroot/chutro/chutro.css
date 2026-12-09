@@ -664,3 +664,42 @@ body:has(> .screen-view) {
 #tab-tai_khoan .tenant-actions { white-space: nowrap; }
 #tab-tai_khoan .tenant-actions .btn { min-width: 32px; min-height: 32px; padding: 5px 6px; justify-content: center; }
 #tab-tai_khoan .tenant-actions .btn + .btn { margin-left: 4px; }
+
+/* Nhật ký hệ thống */
+#tab-nhat_ky .toolbar { flex-wrap: wrap; gap: 10px; }
+#tab-nhat_ky .nhat-ky-filter-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+#tab-nhat_ky .nk-seg {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px;
+  background: var(--canvas); border: 1px solid var(--border); border-radius: 999px;
+}
+#tab-nhat_ky .nk-chip {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 14px;
+  border: 1px solid transparent; border-radius: 999px; background: transparent;
+  color: var(--text-secondary); font: inherit; font-size: 12.5px; font-weight: 600;
+  cursor: pointer; transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
+}
+#tab-nhat_ky .nk-chip::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); flex-shrink: 0;
+}
+#tab-nhat_ky .nk-chip[data-level="INFO"]::before { background: var(--green-dot); }
+#tab-nhat_ky .nk-chip[data-level="WARN"]::before { background: var(--amber-dot); }
+#tab-nhat_ky .nk-chip[data-level="ERROR"]::before { background: var(--red-dot); }
+#tab-nhat_ky .nk-chip[data-level=""]::before { display: none; }
+#tab-nhat_ky .nk-chip:hover { background: rgba(255,255,255,.72); color: var(--text); }
+#tab-nhat_ky .nk-chip.on {
+  background: #fff; color: var(--text); border-color: var(--border-strong);
+  box-shadow: 0 2px 8px rgba(15,23,42,.08);
+}
+#tab-nhat_ky .nk-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#tab-nhat_ky .nk-n {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: 11px; font-weight: 700; min-width: 22px; padding: 1px 6px;
+  border-radius: 999px; text-align: center;
+  background: rgba(15,23,42,.07); color: var(--text-secondary);
+}
+#tab-nhat_ky .nk-chip.on .nk-n { background: var(--accent); color: #fff; }
+#tab-nhat_ky .tbl td { vertical-align: top; }
+#tab-nhat_ky .nhat-ky-content { overflow-wrap: anywhere; }
+#tab-nhat_ky .nhat-ky-empty { text-align: center; color: var(--text-muted); padding: 32px 16px; }
+#tab-nhat_ky .tblfoot { gap: 12px; }
+#tab-nhat_ky #nhatKyLoadMore[hidden] { display: none; }

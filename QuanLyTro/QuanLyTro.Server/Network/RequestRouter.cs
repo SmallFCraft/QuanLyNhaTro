@@ -28,6 +28,7 @@ public sealed class RequestRouter
     private readonly DeXuatService _deXuat;
     private readonly SuCoService _suCo;
     private readonly BaoCaoService _baoCao;
+    private readonly NhatKyService _nhatKy;
     private readonly TamTruFileService _tamTruFiles;
     private readonly EmailVerification _emailVerification;
 
@@ -64,6 +65,7 @@ public sealed class RequestRouter
         _deXuat = new DeXuatService(deXuatRepo, roomRepo, tenantRepo, new Repositories.HopDongRepository(db));
         _suCo = new SuCoService(suCoRepo, roomRepo, tenantRepo);
         _baoCao = new BaoCaoService(db);
+        _nhatKy = new NhatKyService();
         _tamTruFiles = new TamTruFileService(db);
     }
 
@@ -218,6 +220,7 @@ public sealed class RequestRouter
                 ActionNames.SuCoLayTheoKhu => await _suCo.LayTheoKhuAsync(session!, packet.Data),
                 ActionNames.SuCoCapNhatTrangThai => await _suCo.CapNhatTrangThaiAsync(session!, packet.Data),
                 ActionNames.BaoCaoTongQuan => await _baoCao.TongQuanAsync(session!, packet.Data),
+                ActionNames.NhatKyLay => await _nhatKy.ListAsync(packet.Data),
                 _ => throw new NotFoundOrDeniedException(),
             };
             return ResponsePacket.Ok(packet.RequestId, data);
@@ -248,12 +251,16 @@ public sealed class RequestRouter
         }
         catch (Exception)
         {
+            ServerLog.Write("ERROR", $"{ctx.ConnectionId} | {SafeActionForLog(packet.Action)} | Lỗi xử lý ngoài dự kiến");
             return ResponsePacket.Fail(packet.RequestId, "Lỗi hệ thống. Vui lòng thử lại sau.");
         }
     }
 
     /// <summary>Đối soát SePay định kỳ do server khởi động (Program.Main).</summary>
     public Task<bool> DoiSoatTuDongAsync() => _hoaDon.DoiSoatTuDongAsync();
+
+    private static string SafeActionForLog(string? value) =>
+        value is not null && DefaultPermissions.AllActionNames.Contains(value) ? value : "(không xác định)";
 
     private static bool IsRegistered(string action) =>
         DefaultPermissions.AllActionNames.Contains(action);

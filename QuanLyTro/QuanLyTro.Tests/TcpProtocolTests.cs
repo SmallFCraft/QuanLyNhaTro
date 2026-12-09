@@ -98,7 +98,7 @@ public class TcpProtocolTests
         Assert.IsNotNull(dir, "Không tìm thấy mã nguồn server.");
         var source = File.ReadAllText(Path.Combine(dir.FullName, "QuanLyTro.Server", "Program.cs"));
         // Chỉ kiểm các lệnh ghi log, không kiểm dữ liệu seed (tài khoản demo vẫn phải được tạo).
-        foreach (var line in source.Split('\n').Where(l => l.Contains("Console.Write")))
+        foreach (var line in source.Split('\n').Where(l => l.Contains("Console.Write") || l.Contains("ServerLog.Write")))
         {
             Assert.IsFalse(line.Contains('|') && line.Contains("Seed demo"), $"Log không được kèm tài khoản|mk: {line.Trim()}");
             foreach (var credential in new[] { "\"chutro\"", "\"quanly\"", "\"letan\"", "\"nhanvien\"", "\"congan\"", "100000000001" })

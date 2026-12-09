@@ -195,6 +195,26 @@ public class UiContractTests
     }
 
     [TestMethod]
+    public void ChuTro_NhatKyTab_OnlyChuTro_LoadsRealPane()
+    {
+        var root = FindWwwroot();
+        var html = File.ReadAllText(Path.Combine(root, "chutro", "index.html"));
+        StringAssert.Contains(html, "data-tab=\"nhat_ky\"");
+        StringAssert.Contains(html, "id=\"tab-nhat_ky\"");
+        StringAssert.Contains(html, "id=\"nhatKyBody\"");
+        StringAssert.Contains(html, "id=\"nhatKyFilter\"");
+        StringAssert.Contains(html, "src=\"js/nhat_ky.js");
+        var main = File.ReadAllText(Path.Combine(root, "chutro", "js", "main.js"));
+        StringAssert.Contains(main, "nhat_ky: () => loadNhatKy(true)");
+        StringAssert.Contains(main, "nhatKyBtn.hidden = isManager", "Quản lý cơ sở không được thấy nhật ký toàn hệ thống");
+        var page = File.ReadAllText(Path.Combine(root, "chutro", "js", "nhat_ky.js"));
+        StringAssert.Contains(page, "NHAT_KY_LAY");
+        StringAssert.Contains(page, "pill-green", "Mỗi mức nhật ký cần huy hiệu riêng");
+        StringAssert.Contains(page, "pill-amber");
+        StringAssert.Contains(page, "pill-red");
+    }
+
+    [TestMethod]
     public void ChuTro_ProposalPane_IsOutsideDashboardPane()
     {
         var html = File.ReadAllText(Path.Combine(FindWwwroot(), "chutro", "index.html"));

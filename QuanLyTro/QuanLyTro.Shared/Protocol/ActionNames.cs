@@ -104,4 +104,7 @@ public static class ActionNames
     public const string SuCoLayTheoKhu = "SU_CO_LAY_THEO_KHU";
     public const string SuCoCapNhatTrangThai = "SU_CO_CAP_NHAT_TRANG_THAI";
     public const string BaoCaoTongQuan = "BAO_CAO_TONG_QUAN";
+
+    // Nhật ký sự kiện server ghi ra thư mục logs; chỉ Chủ trọ đọc (lọc mức, phân trang).
+    public const string NhatKyLay = "NHAT_KY_LAY";
 }

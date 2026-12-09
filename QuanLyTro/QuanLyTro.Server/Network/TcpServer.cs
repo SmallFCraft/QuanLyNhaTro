@@ -12,10 +12,48 @@ namespace QuanLyTro.Server.Network;
 public sealed record ClientContext(string ConnectionId);
 
 // Log chỉ dùng giá trị server sinh ra (mã kết nối, tên action trong danh mục) hoặc hằng số.
-internal static class ServerLog
+public static class ServerLog
 {
-    public static void Write(string level, string message) =>
-        Console.WriteLine($"{DateTime.Now:HH:mm:ss} {level,-5} {message}");
+    private static readonly object FileLock = new();
+    private static int _fileFailureReported;
+
+    public static string LogDirectory =>
+        Environment.GetEnvironmentVariable("QUANLYTRO_LOG_DIR") is { Length: > 0 } dir
+            ? dir
+            : Path.Combine(AppContext.BaseDirectory, "logs");
+
+    public static void Write(string level, string message) => WriteAt(level, message, DateTime.Now);
+
+    // Thời điểm tách riêng để kiểm tra tệp log xác định được (đóng gói, không phải API public).
+    public static void WriteAt(string level, string message, DateTime at)
+    {
+        // ERROR ra stderr để script/terminal bắt được lỗi khởi động; INFO/WARN ra stdout.
+        var line = $"{at:HH:mm:ss} {level,-5} {message}";
+        if (level == "ERROR") Console.Error.WriteLine(line);
+        else Console.WriteLine(line);
+        WriteFile(level, message, at);
+    }
+
+    // Tệp nhật ký theo ngày; lỗi ghi tệp không bao giờ được làm hỏng kết nối TCP, chỉ báo một lần ra stderr.
+    private static void WriteFile(string level, string message, DateTime at)
+    {
+        try
+        {
+            lock (FileLock)
+            {
+                Directory.CreateDirectory(LogDirectory);
+                File.AppendAllText(
+                    Path.Combine(LogDirectory, $"server-{at:yyyy-MM-dd}.log"),
+                    $"{at:yyyy-MM-dd HH:mm:ss.fff} {level,-5} {message}{Environment.NewLine}",
+                    new UTF8Encoding(false));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (Interlocked.Exchange(ref _fileFailureReported, 1) == 0)
+                Console.Error.WriteLine($"Không ghi được nhật ký vào {LogDirectory}: {ex.GetType().Name}. Nhật ký vẫn in ra màn hình.");
+        }
+    }
 }
 
 /// <summary>

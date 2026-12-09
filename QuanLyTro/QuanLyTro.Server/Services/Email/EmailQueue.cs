@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using QuanLyTro.Server.Network;
 
 namespace QuanLyTro.Server.Services.Email;
 
@@ -42,7 +43,7 @@ public sealed class EmailQueue : IAsyncDisposable
     private static void Log(EmailMessage message, string kind)
     {
         var type = message.Type is "received" or "approved" or "rejected" or "account-ready" or "verification" ? message.Type : "unknown";
-        Console.Error.WriteLine($"Email type={type} businessId={message.BusinessId?.ToString() ?? "-"} error={kind}");
+        ServerLog.Write("ERROR", $"Email type={type} businessId={message.BusinessId?.ToString() ?? "-"} error={kind}");
     }
 
     public async ValueTask DisposeAsync()

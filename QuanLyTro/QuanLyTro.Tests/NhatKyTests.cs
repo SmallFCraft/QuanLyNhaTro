@@ -1,0 +1,134 @@
+using System.Text.Json;
+using System.Linq;
+using QuanLyTro.Server.Data;
+using QuanLyTro.Server.Network;
+using QuanLyTro.Server.Security;
+using QuanLyTro.Server.Services;
+using QuanLyTro.Shared.Models;
+using QuanLyTro.Shared.Protocol;
+using QuanLyTro.Tests.TestHelpers;
+
+namespace QuanLyTro.Tests;
+
+[TestClass]
+public class NhatKyTests
+{
+    private static JsonElement Doc(object data) => JsonSerializer.SerializeToElement(data, JsonDefaults.Options);
+
+    private static string NewLogDir() => Path.Combine(Path.GetTempPath(), "nhat-ky-" + Guid.NewGuid().ToString("N"));
+
+    private static void WriteLog(string dir, string day, params string[] lines)
+    {
+        Directory.CreateDirectory(dir);
+        File.WriteAllLines(Path.Combine(dir, $"server-{day}.log"), lines);
+    }
+
+    [TestMethod]
+    public void List_MoiNhatTruoc_LocMucDo_KhongPhanBietHoaThuong_VaDemTrenToanBoTep()
+    {
+        var dir = NewLogDir();
+        try
+        {
+            WriteLog(dir, "2026-12-01",
+                "2026-12-01 09:00:00.000 INFO  yêu cầu cũ",
+                "dòng rác không đúng định dạng");
+            WriteLog(dir, "2026-12-02",
+                "2026-12-02 10:00:00.000 INFO  yêu cầu 0",
+                "2026-12-02 10:00:01.000 WARN  cảnh báo thứ 0",
+                "2026-12-02 10:00:02.000 ERROR Lỗi xử lý ngoài dự kiến | conn-1 | DANG_NHAP",
+                "2026-12-02 10:00:03.000 WARN  cảnh báo thứ 1");
+            var service = new NhatKyService(dir);
+
+            var all = Doc(service.List(Doc(new { })));
+            var rows = all.GetProperty("rows").EnumerateArray().ToArray();
+            Assert.AreEqual(5, rows.Length, "Bỏ dòng rác, gộp mọi tệp.");
+            Assert.AreEqual("2026-12-02 10:00:03.000", rows[0].GetProperty("taoLuc").GetString(), "Mới nhất trước.");
+            Assert.AreEqual("yêu cầu cũ", rows[^1].GetProperty("noiDung").GetString());
+            Assert.AreEqual(5, all.GetProperty("total").GetInt64());
+            Assert.AreEqual(1, all.GetProperty("soError").GetInt64());
+
+            var warn = Doc(service.List(Doc(new { mucDo = "warn" })));
+            var warnRows = warn.GetProperty("rows").EnumerateArray().ToArray();
+            Assert.AreEqual(2, warnRows.Length, "Lọc mức không phân biệt hoa thường.");
+            Assert.AreEqual(2, warn.GetProperty("soMuc").GetInt64());
+            Assert.IsTrue(warnRows.All(r => r.GetProperty("mucDo").GetString() == "WARN"));
+            Assert.AreEqual("cảnh báo thứ 1", warnRows[0].GetProperty("noiDung").GetString());
+
+            var page = Doc(service.List(Doc(new { pageSize = 2, offset = 1 })));
+            Assert.AreEqual(2, page.GetProperty("rows").GetArrayLength());
+            Assert.AreEqual("Lỗi xử lý ngoài dự kiến | conn-1 | DANG_NHAP",
+                page.GetProperty("rows")[0].GetProperty("noiDung").GetString());
+
+            Assert.ThrowsException<ValidationException>(() => service.List(Doc(new { pageSize = 1000 })));
+            Assert.ThrowsException<ValidationException>(() => service.List(Doc(new { mucDo = "TRACE" })));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [TestMethod]
+    public void List_KhongCoThuMucLog_TraDanhSachRong()
+    {
+        var log = Doc(new NhatKyService(NewLogDir()).List(Doc(new { })));
+        Assert.AreEqual(0, log.GetProperty("total").GetInt64());
+        Assert.AreEqual(0, log.GetProperty("rows").GetArrayLength());
+    }
+
+    [TestMethod]
+    public async Task ServerLog_GhiTheoNgayVaoThuMucLog_VaVanInRaManHinh()
+    {
+        var dir = NewLogDir();
+        var previousDir = Environment.GetEnvironmentVariable("QUANLYTRO_LOG_DIR");
+        var originalOut = Console.Out;
+        using var captured = new StringWriter();
+        try
+        {
+            Environment.SetEnvironmentVariable("QUANLYTRO_LOG_DIR", dir);
+            Console.SetOut(TextWriter.Synchronized(captured));
+            var expected = new DateTime(2026, 12, 2, 10, 0, 3, DateTimeKind.Utc);
+            ServerLog.WriteAt("WARN", "cảnh báo lưu tệp", expected);
+            Console.SetOut(originalOut);
+
+            var file = Path.Combine(dir, "server-2026-12-02.log");
+            Assert.IsTrue(File.Exists(file), "Phải có tệp nhật ký theo ngày.");
+            var line = File.ReadAllText(file);
+            StringAssert.Contains(line, "2026-12-02 10:00:03.000 WARN  cảnh báo lưu tệp");
+            StringAssert.Contains(captured.ToString(), "WARN");
+            Assert.AreEqual("cảnh báo lưu tệp", Doc(new NhatKyService(dir).List(Doc(new { })))
+                .GetProperty("rows")[0].GetProperty("noiDung").ToString());
+            await Task.CompletedTask;
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Environment.SetEnvironmentVariable("QUANLYTRO_LOG_DIR", previousDir);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [TestMethod]
+    public async Task Router_ChiChuTroXemDuoc_QuanLyBiTuChoi()
+    {
+        await using var isolated = new IsolatedTestDb();
+        await isolated.InitializeAsync();
+        var db = isolated.Db;
+        await new SchemaInitializer(db).InitializeAsync();
+        foreach (var (name, role) in new[] { ("chutro", "ChuTro"), ("quanly", "QuanLy") })
+            await db.ExecuteAsync(
+                "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) VALUES (@u, @h, @n, @r)",
+                new { u = name, h = PasswordHasher.Hash(name), n = name, r = role });
+
+        var sessions = new SessionStore();
+        var auth = new AuthenticationService(db, sessions);
+        var chuTro = await auth.LoginAsync("chutro", "chutro");
+        var quanLy = await auth.LoginAsync("quanly", "quanly");
+        var router = new RequestRouter(db, sessions);
+
+        var ok = await router.HandleAsync(RequestPacket.Create(ActionNames.NhatKyLay, chuTro.Token), new ClientContext("t1"));
+        Assert.IsTrue(ok.Success, ok.Message);
+        Assert.IsTrue(Doc(ok.Data!).TryGetProperty("total", out _));
+
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.NhatKyLay));
+        Assert.IsFalse((await router.HandleAsync(RequestPacket.Create(ActionNames.NhatKyLay, quanLy.Token), new ClientContext("t2"))).Success);
+        Assert.IsFalse((await router.HandleAsync(RequestPacket.Create(ActionNames.NhatKyLay, "token-gia"), new ClientContext("t3"))).Success);
+    }
+}
