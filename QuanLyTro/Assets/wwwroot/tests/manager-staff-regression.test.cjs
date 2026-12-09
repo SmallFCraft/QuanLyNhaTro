@@ -6,6 +6,7 @@ const { runInNewContext } = require('node:vm');
 
 const root = join(__dirname, '..');
 const staffJs = readFileSync(join(root, 'nhanvien', 'main.js'), 'utf8');
+const staffHtml = readFileSync(join(root, 'nhanvien', 'index.html'), 'utf8');
 const managerJs = readFileSync(join(root, 'quanly', 'main.js'), 'utf8');
 const managerHtml = readFileSync(join(root, 'quanly', 'index.html'), 'utf8');
 const managerCss = readFileSync(join(root, 'quanly', 'quanly.css'), 'utf8');
@@ -61,6 +62,10 @@ async function staffContext(taskRows) {
   runInNewContext(staffJs, ctx);
   return { ctx, document, modals, calls, toasts };
 }
+
+test('Bảng hóa đơn Nhân viên nằm trong scope giao diện sáng', () => {
+  assert.match(staffHtml, /<section id="pane-billing" hidden>[\s\S]*?<div id="tab-hoa_don" class="legacy-panes">[\s\S]*?<\/div>\s*<\/section>/);
+});
 
 test('Nhân viên chọn phòng từ việc được giao và gửi SU_CO_TAO kèm phongId số', async () => {
   const { ctx, modals, calls } = await staffContext(tasks);
