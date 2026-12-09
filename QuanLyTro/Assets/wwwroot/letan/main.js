@@ -179,14 +179,18 @@ async function ganNv(id) {
 }
 
 async function napSuCo() {
+  const el = document.getElementById('incident-body');
+  if (!el) return;
   try {
     const rows = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
-    const el = document.getElementById('incident-body');
-    if (!el) return;
     el.innerHTML = rows.length
-      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.soPhong || '—')}</td><td>${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td><td>${esc(s.moTa || '')}</td><td>${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td></tr>`).join('')}</tbody></table></div>`
+      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th></tr></thead><tbody>${rows.map(s => `<tr><td>${s.tenKhuTro ? `${esc(s.tenKhuTro)} / ` : ''}${esc(s.soPhong || '—')}</td><td>${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td><td>${esc(s.moTa || '')}${s.taoLuc ? `<p class="helper-text">Gửi lúc ${esc(s.taoLuc)}</p>` : ''}</td><td>${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="helper-text">Chưa có sự cố nào trong khu.</p>';
-  } catch (err) { toast(err.message, 'err'); }
+  } catch (err) {
+    // Xóa bảng cũ trước khi báo lỗi: trạng thái cũ không được trông như đang mới.
+    el.innerHTML = `<p role="status">Không tải được sự cố: ${esc(err.message)}. <button type="button" class="btn btn-outline btn-sm" onclick="napSuCo()">Thử lại</button></p>`;
+    toast(err.message, 'err');
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

@@ -337,6 +337,15 @@ body:has(> .screen-view) {
 .legacy-panes .fa-building-columns::before { content: "▥"; }
 .legacy-panes .rowbn .btn-outline { color: var(--text); border-color: var(--border-strong); background: rgba(255,255,255,.5); }
 
+@media (max-width: 640px) {
+  table.staff-incident-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.staff-incident-table, .staff-incident-table tbody, .staff-incident-table tr { display: block; }
+  .staff-incident-table tr { margin-bottom: 10px; padding: 8px 13px; background: var(--glass-bg-pure); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+  table.staff-incident-table td { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 12px; padding: 7px 0; border: 0; overflow-wrap: anywhere; }
+  .staff-incident-table td::before { content: attr(data-label); color: var(--text-secondary); font-weight: 600; }
+  .staff-incident-table td .btn { justify-self: start; min-height: 44px; max-width: 100%; white-space: normal; }
+}
+
 /* ===== responsive: điện thoại dọc ===== */
 @media (max-width: 640px) {
   .win {

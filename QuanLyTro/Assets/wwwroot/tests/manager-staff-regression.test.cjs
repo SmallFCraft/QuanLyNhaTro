@@ -106,6 +106,39 @@ test('Kỹ thuật thấy Tiếp nhận hoặc Hoàn tất đúng trạng thái 
   assert.doesNotMatch(html, /<img|<b>Hỏng điện/);
 });
 
+test('Nhân viên chỉ theo dõi sự cố khẩn cấp ở cả hai trạng thái chưa xử lý xong', async () => {
+  const { ctx, document } = await staffContext(tasks);
+  ctx.window.bridge.call = async () => ['Moi', 'DangXuLy'].map((trangThai, i) => ({
+    id: i + 1, soPhong: '101', mucDo: 'KhanCap', moTa: 'Cần hỗ trợ ngay', trangThai, coTheXuLy: true,
+  }));
+  await ctx.napSuCo();
+  const html = document.els['incident-body'].innerHTML;
+  assert.doesNotMatch(html, /Tiếp nhận|Hoàn tất/);
+  assert.match(html, /Quản lý khu hoặc Chủ trọ xử lý/);
+});
+
+test('Lễ tân phân biệt phòng cùng số; lỗi tải thay bảng cũ và cho thử lại', async () => {
+  const document = makeDocument(['incident-body']);
+  const ctx = { document, window: {} };
+  runInNewContext(readFileSync(join(root, 'shared/js/ui.js'), 'utf8'), ctx);
+  runInNewContext(readFileSync(join(root, 'letan/main.js'), 'utf8'), ctx);
+  ctx.toast = () => {};
+  const rows = ['Khu <A>', 'Khu B'].map(tenKhuTro => ({
+    tenKhuTro, soPhong: '101', mucDo: 'KhanCap', trangThai: 'Moi', moTa: 'Dữ liệu cũ', taoLuc: '2026-12-08 15:00',
+  }));
+  const body = document.els['incident-body'];
+  ctx.window.bridge = { call: async () => rows };
+  await ctx.napSuCo();
+  const first = body.innerHTML;
+  ctx.window.bridge.call = async () => { throw Error('Mất kết nối'); };
+  await ctx.napSuCo();
+  assert.match(body.innerHTML, /Không tải được sự cố.*Mất kết nối.*Thử lại/);
+  assert.doesNotMatch(body.innerHTML, /Dữ liệu cũ/);
+  assert.match(first, /Khu &lt;A&gt;/);
+  assert.match(first, /Khu B/);
+  assert.match(first, /2026-12-08 15:00/);
+});
+
 test('Kỹ thuật tiếp nhận rồi ghi kết quả hoàn tất qua đúng action, không gọi quản lý duyệt', async () => {
   const { ctx, document, modals } = await staffContext(tasks);
   let status = 'Moi', result = '';

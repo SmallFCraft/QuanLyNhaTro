@@ -1120,23 +1120,27 @@ document.addEventListener('DOMContentLoaded', () => {
   loadTenantInvoices().then(resumeCameraAfterReload);
   // ponytail: tự động làm mới toàn trang mỗi 30s + khi quay lại cửa sổ — thay nút sync tay.
   startAutoRefresh(async () => {
+    if (document.querySelector('.tenant-report-dialog[open]')) return;
     await loadTenantInvoices();
     if (tenantActiveTab === 'incidents' && tenantRoomId !== null) await loadTenantIncidents();
   }, 30000);
 });
 
-// M4b: nút "Báo sự cố" của khách thuê gọi SU_CO_TAO (server tự xác định phòng từ session).
 function openTenantReportIssueModal() {
   if (tenantRoomId === null) {
-    if (typeof UIChrome !== 'undefined' && UIChrome.showToast) {
-      UIChrome.showToast('Bạn chưa nhận phòng nên chưa thể báo sự cố.');
-    } else if (typeof toast === 'function') {
-      toast('Bạn chưa nhận phòng nên chưa thể báo sự cố.', 'warn');
-    }
+    UIChrome.showToast('Bạn chưa nhận phòng nên chưa thể báo sự cố.');
     return;
   }
-  const html = `
-    <p class="tenant-muted">Cho biết vị trí và mô tả sự cố để nhân viên hỗ trợ bạn.</p>
+  const trigger = document.activeElement;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'tenant-report-dialog';
+  dialog.setAttribute('aria-labelledby', 'tenant-report-title');
+  dialog.innerHTML = `
+    <div class="tenant-card-heading">
+      <h2 id="tenant-report-title">Báo sự cố phòng</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Đóng"><svg class="tenant-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    </div>
+    <p class="tenant-muted">Báo cáo sẽ xuất hiện trong danh sách sự cố của Quản lý khu và Chủ trọ.</p>
     <div class="field">
       <label for="kt-sc-mucDo">Mức độ ưu tiên</label>
       <select id="kt-sc-mucDo" class="select">
@@ -1146,36 +1150,84 @@ function openTenantReportIssueModal() {
         <option value="KhanCap">Khẩn cấp</option>
       </select>
     </div>
-    <div class="field">
-      <label for="kt-sc-moTa">Mô tả sự cố</label>
-      <textarea id="kt-sc-moTa" class="textarea" rows="4" maxlength="1000" placeholder="VD: Vòi nước bị rò rỉ, bóng đèn hỏng..."></textarea>
+    <div aria-live="polite">
+      <p class="tenant-report-emergency" id="kt-sc-khanCapHint" hidden>
+        <strong>Quản lý khu hoặc Chủ trọ trực tiếp tiếp nhận.</strong> Nếu có cháy, gọi ngay 114.
+        Khi có nguy hiểm tức thời, hãy gọi lực lượng cứu hộ hoặc cấp cứu phù hợp, không chờ phản hồi trong ứng dụng.
+      </p>
     </div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
-      <button type="button" class="btn btn-secondary btn-sm" id="kt-sc-cancel">Hủy</button>
+    <div class="field">
+      <label for="kt-sc-moTa">Mô tả sự cố (bắt buộc)</label>
+      <textarea id="kt-sc-moTa" class="textarea" rows="4" maxlength="1000" required
+        aria-describedby="kt-sc-moTaError"
+        placeholder="VD: Vòi nước bị rò rỉ, bóng đèn hỏng..."></textarea>
+      <p class="tenant-field-error" id="kt-sc-moTaError" role="alert" hidden></p>
+    </div>
+    <div class="tenant-report-actions">
+      <button type="button" class="btn btn-secondary btn-sm" data-close>Hủy</button>
       <button type="button" class="btn btn-primary btn-sm" id="kt-sc-submit">Gửi báo cáo</button>
     </div>`;
-  UIChrome.openModal('Báo sự cố phòng', html);
-  document.getElementById('kt-sc-moTa')?.focus();
-  document.getElementById('kt-sc-cancel')?.addEventListener('click', () => UIChrome.closeModal());
+  document.body.appendChild(dialog);
+
+  const mucDoEl = document.getElementById('kt-sc-mucDo');
+  const moTaEl = document.getElementById('kt-sc-moTa');
+  const errorEl = document.getElementById('kt-sc-moTaError');
+  const hintEl = document.getElementById('kt-sc-khanCapHint');
   const submitBtn = document.getElementById('kt-sc-submit');
-  submitBtn?.addEventListener('click', async () => {
-    const mucDo = document.getElementById('kt-sc-mucDo')?.value || 'TrungBinh';
-    const moTa = (document.getElementById('kt-sc-moTa')?.value || '').trim();
+  const dismissButtons = dialog.querySelectorAll('[data-close]');
+  const syncHint = () => { hintEl.hidden = mucDoEl.value !== 'KhanCap'; };
+  mucDoEl.addEventListener('change', syncHint);
+  syncHint();
+  moTaEl.addEventListener('input', () => {
+    errorEl.hidden = true;
+    moTaEl.removeAttribute('aria-invalid');
+  });
+
+  dialog.addEventListener('close', () => { dialog.remove(); trigger?.focus(); });
+  dialog.addEventListener('cancel', event => { if (submitBtn.disabled) event.preventDefault(); });
+  dismissButtons.forEach(btn => btn.addEventListener('click', () => { if (!submitBtn.disabled) dialog.close(); }));
+  dialog.addEventListener('keydown', event => {
+    if (event.key !== 'Tab') return;
+    // Native modal makes the page inert, but Tab can still reach browser chrome at either end.
+    const items = dialog.querySelectorAll('button:not(:disabled), select:not(:disabled), textarea');
+    const first = items[0], last = items[items.length - 1];
+    if (document.activeElement !== (event.shiftKey ? first : last)) return;
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  });
+
+  const showError = message => {
+    errorEl.textContent = message;
+    errorEl.hidden = false;
+    moTaEl.focus();
+  };
+  submitBtn.addEventListener('click', async () => {
+    if (submitBtn.disabled) return;
+    const mucDo = mucDoEl.value || 'TrungBinh';
+    const moTa = moTaEl.value.trim();
     if (!moTa) {
-      UIChrome.showToast('Vui lòng nhập mô tả sự cố.');
+      moTaEl.setAttribute('aria-invalid', 'true');
+      showError('Vui lòng nhập mô tả sự cố.');
       return;
     }
+    errorEl.hidden = true;
+    moTaEl.readOnly = mucDoEl.disabled = submitBtn.disabled = true;
+    dismissButtons.forEach(btn => { btn.disabled = true; });
+    submitBtn.textContent = 'Đang gửi…';
+    moTaEl.focus();
     try {
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Đang gửi…';
       await window.bridge.call('SU_CO_TAO', { mucDo, moTa });
-      UIChrome.closeModal();
-      UIChrome.showToast('Đã gửi báo cáo sự cố thành công.');
-      await switchTenantTab('incidents');
     } catch (err) {
-      UIChrome.showToast('Lỗi: ' + err.message);
-      submitBtn.disabled = false;
+      moTaEl.readOnly = mucDoEl.disabled = submitBtn.disabled = false;
+      dismissButtons.forEach(btn => { btn.disabled = false; });
       submitBtn.textContent = 'Gửi báo cáo';
+      showError(`Không thể xác nhận báo cáo đã gửi: ${err.message}`);
+      return;
     }
+    dialog.close();
+    UIChrome.showToast('Đã gửi báo cáo. Bạn có thể theo dõi trong Sự cố đã gửi.');
+    await switchTenantTab('incidents');
   });
+  dialog.showModal();
+  moTaEl.focus();
 }

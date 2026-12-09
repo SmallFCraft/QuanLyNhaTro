@@ -328,6 +328,87 @@ public class DeXuatSuCoTests
     }
 
     [TestMethod]
+    public async Task SuCo_KhanCap_ChiQuanLyHoacChuTro_ChuyenTrangThai()
+    {
+        await _db.ExecuteAsync(
+            @"INSERT INTO lich_kiem_tra (phong_id, thoi_gian, trang_thai, nhan_vien_id)
+              VALUES (@p, NOW(), 'DangLam', @nv)",
+            new { p = _phong1Id, nv = _nhanVienId });
+
+        var urgent = await Call(ActionNames.SuCoTao, _nhanVienToken, new
+        {
+            phongId = _phong1Id,
+            mucDo = "KhanCap",
+            moTa = "Chap dien, co mui khoi"
+        });
+        Assert.IsTrue(urgent.Success, urgent.Message);
+        var urgentId = GetInt(urgent, "suCoId");
+
+        var staffList = ToJson(await Call(ActionNames.SuCoLayTheoKhu, _nhanVienToken, new { }));
+        var staffRow = staffList.EnumerateArray().Single(x => x.GetProperty("id").GetInt32() == urgentId);
+        Assert.IsFalse(staffRow.GetProperty("coTheXuLy").GetBoolean(),
+            "Nhân viên không được xử lý sự cố Khẩn cấp.");
+
+        var staffTry = await Call(ActionNames.SuCoCapNhatTrangThai, _nhanVienToken, new
+        {
+            suCoId = urgentId,
+            trangThai = "DangXuLy"
+        });
+        Assert.IsFalse(staffTry.Success, "Nhân viên không được chuyển trạng thái sự cố Khẩn cấp.");
+        Assert.AreEqual(0, await new QuanLyTro.Server.Repositories.SuCoRepository(_db)
+            .CapNhatTrangThaiAsync(urgentId, "DangXuLy", null, _nhanVienId));
+        var unchanged = await _db.QueryAsync("SELECT trang_thai FROM su_co WHERE id = @id", new { id = urgentId });
+        Assert.AreEqual("Moi", unchanged[0]["trang_thai"]);
+
+        foreach (var token in new[] { _quanLyToken, _chuTroToken })
+        {
+            var list = await Call(ActionNames.SuCoLayTheoKhu, token, new { });
+            Assert.IsTrue(list.Success, list.Message);
+            var row = ToJson(list).EnumerateArray().Single(x => x.GetProperty("id").GetInt32() == urgentId);
+            Assert.AreEqual("Moi", row.GetProperty("trangThai").GetString());
+            Assert.IsTrue(row.GetProperty("coTheXuLy").GetBoolean());
+        }
+
+        var managerTry = await Call(ActionNames.SuCoCapNhatTrangThai, _quanLyToken, new
+        {
+            suCoId = urgentId,
+            trangThai = "DangXuLy"
+        });
+        Assert.IsTrue(managerTry.Success, managerTry.Message);
+
+        var staffComplete = await Call(ActionNames.SuCoCapNhatTrangThai, _nhanVienToken, new
+        {
+            suCoId = urgentId,
+            trangThai = "DaXuLy",
+            ketQua = "Da xu ly"
+        });
+        Assert.IsFalse(staffComplete.Success, "Nhân viên không được hoàn tất sự cố Khẩn cấp đã tiếp nhận.");
+
+        var ownerTry = await Call(ActionNames.SuCoCapNhatTrangThai, _chuTroToken, new
+        {
+            suCoId = urgentId,
+            trangThai = "DaXuLy",
+            ketQua = "Da cat dien, thay aptomat"
+        });
+        Assert.IsTrue(ownerTry.Success, ownerTry.Message);
+
+        // Sự cố mức thường vẫn để nhân viên phụ trách xử lý như trước.
+        var normal = await Call(ActionNames.SuCoTao, _nhanVienToken, new
+        {
+            phongId = _phong1Id,
+            mucDo = "Cao",
+            moTa = "Hong bong den hanh lang"
+        });
+        var normalId = GetInt(normal, "suCoId");
+        var normalTry = await Call(ActionNames.SuCoCapNhatTrangThai, _nhanVienToken, new
+        {
+            suCoId = normalId,
+            trangThai = "DangXuLy"
+        });
+        Assert.IsTrue(normalTry.Success, normalTry.Message);
+    }
+
+    [TestMethod]
     public async Task SuCo_QuanLy_CapNhatKhuKhac_BiTuChoi()
     {
         var phongB = await _db.ExecuteAsync(

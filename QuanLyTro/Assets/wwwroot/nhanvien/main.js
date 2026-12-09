@@ -52,16 +52,18 @@ async function napSuCo() {
   try {
     const rows = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
     el.innerHTML = rows.length
-      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th><th>Kết quả xử lý</th><th>Thao tác</th></tr></thead><tbody>${rows.map(s => `<tr>
-          <td>${esc(s.tenKhuTro || '—')} / ${esc(s.soPhong || '—')}</td>
-          <td>${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td>
-          <td>${esc(s.moTa || '')}</td>
-          <td>${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td>
-          <td>${esc(s.ketQua || 'Chưa có kết quả')}</td>
-          <td>${s.coTheXuLy && s.trangThai === 'Moi'
-            ? `<button type="button" class="btn btn-primary btn-sm" onclick="tiepNhanSuCo(${Number(s.id)}, this)">Tiếp nhận</button>`
-            : s.coTheXuLy && s.trangThai === 'DangXuLy'
-              ? `<button type="button" class="btn btn-primary btn-sm" onclick="hoanTatSuCo(${Number(s.id)})">Hoàn tất</button>` : '—'}</td>
+      ? `<div class="table-wrap"><table class="data-table staff-incident-table"><thead><tr><th scope="col">Phòng</th><th scope="col">Mức độ</th><th scope="col">Mô tả</th><th scope="col">Trạng thái</th><th scope="col">Kết quả xử lý</th><th scope="col">Thao tác</th></tr></thead><tbody>${rows.map(s => `<tr>
+          <td data-label="Phòng">${esc(s.tenKhuTro || '—')} / ${esc(s.soPhong || '—')}</td>
+          <td data-label="Mức độ">${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td>
+          <td data-label="Mô tả">${esc(s.moTa || '')}</td>
+          <td data-label="Trạng thái">${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td>
+          <td data-label="Kết quả xử lý">${esc(s.ketQua || 'Chưa có kết quả')}</td>
+          <td data-label="Thao tác">${s.mucDo === 'KhanCap'
+            ? (s.trangThai !== 'DaXuLy' ? 'Quản lý khu hoặc Chủ trọ xử lý' : '—')
+            : s.coTheXuLy && s.trangThai === 'Moi'
+              ? `<button type="button" class="btn btn-primary btn-sm" onclick="tiepNhanSuCo(${Number(s.id)}, this)">Tiếp nhận</button>`
+              : s.coTheXuLy && s.trangThai === 'DangXuLy'
+                ? `<button type="button" class="btn btn-primary btn-sm" onclick="hoanTatSuCo(${Number(s.id)})">Hoàn tất</button>` : '—'}</td>
         </tr>`).join('')}</tbody></table></div>`
       : '<p class="helper-text">Không có sự cố nào tại các phòng bạn phụ trách.</p>';
   } catch (err) {

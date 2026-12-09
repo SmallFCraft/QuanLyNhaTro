@@ -60,10 +60,10 @@ public sealed class SuCoRepository
                WHERE id = @id
                  AND ((trang_thai = 'Moi' AND @tt = 'DangXuLy')
                    OR (trang_thai = 'DangXuLy' AND @tt = 'DaXuLy'))
-                 AND (@nv IS NULL OR EXISTS (
+                 AND (@nv IS NULL OR (su_co.muc_do <> 'KhanCap' AND EXISTS (
                    SELECT 1 FROM lich_kiem_tra l
                    WHERE l.phong_id = su_co.phong_id AND l.nhan_vien_id = @nv
-                     AND l.trang_thai IN ('DaDuyet','DangLam','HoanThanh')))",
+                     AND l.trang_thai IN ('DaDuyet','DangLam','HoanThanh'))))",
             new { tt = trangThai, kq = (object?)ketQua ?? DBNull.Value, id, nv = nhanVienId });
     }
 

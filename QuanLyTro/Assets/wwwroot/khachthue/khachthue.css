@@ -218,6 +218,15 @@
   .checkin-booking-prompt .btn { width: 100%; }
   #tenant-claim-form .btn { width: 100%; }
 }
+.tenant-page .tenant-report-dialog { width: min(calc(100% - 32px), 500px); max-height: min(90vh, 760px); overflow: auto; padding: 25px; color: var(--text); background: #fff; border: 1px solid var(--tenant-line); border-radius: var(--radius-md); box-shadow: 0 24px 70px rgba(20, 35, 55, .24); }
+.tenant-page .tenant-report-dialog::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur(5px); }
+.tenant-page .tenant-report-dialog .tenant-muted { margin-bottom: 16px; }
+.tenant-page .tenant-report-dialog .tenant-field-error { margin-top: 6px; color: var(--red-text); font-size: 13px; }
+.tenant-page .tenant-report-dialog .tenant-report-emergency { padding: 12px 14px; margin: 0 0 16px; color: var(--red-text); background: var(--red-bg); border: 1px solid var(--red-border); border-radius: var(--radius-sm); font-size: 14px; line-height: 1.55; }
+.tenant-page .tenant-report-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.tenant-page .tenant-report-dialog :is(.btn, .icon-btn) { min-height: 44px; }
+.tenant-page .tenant-report-dialog [aria-invalid="true"] { border-color: var(--red-text); }
+.tenant-report-dialog[open] { animation: tenant-rise .2s ease-out; }
 .tenant-page .modal-box { max-width: 500px; padding: 25px; background: #fff; }
 .tenant-page .modal-backdrop.open .modal-box, .tenant-page #modal-root .modal { animation: tenant-rise .3s cubic-bezier(.22,1,.36,1); }
 .tenant-page .modal-box .input, .tenant-page .modal-box .textarea, .tenant-page .modal-box .select { background: #f8fafc; }

@@ -107,7 +107,9 @@ public sealed class SuCoService
             ketQua = r["ket_qua"] as string,
             tenNguoiBao = r["ten_nguoi_bao"] as string,
             coTheXuLy = session.VaiTro is VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy ||
-                (session.VaiTro == VaiTroNguoiDung.NhanVien && Convert.ToInt32(r["duoc_phan_cong"]) == 1),
+                (session.VaiTro == VaiTroNguoiDung.NhanVien &&
+                 Convert.ToInt32(r["duoc_phan_cong"]) == 1 &&
+                 (string)r["muc_do"]! != "KhanCap"),
             taoLuc = Convert.ToDateTime(r["tao_luc"]).ToString("yyyy-MM-dd HH:mm"),
             xuLyXongLuc = r["xu_ly_xong_luc"] is null or DBNull
                 ? null
@@ -127,6 +129,9 @@ public sealed class SuCoService
             throw new ValidationException($"Trạng thái không hợp lệ: {trangThai}.");
 
         var sc = await _repo.GetByIdAsync(suCoId) ?? throw new NotFoundOrDeniedException();
+
+        if (session.VaiTro == VaiTroNguoiDung.NhanVien && (string)sc["muc_do"]! == "KhanCap")
+            throw new NotFoundOrDeniedException();
 
         // Luồng trạng thái thống nhất cho mọi vai trò xử lý:
         // Moi -> DangXuLy -> DaXuLy. Không cho phép lùi trạng thái hoặc cập nhật lặp.
