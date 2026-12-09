@@ -672,9 +672,11 @@ body:has(> .screen-view) {
 #tab-nhat_ky .tbl.nhat-ky-tbl { table-layout: fixed; }
 #tab-nhat_ky .nhat-ky-tbl th:nth-child(1), #tab-nhat_ky .nhat-ky-tbl td:nth-child(1) { width: 132px; }
 #tab-nhat_ky .nhat-ky-tbl th:nth-child(2), #tab-nhat_ky .nhat-ky-tbl td:nth-child(2) { width: 104px; }
-#tab-nhat_ky .nhat-ky-tbl th:nth-child(3), #tab-nhat_ky .nhat-ky-tbl td:nth-child(3) { width: 150px; }
-#tab-nhat_ky .nhat-ky-tbl th:nth-child(4), #tab-nhat_ky .nhat-ky-tbl td:nth-child(4) { width: 96px; }
-#tab-nhat_ky .nhat-ky-tbl th:nth-child(5), #tab-nhat_ky .nhat-ky-tbl td:nth-child(5) { width: 76px; }
+#tab-nhat_ky .nhat-ky-tbl th:nth-child(3), #tab-nhat_ky .nhat-ky-tbl td:nth-child(3) { width: 112px; }
+#tab-nhat_ky .nhat-ky-tbl th:nth-child(4), #tab-nhat_ky .nhat-ky-tbl td:nth-child(4) { width: 150px; }
+#tab-nhat_ky .nhat-ky-tbl th:nth-child(5), #tab-nhat_ky .nhat-ky-tbl td:nth-child(5) { width: 96px; }
+#tab-nhat_ky .nhat-ky-tbl th:nth-child(6), #tab-nhat_ky .nhat-ky-tbl td:nth-child(6) { width: 76px; }
+#tab-nhat_ky .nk-ip { font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; }
 #tab-nhat_ky .nk-action { font-size: 11.5px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 #tab-nhat_ky .nk-time { font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; }
 #tab-nhat_ky .nk-ms { font-family: var(--font-mono); font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }

@@ -19,6 +19,7 @@ function nhatKyRow(e) {
   return `<tr>
     <td class="mono nk-time">${esc(fmtDate(e.taoLuc))}</td>
     <td><span class="nk-muc ${esc(muc)}">${esc(NHAT_KY_LEVEL[muc] || muc || '—')}</span></td>
+    <td class="nk-ip mono">${esc(e.clientIp || '—')}</td>
     <td class="nk-action mono">${esc(e.hanhDong || '—')}</td>
     <td>${ketQua}</td>
     <td class="num">${ms}</td>
@@ -54,7 +55,7 @@ function nhatKyEmptyMarkup() {
   const msg = _nhatKyKeyword
     ? `Không có sự kiện nào khớp “${esc(_nhatKyKeyword)}”.`
     : _nhatKyLevel ? 'Không có sự kiện nào ở mức này.' : 'Chưa có sự kiện nào.';
-  return `<tr><td colspan="6" class="nhat-ky-empty">${msg}</td></tr>`;
+  return `<tr><td colspan="7" class="nhat-ky-empty">${msg}</td></tr>`;
 }
 
 // Tải lại từ đầu, thay cả bảng. Dùng cho lọc, tìm kiếm và tự làm mới.
@@ -72,7 +73,7 @@ async function loadNhatKy(reset = true) {
     body.innerHTML = rows.length ? rows.map(nhatKyRow).join('') : nhatKyEmptyMarkup();
     setNhatKyFoot(_nhatKyOffset, _nhatKyTotal);
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="6" class="nhat-ky-empty">Không tải được nhật ký: ${esc(err.message)}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7" class="nhat-ky-empty">Không tải được nhật ký: ${esc(err.message)}</td></tr>`;
     document.getElementById('nhatKyFoot').textContent = '—';
     document.getElementById('nhatKyLoadMore').hidden = true;
   }

@@ -99,6 +99,7 @@ public class NhatKyTests
             Assert.AreEqual("PHONG_LAY", rows[4].GetProperty("hanhDong").GetString());
             Assert.AreEqual("OK", rows[4].GetProperty("ketQua").GetString());
             Assert.AreEqual(23, rows[4].GetProperty("thoiGianMs").GetInt32());
+            Assert.AreEqual("127.0.0.1", rows[4].GetProperty("clientIp").GetString(), "Tách IP khỏi cổng client=...");
 
             Assert.AreEqual("DAT_LICH_TAO", rows[3].GetProperty("hanhDong").GetString());
             Assert.AreEqual("Thất bại", rows[3].GetProperty("ketQua").GetString());
@@ -106,6 +107,7 @@ public class NhatKyTests
 
             // Dòng vòng đời kết nối: chỉ có hành động, không có kết quả/ms.
             Assert.AreEqual("Client kết nối", rows[2].GetProperty("hanhDong").GetString());
+            Assert.AreEqual("127.0.0.1", rows[2].GetProperty("clientIp").GetString(), "Dòng vòng đời cũng mang IP client.");
             Assert.AreEqual("", rows[2].GetProperty("ketQua").GetString());
             Assert.IsFalse(rows[2].TryGetProperty("thoiGianMs", out _), "Không có ms thì bỏ hẳn trường.");
 

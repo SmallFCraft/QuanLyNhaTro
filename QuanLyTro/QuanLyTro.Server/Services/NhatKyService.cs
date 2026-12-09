@@ -52,7 +52,7 @@ public sealed class NhatKyService
                 .Select(e => new
                 {
                     taoLuc = e.TaoLuc, mucDo = e.MucDo, noiDung = e.NoiDung,
-                    hanhDong = e.HanhDong, ketQua = e.KetQua, thoiGianMs = e.ThoiGianMs,
+                    hanhDong = e.HanhDong, ketQua = e.KetQua, thoiGianMs = e.ThoiGianMs, clientIp = e.ClientIp,
                 }).ToArray(),
             total = rows.Count,
             soInfo = all.Count(e => e.MucDo == "INFO"),
@@ -86,8 +86,12 @@ public sealed class NhatKyService
 /// để giao diện hiển thị thành cột thay vì một khối chữ.
 /// </summary>
 public sealed record NhatKyEntry(
-    string TaoLuc, string MucDo, string NoiDung, string HanhDong, string KetQua, int? ThoiGianMs)
+    string TaoLuc, string MucDo, string NoiDung, string HanhDong, string KetQua, int? ThoiGianMs, string ClientIp)
 {
+    private static readonly Regex ClientRegex = new(
+        @"(?:client=|Client kết nối \| )(?<ep>[^|\s]+)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private static readonly Regex RequestRegex = new(
         @"^(?<conn>[^|]*?) \| (?<action>[^|]+?) \| (?<ketQua>OK|Thất bại|Phiên không hợp lệ) \| (?<ms>\d+) ms(?: \|.*)?$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -98,14 +102,29 @@ public sealed record NhatKyEntry(
 
     public static NhatKyEntry Parse(string taoLuc, string mucDo, string noiDung)
     {
+        var c = ClientRegex.Match(noiDung);
+        var ip = c.Success ? HostOnly(c.Groups["ep"].Value) : "";
+
         var m = RequestRegex.Match(noiDung);
         if (m.Success && int.TryParse(m.Groups["ms"].Value, out var ms))
-            return new NhatKyEntry(taoLuc, mucDo, noiDung, m.Groups["action"].Value.Trim(), m.Groups["ketQua"].Value, ms);
+            return new NhatKyEntry(taoLuc, mucDo, noiDung, m.Groups["action"].Value.Trim(), m.Groups["ketQua"].Value, ms, ip);
 
         // Dòng vòng đời kết nối ("conn | Client kết nối | addr") chỉ có hành động, không có kết quả.
         var l = LifecycleRegex.Match(noiDung);
         return l.Success
-            ? new NhatKyEntry(taoLuc, mucDo, noiDung, l.Groups["action"].Value.Trim(), "", null)
-            : new NhatKyEntry(taoLuc, mucDo, noiDung, "", "", null);
+            ? new NhatKyEntry(taoLuc, mucDo, noiDung, l.Groups["action"].Value.Trim(), "", null, ip)
+            : new NhatKyEntry(taoLuc, mucDo, noiDung, "", "", null, ip);
+    }
+
+    // "127.0.0.1:5555" -> "127.0.0.1"; "[::1]:5555" -> "::1".
+    private static string HostOnly(string endpoint)
+    {
+        if (endpoint.StartsWith('['))
+        {
+            var close = endpoint.IndexOf(']');
+            return close > 0 ? endpoint[1..close] : endpoint;
+        }
+        var colon = endpoint.LastIndexOf(':');
+        return colon > 0 ? endpoint[..colon] : endpoint;
     }
 }
