@@ -18,10 +18,105 @@ function journal(rows = []) {
   const window = { addEventListener() {}, bridge: { call: async (_, { offset, pageSize }) => ({
     rows: rows.slice(offset, offset + pageSize), total: rows.length, soInfo: rows.length
   }) } };
-  const ctx = { window, document, esc: String, fmtDate: String };
+  const ctx = { window, document, esc: String, fmtDate: String, setTimeout, clearTimeout, setInterval, clearInterval };
   runInNewContext(source, ctx);
   return { ctx, get };
 }
+
+test('Bộ lọc tới server; tạm dừng không mất bộ lọc và không phát thêm request', async () => {
+  const { ctx, get } = journal();
+  const calls = [];
+  ctx.window.bridge.call = async (_, query) => { calls.push(query); return { total: 0, rows: [] }; };
+  for (const [key, val] of Object.entries({ tuNgay: '2026-12-01', denNgay: '2026-12-10', loai: 'request', clientIp: '::1', hanhDong: 'PHONG_LAY_TRONG_PUBLIC', ketQua: 'Thất bại' })) get(key).value = val;
+  get('anDocNen').checked = true;
+  await ctx.loadNhatKy(true);
+  assert.equal(calls[0].loai, 'request');
+  assert.equal(calls[0].tuNgay, '2026-12-01');
+  assert.equal(calls[0].denNgay, '2026-12-10');
+  assert.equal(calls[0].clientIp, '::1');
+  assert.equal(calls[0].hanhDong, 'PHONG_LAY_TRONG_PUBLIC');
+  assert.equal(calls[0].ketQua, 'Thất bại');
+  assert.equal(calls[0].anDocNen, true);
+  get('nhatKyPause').click();
+  await ctx.refreshNhatKyLive();
+  assert.equal(calls.length, 1);
+  get('nhatKyPause').click();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].clientIp, '::1');
+});
+
+test('Tổng quan chỉ dùng snapshot hiện tại; lỗi làm mới không để số cũ thành trạng thái đang chạy', async () => {
+  const { ctx, get } = journal();
+  ctx.window.bridge.call = async () => ({ rows: [], total: 0, soError: 2, mayChu: { congTcp: 4321, ipLan: '192.0.2.4', soKetNoi: 0, khoiDongLuc: '2026-12-10T08:00:00+07:00' } });
+  await ctx.loadNhatKy();
+  assert.equal(String(get('nkConnections').textContent), '0');
+  assert.equal(String(get('nkPort').textContent), '4321');
+  assert.equal(get('nkLan').textContent, '192.0.2.4');
+  assert.match(get('nkDatabase').textContent, /Đã kết nối/);
+  ctx.window.bridge.call = async () => { throw Error('Mất kết nối'); };
+  await ctx.loadNhatKy(false, true);
+  assert.notEqual(String(get('nkConnections').textContent), '0');
+  assert.doesNotMatch(get('nkDatabase').textContent, /Đã kết nối/);
+  assert.match(get('nkStatus').textContent, /chưa xác minh|không xác minh/i);
+});
+
+test('Mở chi tiết khi đang chờ cập nhật không bị phản hồi nền đóng lại', async () => {
+  const { ctx, get } = journal([{ noiDung: 'log-đang-đọc' }]);
+  await ctx.loadNhatKy();
+  const before = get('nhatKyBody').innerHTML;
+  let resolve;
+  ctx.window.bridge.call = () => new Promise(done => { resolve = done; });
+  const pending = ctx.refreshNhatKyLive();
+  ctx.document.querySelector = () => ({ open: true });
+  resolve({ rows: [{ noiDung: 'log-mới' }], total: 2 });
+  await pending;
+  assert.equal(get('nhatKyBody').innerHTML, before);
+});
+
+test('Tạm dừng hoặc rời trang loại bỏ phản hồi đang chờ', async () => {
+  for (const cancel of ['pause', 'leave']) {
+    const { ctx, get } = journal([{ noiDung: 'trước' }]);
+    await ctx.loadNhatKy();
+    const before = get('nhatKyBody').innerHTML;
+    let resolve;
+    ctx.window.bridge.call = () => new Promise(done => { resolve = done; });
+    const pending = ctx.loadNhatKy(false, true);
+    if (cancel === 'pause') get('nhatKyPause').click();
+    else { ctx.clearInterval = () => {}; ctx.stopNhatKyAutoRefresh(); }
+    resolve({ rows: [{ noiDung: 'sau' }], total: 2 });
+    await pending;
+    assert.equal(get('nhatKyBody').innerHTML, before);
+  }
+});
+
+test('Rời trang hủy tìm kiếm đang chờ debounce, không gửi request sau đăng xuất', async () => {
+  const { ctx, get } = journal();
+  const queued = new Map();
+  let id = 0, calls = 0;
+  ctx.setTimeout = fn => { queued.set(++id, fn); return id; };
+  ctx.clearTimeout = key => queued.delete(key);
+  ctx.clearInterval = () => {};
+  ctx.window.bridge.call = async () => { calls++; return { rows: [], total: 0 }; };
+  get('nhatKySearch').input({ target: { value: 'đang gõ' } });
+  ctx.stopNhatKyAutoRefresh();
+  for (const fn of queued.values()) fn();
+  await new Promise(done => setImmediate(done));
+  assert.equal(calls, 0);
+});
+
+test('Cập nhật nền không làm mất từ khóa vừa gõ', async () => {
+  const { ctx, get } = journal();
+  let callback;
+  const queries = [];
+  ctx.setTimeout = fn => { callback = fn; };
+  ctx.clearTimeout = () => {};
+  ctx.window.bridge.call = async (_, query) => { queries.push(query); return { rows: [], total: 0 }; };
+  get('nhatKySearch').input({ target: { value: 'từ-khóa' } });
+  await ctx.refreshNhatKyLive();
+  callback();
+  await new Promise(done => setImmediate(done));
+  assert.equal(queries.at(-1).tuKhoa, 'từ-khóa');
+});
 
 test('Chi tiết chỉ giữ dữ liệu chưa tách cột, kể cả khi log không có server=', () => {
   const { ctx } = journal();

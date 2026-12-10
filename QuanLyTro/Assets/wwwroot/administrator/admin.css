@@ -10,4 +10,40 @@
 #admin-panes .cfg-form .row > label { width: 110px; flex: 0 0 auto; color: var(--text-secondary); }
 #account-error { color: var(--red-text); }
 #notice { margin: 0 24px; }
-@media (max-width: 640px) { #admin-panes { padding: 16px; } }
+#tab-nhat_ky .page-header { align-items: flex-start; flex-wrap: wrap; gap: 16px; }
+.nk-controls, .nk-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.nk-overview { margin-bottom: 28px; padding: 18px 0; border-block: 1px solid var(--border); }
+.nk-health { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 24px; margin: 0; }
+.nk-health dt, .nk-note { font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.nk-health dd { margin: 5px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#nhatKyLive { margin: 16px 0 0; }
+.nk-section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.nk-section-heading h2 { margin: 0; font-size: 18px; }
+.nk-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 16px; padding-bottom: 20px; }
+.nk-filters > div { min-width: 0; }
+.nk-filters label { display: block; color: var(--text-secondary); font-size: 12px; margin-bottom: 6px; }
+.nk-filters .inp, #tab-nhat_ky #nhatKySearch { width: 100%; max-width: 100%; min-height: 40px; }
+.nk-filter-actions { align-items: flex-end; }
+.nk-filters .nk-hide { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; margin: 0; }
+.nk-hide input { width: 16px; height: 16px; accent-color: var(--accent); }
+.nk-log-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+#tab-nhat_ky .nk-chip { min-height: 36px; font-size: 13px; }
+#tab-nhat_ky .nhat-ky-tbl { min-width: 1050px; }
+#tab-nhat_ky .nhat-ky-tbl :is(th, td):nth-child(1) { width: 160px; }
+#tab-nhat_ky .nhat-ky-tbl :is(th, td):nth-child(2) { width: 115px; }
+#tab-nhat_ky .nhat-ky-tbl :is(th, td):nth-child(3) { width: 120px; }
+#tab-nhat_ky .nhat-ky-tbl :is(th, td):nth-child(4) { width: 175px; }
+#tab-nhat_ky :is(.nk-ip, .nk-action, .nk-time, .nk-ms, .nk-muc) { font-size: 12px; }
+#tab-nhat_ky .nk-ip { white-space: normal; overflow-wrap: anywhere; }
+.nk-kind { display: block; margin-top: 6px; font-size: 12px; color: var(--text-secondary); }
+.nk-details { margin-top: 8px; font-size: 12px; }
+.nk-details summary { cursor: pointer; min-height: 24px; color: var(--text-secondary); }
+.nk-details summary:hover { color: var(--text); }
+.nk-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.nk-details dl { margin: 10px 0; }
+.nk-details dl > div { margin-bottom: 8px; }
+.nk-details dt { color: var(--text-secondary); }
+.nk-details dd { margin: 2px 0 0; overflow-wrap: anywhere; font-family: var(--font-mono); }
+.nk-details pre { margin: 12px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+@media (max-width: 1000px) { .nk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { #admin-panes { padding: 16px; } .nk-health { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nk-filters { grid-template-columns: 1fr; } .nk-controls .btn, .nk-filter-actions .btn { min-height: 44px; } }

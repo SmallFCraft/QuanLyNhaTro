@@ -122,6 +122,45 @@ public class NhatKyTests
     }
 
     [TestMethod]
+    public void Monitor_LocTruocKhiPhanTrang_KhongAnLoiCuaRequestNen()
+    {
+        var dir = NewLogDir();
+        try
+        {
+            WriteLog(dir, "2026-12-09", "2026-12-09 23:59:59.999 WARN  conn-1 | PHONG_LAY_TRONG_PUBLIC | Thất bại | 3 ms");
+            WriteLog(dir, "2026-12-10",
+                "2026-12-10 00:00:00.000 INFO  TCP sẵn sàng | 0.0.0.0:8888",
+                "2026-12-10 08:00:00.000 INFO  Schema OK.",
+                "2026-12-10 08:01:00.000 INFO  conn-2 | Client ngắt kết nối | ::1",
+                "2026-12-10 08:02:00.000 INFO  conn-1 | PHONG_LAY_TRONG_PUBLIC | OK | 2 ms",
+                "2026-12-10 08:03:00.000 WARN  conn-1 | PHONG_LAY_TRONG_PUBLIC | Thất bại | 3 ms | request=00112233445566778899aabbccddeeff | bytes=92 | client=[::1]:5333 | server=[::1]:8888 | token=private-fixture",
+                "2026-12-10 08:04:00.000 WARN  conn-3 | DANG_NHAP | Thất bại | 5 ms",
+                "2026-12-10 23:59:59.999 ERROR Đối soát SePay lỗi: private-fixture");
+            var service = new NhatKyService(dir);
+            JsonElement Query(object filter) => Doc(service.List(Doc(filter)));
+            var day = Query(new { tuNgay = "2026-12-10", denNgay = "2026-12-10", anDocNen = true });
+            Assert.AreEqual(6, day.GetProperty("total").GetInt32(), "Chỉ ẩn lần đọc nền thành công; giữ cảnh báo và hai đầu ngày.");
+            var entries = day.GetProperty("rows").EnumerateArray().ToArray();
+            CollectionAssert.AreEqual(new[] { "error", "auth", "request", "connection", "database", "server" }, entries.Select(e => e.GetProperty("loai").GetString()).ToArray());
+            Assert.AreEqual("TCP sẵn sàng", entries[^1].GetProperty("hanhDong").GetString(), "Endpoint không phải hành động.");
+            Assert.AreEqual("::1", entries[3].GetProperty("clientIp").GetString());
+            Assert.IsFalse(day.GetRawText().Contains("private-fixture", StringComparison.Ordinal));
+            var filtered = Query(new { loai = "request", hanhDong = "phong_lay_trong_public", clientIp = "::1", ketQua = "Thất bại", tuNgay = "2026-12-10", pageSize = 1 });
+            Assert.AreEqual(1, filtered.GetProperty("total").GetInt32());
+            var hit = filtered.GetProperty("rows")[0];
+            Assert.AreEqual("00112233445566778899aabbccddeeff", hit.GetProperty("requestId").GetString());
+            Assert.AreEqual("conn-1", hit.GetProperty("connectionId").GetString());
+            Assert.AreEqual("[::1]:5333", hit.GetProperty("clientEndpoint").GetString());
+            Assert.AreEqual("[::1]:8888", hit.GetProperty("serverEndpoint").GetString());
+            Assert.AreEqual(92, hit.GetProperty("bytes").GetInt32());
+            Assert.AreEqual(8, Query(new { }).GetProperty("total").GetInt32(), "Lọc không sửa file log.");
+            foreach (var invalid in new object[] { new { tuNgay = "2026-02-30" }, new { tuNgay = "2026-12-11", denNgay = "2026-12-10" }, new { loai = "other" }, new { clientIp = "not-an-ip" }, new { anDocNen = "yes" } })
+                Assert.ThrowsException<ValidationException>(() => service.List(Doc(invalid)));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [TestMethod]
     public void List_KhongCoThuMucLog_TraDanhSachRong()
     {
         var log = Doc(new NhatKyService(NewLogDir()).List(Doc(new { })));

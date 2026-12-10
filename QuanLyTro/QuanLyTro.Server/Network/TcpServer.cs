@@ -10,6 +10,7 @@ using QuanLyTro.Shared.Protocol;
 namespace QuanLyTro.Server.Network;
 
 public sealed record ClientContext(string ConnectionId);
+public sealed record ServerMonitorSnapshot(DateTimeOffset KhoiDongLuc, int CongTcp, string IpLan, int SoKetNoi);
 
 // Log chỉ dùng giá trị server sinh ra (mã kết nối, tên action trong danh mục) hoặc hằng số.
 public static class ServerLog
@@ -69,6 +70,8 @@ public sealed class TcpServer
     private readonly List<ClientConnection> _clients = new();
     private readonly SemaphoreSlim _clientsLock = new(1, 1);
     private int _connectionSeq;
+    private DateTimeOffset? _startedAt;
+    private int _boundPort;
 
     public TcpServer(ServerOptions opts, Func<RequestPacket, ClientContext, Task<ResponsePacket>> handler,
         SessionStore? sessions = null)
@@ -82,9 +85,18 @@ public sealed class TcpServer
     {
         _listener = new TcpListener(IPAddress.Any, _opts.TcpPort);
         _listener.Start();
+        _boundPort = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _startedAt = DateTimeOffset.Now;
         ServerLog.Write("INFO", $"TCP sẵn sàng | {_listener.LocalEndpoint}");
         _ = AcceptLoopAsync(ct);
         await Task.CompletedTask;
+    }
+
+    public async Task<ServerMonitorSnapshot?> MonitorAsync(string lanIp)
+    {
+        await _clientsLock.WaitAsync();
+        try { return _startedAt is { } started ? new(started, _boundPort, lanIp, _clients.Count) : null; }
+        finally { _clientsLock.Release(); }
     }
 
     public async Task StopAsync()
@@ -93,6 +105,7 @@ public sealed class TcpServer
         await _clientsLock.WaitAsync();
         try
         {
+            _startedAt = null;
             foreach (var c in _clients) c.Dispose();
             _clients.Clear();
         }

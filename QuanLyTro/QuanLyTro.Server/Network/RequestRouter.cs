@@ -29,6 +29,7 @@ public sealed class RequestRouter
     private readonly SuCoService _suCo;
     private readonly BaoCaoService _baoCao;
     private readonly NhatKyService _nhatKy;
+    internal Func<Task<ServerMonitorSnapshot?>>? MonitorSnapshot { private get; set; }
     private readonly TamTruFileService _tamTruFiles;
     private readonly EmailVerification _emailVerification;
 
@@ -234,7 +235,7 @@ public sealed class RequestRouter
                 ActionNames.SuCoLayTheoKhu => await _suCo.LayTheoKhuAsync(session!, packet.Data),
                 ActionNames.SuCoCapNhatTrangThai => await _suCo.CapNhatTrangThaiAsync(session!, packet.Data),
                 ActionNames.BaoCaoTongQuan => await _baoCao.TongQuanAsync(session!, packet.Data),
-                ActionNames.NhatKyLay => await _nhatKy.ListAsync(packet.Data),
+                ActionNames.NhatKyLay => await _nhatKy.ListAsync(packet.Data, MonitorSnapshot is null ? null : await MonitorSnapshot()),
                 _ => throw new NotFoundOrDeniedException(),
             };
             return ResponsePacket.Ok(packet.RequestId, data);

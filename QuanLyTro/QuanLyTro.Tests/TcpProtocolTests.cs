@@ -69,6 +69,28 @@ public class TcpProtocolTests
     }
 
     [TestMethod]
+    public async Task MonitorSnapshot_UsesBoundPortAndLiveClientList()
+    {
+        var server = new TcpServer(new ServerOptions { TcpPort = 0 }, (packet, _) => Task.FromResult(ResponsePacket.Ok(packet.RequestId, null)));
+        Assert.IsNull(await server.MonitorAsync("127.0.0.1"));
+        await server.StartAsync(CancellationToken.None);
+        try
+        {
+            var started = (await server.MonitorAsync("127.0.0.1"))!;
+            Assert.IsTrue(started.CongTcp > 0);
+            Assert.AreEqual(0, started.SoKetNoi);
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, started.CongTcp);
+            await SendAndReceiveLine(client.GetStream(), JsonDefaults.Serialize(RequestPacket.Create(ActionNames.PhongLayTrongPublic, null))).WaitAsync(TimeSpan.FromSeconds(5));
+            var active = (await server.MonitorAsync("127.0.0.1"))!;
+            Assert.AreEqual(started.KhoiDongLuc, active.KhoiDongLuc);
+            Assert.AreEqual(1, active.SoKetNoi);
+        }
+        finally { await server.StopAsync(); }
+        Assert.IsNull(await server.MonitorAsync("127.0.0.1"));
+    }
+
+    [TestMethod]
     public async Task UnreachableMySql_ExitsWithRecoveryInstructions()
     {
         var (code, error, _) = await RunServer("Server=127.0.0.1;Port={port};Connection Timeout=2");

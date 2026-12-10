@@ -10,7 +10,7 @@ function admin() {
   const nodes = new Map();
   let ready;
   const get = id => {
-    if (!nodes.has(id)) nodes.set(id, { value: '', hidden: false, listeners: {}, addEventListener(type, handler) { this.listeners[type] = handler; }, focus() {}, querySelector: () => null });
+    if (!nodes.has(id)) nodes.set(id, { value: '', hidden: ['workspace', 'logout'].includes(id), classList: { remove() {} }, listeners: {}, addEventListener(type, handler) { this.listeners[type] = handler; }, focus() {}, querySelector: () => null });
     return nodes.get(id);
   };
   const calls = [];
@@ -63,6 +63,91 @@ test('Administrator startup distinguishes first account, login and unavailable s
   assert.equal(view.get('login-submit').disabled, true);
   assert.equal(view.get('confirmation-field').hidden, true);
   assert.equal(view.get('login-error').textContent, 'Server đang khởi động.');
+});
+
+test('Reload restores a verified Administrator session, but not after logout', async () => {
+  let signedIn = true;
+  const actions = [];
+  const call = async action => {
+    actions.push(action);
+    if (action === 'ADMIN_SETUP_STATUS') return { ready: true, required: false };
+    if (action === 'DANG_XUAT') { signedIn = false; return; }
+    assert.equal(action, 'PHAN_QUYEN_CUA_TOI');
+    if (!signedIn) throw new Error('Phiên không hợp lệ');
+    return { vaiTro: 'Administrator' };
+  };
+  const view = admin();
+  view.ctx.window.bridge.call = call;
+  await view.start();
+  assert.equal(view.get('workspace').hidden, false);
+  assert.equal(view.get('login-panel').hidden, true);
+  assert.equal(view.get('logout').hidden, false);
+  const reloaded = admin();
+  reloaded.ctx.window.bridge.call = call;
+  await reloaded.start();
+  assert.equal(reloaded.get('workspace').hidden, false);
+  assert.equal(reloaded.get('login-panel').hidden, true);
+  await reloaded.get('logout').listeners.click();
+  assert.equal(reloaded.get('workspace').hidden, true);
+
+  const loggedOut = admin();
+  loggedOut.ctx.window.bridge.call = call;
+  await loggedOut.start();
+  assert.equal(loggedOut.get('workspace').hidden, true);
+  assert.equal(loggedOut.get('login-panel').hidden, false);
+  assert.equal(loggedOut.get('login-submit').disabled, false);
+  assert.deepEqual(actions, ['ADMIN_SETUP_STATUS', 'PHAN_QUYEN_CUA_TOI', 'ADMIN_SETUP_STATUS', 'PHAN_QUYEN_CUA_TOI', 'DANG_XUAT', 'ADMIN_SETUP_STATUS', 'PHAN_QUYEN_CUA_TOI']);
+});
+
+test('Reload keeps the workspace hidden until the Administrator role is verified', async () => {
+  const view = admin();
+  let resolvePermissions;
+  view.ctx.window.bridge.call = async action => action === 'ADMIN_SETUP_STATUS'
+    ? { ready: true, required: false }
+    : new Promise(resolve => { resolvePermissions = resolve; });
+  const starting = view.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.get('login-submit').disabled, true);
+  assert.equal(view.get('workspace').hidden, true);
+  resolvePermissions({ vaiTro: 'ChuTro' });
+  await starting;
+  assert.equal(view.get('workspace').hidden, true);
+  assert.equal(view.get('login-submit').disabled, false);
+});
+
+test('Session probe failures and non-Administrator responses leave normal login available', async () => {
+  for (const permissions of [null, {}, { vaiTro: 'QuanLy' }, new Error('Phiên đã bị thu hồi')]) {
+    const view = admin();
+    view.ctx.window.bridge.call = async action => {
+      view.calls.push({ action });
+      if (action === 'ADMIN_SETUP_STATUS') return { ready: true, required: false };
+      if (action === 'PHAN_QUYEN_CUA_TOI') {
+        if (permissions instanceof Error) throw permissions;
+        return permissions;
+      }
+      assert.equal(action, 'DANG_NHAP');
+      return { vaiTro: 'Administrator' };
+    };
+    await view.start();
+    assert.equal(view.get('workspace').hidden, true);
+    assert.equal(view.get('logout').hidden, true);
+    assert.equal(view.get('login-submit').disabled, false);
+    await view.get('login-form').listeners.submit({ preventDefault() {} });
+    assert.equal(view.get('workspace').hidden, false);
+    assert.equal(view.get('login-panel').hidden, true);
+    assert.deepEqual(view.calls.map(c => c.action), ['ADMIN_SETUP_STATUS', 'PHAN_QUYEN_CUA_TOI', 'DANG_NHAP']);
+  }
+});
+
+test('Startup skips session probes during first setup or unavailable server', async () => {
+  for (const state of [{ ready: true, required: true }, { ready: false, message: 'Server đã dừng.' }]) {
+    const view = admin();
+    view.ctx.window.bridge.call = async action => { view.calls.push({ action }); return state; };
+    await view.start();
+    assert.deepEqual(view.calls.map(c => c.action), ['ADMIN_SETUP_STATUS']);
+    assert.equal(view.get('workspace').hidden, true);
+    assert.equal(view.get('login-submit').disabled, !state.ready);
+  }
 });
 
 test('Creating the first Administrator never logs in while the server status is unavailable', async () => {

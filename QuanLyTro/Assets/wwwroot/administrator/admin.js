@@ -96,8 +96,15 @@ async function adminAccountAction(kind, id) {
   } });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  checkAdminStatus();
+async function enterAdminWorkspace() {
+  adminEl('password').value = adminEl('confirmation').value = '';
+  adminEl('login-panel').hidden = true;
+  adminEl('workspace').hidden = false;
+  adminEl('logout').hidden = false;
+  await selectAdminPane('nhat_ky');
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
   adminEl('login-form').addEventListener('submit', async event => {
     event.preventDefault();
     const button = adminEl('login-submit');
@@ -110,11 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!adminServerReady) return;
       }
       await window.bridge.call('DANG_NHAP', { tenDangNhap: adminEl('username').value, matKhau: adminEl('password').value });
-      adminEl('password').value = adminEl('confirmation').value = '';
-      adminEl('login-panel').hidden = true;
-      adminEl('workspace').hidden = false;
-      adminEl('logout').hidden = false;
-      await selectAdminPane('nhat_ky');
+      await enterAdminWorkspace();
     } catch (error) { adminEl('login-error').textContent = error.message; }
     finally { button.disabled = !adminServerReady; }
   });
@@ -147,4 +150,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (id) adminAccountAction(kind, id).catch(error => toast(error.message, 'err'));
     }
   });
+  await checkAdminStatus();
+  if (!adminServerReady || adminSetupRequired) return;
+  const button = adminEl('login-submit');
+  button.disabled = true;
+  button.textContent = 'Đang kiểm tra phiên…';
+  try {
+    const permissions = await window.bridge.call('PHAN_QUYEN_CUA_TOI');
+    if (permissions?.vaiTro === 'Administrator') await enterAdminWorkspace();
+  } catch { /* Phiên không còn hợp lệ: giữ form đăng nhập. */ }
+  finally {
+    button.disabled = !adminServerReady;
+    button.textContent = 'Đăng nhập';
+  }
 });

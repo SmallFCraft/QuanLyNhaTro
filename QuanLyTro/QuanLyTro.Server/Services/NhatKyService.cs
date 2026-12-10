@@ -1,74 +1,99 @@
+using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using QuanLyTro.Server.Network;
 using QuanLyTro.Shared.Models;
-using QuanLyTro.Shared.Protocol;
 
 namespace QuanLyTro.Server.Services;
 
-/// <summary>
-/// Đọc nhật ký sự kiện từ thư mục logs (mỗi ngày một tệp server-yyyy-MM-dd.log).
-/// Mới nhất trước, lọc theo mức, phân trang theo offset; tổng đếm trên toàn bộ tệp chứ không chỉ trang hiện tại.
-/// </summary>
 public sealed class NhatKyService
 {
     private static readonly string[] Levels = { "INFO", "WARN", "ERROR" };
-    // Dòng do ServerLog ghi: yyyy-MM-dd HH:mm:ss.fff LEVEL nội dung
+    private static readonly string[] Categories = { "server", "connection", "request", "auth", "database", "error" };
     private static readonly Regex LineRegex = new(
         @"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) +(INFO|WARN|ERROR) +(.*)$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
     private readonly string _logDir;
 
-    public NhatKyService(string? logDir = null) =>
-        _logDir = logDir ?? ServerLog.LogDirectory;
+    public NhatKyService(string? logDir = null) => _logDir = logDir ?? ServerLog.LogDirectory;
 
-    public Task<object> ListAsync(JsonElement data) => Task.FromResult<object>(List(data));
+    public Task<object> ListAsync(JsonElement data, ServerMonitorSnapshot? snapshot = null) =>
+        Task.FromResult(List(data, snapshot));
 
-    public object List(JsonElement data)
+    public object List(JsonElement data, ServerMonitorSnapshot? snapshot = null)
     {
-        var mucDoRaw = AccountService.GetString(data, "mucDo");
-        string? mucDo = null;
-        if (!string.IsNullOrWhiteSpace(mucDoRaw))
+        var level = Filter(data, "mucDo")?.ToUpperInvariant();
+        if (level is not null && !Levels.Contains(level)) throw new ValidationException("Mức độ nhật ký phải là INFO, WARN hoặc ERROR.");
+        var category = Filter(data, "loai");
+        if (category is not null && !Categories.Contains(category)) throw new ValidationException("Loại sự kiện không hợp lệ.");
+        var outcome = Filter(data, "ketQua");
+        if (outcome is not null && outcome is not ("OK" or "Thất bại" or "Phiên không hợp lệ")) throw new ValidationException("Kết quả không hợp lệ.");
+        var action = Filter(data, "hanhDong");
+        var ip = Filter(data, "clientIp");
+        if (ip is not null)
         {
-            mucDo = mucDoRaw.Trim().ToUpperInvariant();
-            if (!Levels.Contains(mucDo)) throw new ValidationException("Mức độ nhật ký phải là INFO, WARN hoặc ERROR.");
+            if (!IPAddress.TryParse(ip, out var address)) throw new ValidationException("Địa chỉ IP client không hợp lệ.");
+            ip = address.ToString();
+        }
+        var from = Filter(data, "tuNgay");
+        var to = Filter(data, "denNgay");
+        foreach (var day in new[] { from, to })
+            if (day is not null && !DateTime.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                throw new ValidationException("Ngày lọc phải có định dạng yyyy-MM-dd và là ngày hợp lệ.");
+        if (from is not null && to is not null && string.CompareOrdinal(from, to) > 0)
+            throw new ValidationException("Ngày kết thúc phải từ ngày bắt đầu trở đi.");
+        var hideReads = false;
+        if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("anDocNen", out var hide))
+        {
+            if (hide.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new ValidationException("Bộ lọc đọc nền không hợp lệ.");
+            hideReads = hide.GetBoolean();
         }
         var pageSize = AccountService.GetOptionalInt(data, "pageSize") ?? 50;
-        if (pageSize is < 1 or > 100) throw new ValidationException("Số dòng mỗi trang phải từ 1 đến 100.");
         var offset = AccountService.GetOptionalInt(data, "offset") ?? 0;
+        if (pageSize is < 1 or > 100) throw new ValidationException("Số dòng mỗi trang phải từ 1 đến 100.");
         if (offset < 0) throw new ValidationException("Vị trí trang không hợp lệ.");
-        var tuKhoa = AccountService.GetString(data, "tuKhoa")?.Trim();
-        if (tuKhoa is { Length: > 100 }) throw new ValidationException("Từ khoá tìm kiếm tối đa 100 ký tự.");
-        if (tuKhoa is { Length: 0 }) tuKhoa = null;
-
-        var all = ReadAll();
-        // Đếm theo mức trên toàn bộ tệp để chip giữ nguyên số khi đang tìm kiếm.
-        var rows = all.Where(e => (mucDo is null || e.MucDo == mucDo)
-            && (tuKhoa is null || e.NoiDung.Contains(tuKhoa, StringComparison.OrdinalIgnoreCase))).ToList();
+        var keyword = Filter(data, "tuKhoa");
+        var all = ReadAll(from, to).Where(e =>
+            (category is null || e.Loai == category) &&
+            (outcome is null || e.KetQua == outcome) &&
+            (action is null || e.HanhDong.Equals(action, StringComparison.OrdinalIgnoreCase)) &&
+            (ip is null || e.ClientIp == ip) &&
+            (!hideReads || e.MucDo != "INFO" || e.KetQua != "OK" ||
+                e.HanhDong is not ("PHONG_LAY_TRONG_PUBLIC" or "NHAT_KY_LAY"))).ToList();
+        var rows = all.Where(e => (level is null || e.MucDo == level) &&
+            (keyword is null || e.NoiDung.Contains(keyword, StringComparison.OrdinalIgnoreCase))).ToList();
         return new
         {
-            rows = rows.Skip(offset).Take(pageSize)
-                .Select(e => new
-                {
-                    taoLuc = e.TaoLuc, mucDo = e.MucDo, noiDung = e.NoiDung,
-                    hanhDong = e.HanhDong, ketQua = e.KetQua, thoiGianMs = e.ThoiGianMs, clientIp = e.ClientIp,
-                }).ToArray(),
+            rows = rows.Skip(offset).Take(pageSize).ToArray(),
             total = rows.Count,
             soInfo = all.Count(e => e.MucDo == "INFO"),
             soWarn = all.Count(e => e.MucDo == "WARN"),
             soError = all.Count(e => e.MucDo == "ERROR"),
-            soMuc = mucDo is null ? 0 : all.Count(e => e.MucDo == mucDo),
+            soMuc = level is null ? 0 : all.Count(e => e.MucDo == level),
+            mayChu = snapshot,
         };
     }
 
-    private List<NhatKyEntry> ReadAll()
+    private static string? Filter(JsonElement data, string key)
+    {
+        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty(key, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        if (value.ValueKind != JsonValueKind.String) throw new ValidationException($"Trường {key} phải là chuỗi.");
+        var text = value.GetString()!.Trim();
+        if (text.Length > 100) throw new ValidationException("Bộ lọc tìm kiếm tối đa 100 ký tự.");
+        return text.Length == 0 ? null : text;
+    }
+
+    private List<NhatKyEntry> ReadAll(string? from, string? to)
     {
         var entries = new List<NhatKyEntry>();
         if (!Directory.Exists(_logDir)) return entries;
-        // Tên tệp là ngày nên thứ tự tên giảm dần chính là mới nhất trước.
+        // ponytail: quét các tệp trong khoảng ngày; thêm index khi dung lượng log cần truy vấn lớn hơn bộ nhớ.
         foreach (var file in Directory.EnumerateFiles(_logDir, "server-*.log").OrderByDescending(Path.GetFileName, StringComparer.Ordinal))
         {
+            var name = Path.GetFileNameWithoutExtension(file);
+            var day = name.Length == 17 ? name[7..] : "";
+            if (day.Length == 0 || (from is not null && string.CompareOrdinal(day, from) < 0) || (to is not null && string.CompareOrdinal(day, to) > 0)) continue;
             var lines = File.ReadLines(file).ToArray();
             for (var i = lines.Length - 1; i >= 0; i--)
             {
@@ -80,51 +105,52 @@ public sealed class NhatKyService
     }
 }
 
-/// <summary>
-/// Một dòng nhật ký. Nội dung dòng request do TcpServer ghi có dạng
-/// "conn | HANH_DONG | OK|Thất bại | 23 ms | ...", nên tách sẵn hành động, kết quả và thời gian
-/// để giao diện hiển thị thành cột thay vì một khối chữ.
-/// </summary>
 public sealed record NhatKyEntry(
-    string TaoLuc, string MucDo, string NoiDung, string HanhDong, string KetQua, int? ThoiGianMs, string ClientIp)
+    string TaoLuc, string MucDo, string NoiDung, string HanhDong, string KetQua, int? ThoiGianMs, string ClientIp,
+    string Loai = "server", string ConnectionId = "", string RequestId = "", int? Bytes = null,
+    string ClientEndpoint = "", string ServerEndpoint = "")
 {
-    private static readonly Regex ClientRegex = new(
-        @"(?:client=|Client kết nối \| )(?<ep>[^|\s]+)",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
-    private static readonly Regex RequestRegex = new(
-        @"^(?<conn>[^|]*?) \| (?<action>[^|]+?) \| (?<ketQua>OK|Thất bại|Phiên không hợp lệ) \| (?<ms>\d+) ms(?: \|.*)?$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
-    private static readonly Regex LifecycleRegex = new(
-        @"^(?<conn>[^|]*?) \| (?<action>[^|]+?)(?: \| (?<rest>.*))?$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
     public static NhatKyEntry Parse(string taoLuc, string mucDo, string noiDung)
     {
-        var c = ClientRegex.Match(noiDung);
-        var ip = c.Success ? HostOnly(c.Groups["ep"].Value) : "";
-
-        var m = RequestRegex.Match(noiDung);
-        if (m.Success && int.TryParse(m.Groups["ms"].Value, out var ms))
-            return new NhatKyEntry(taoLuc, mucDo, noiDung, m.Groups["action"].Value.Trim(), m.Groups["ketQua"].Value, ms, ip);
-
-        // Dòng vòng đời kết nối ("conn | Client kết nối | addr") chỉ có hành động, không có kết quả.
-        var l = LifecycleRegex.Match(noiDung);
-        return l.Success
-            ? new NhatKyEntry(taoLuc, mucDo, noiDung, l.Groups["action"].Value.Trim(), "", null, ip)
-            : new NhatKyEntry(taoLuc, mucDo, noiDung, "", "", null, ip);
-    }
-
-    // "127.0.0.1:5555" -> "127.0.0.1"; "[::1]:5555" -> "::1".
-    private static string HostOnly(string endpoint)
-    {
-        if (endpoint.StartsWith('['))
+        var parts = noiDung.Split(" | ", StringSplitOptions.TrimEntries);
+        var connection = parts.Length > 1 && Regex.IsMatch(parts[0], @"^(conn-\d+|c\d+|server-console)$") ? parts[0] : "";
+        var action = connection.Length > 0 ? parts[1] : noiDung.StartsWith("TCP sẵn sàng | ", StringComparison.Ordinal) ? "TCP sẵn sàng" : "";
+        var outcome = parts.Skip(2).FirstOrDefault(p => p is "OK" or "Thất bại" or "Phiên không hợp lệ") ?? "";
+        int? ms = null;
+        foreach (var part in parts.Skip(2))
+            if (part.EndsWith(" ms", StringComparison.Ordinal) && int.TryParse(part[..^3], out var elapsed) && elapsed >= 0) ms = elapsed;
+        string Meta(string key) => parts.FirstOrDefault(p => p.StartsWith(key + "=", StringComparison.Ordinal))?[(key.Length + 1)..] ?? "";
+        var client = Meta("client");
+        if (client.Length == 0 && action is "Client kết nối" or "Client ngắt kết nối") client = parts.ElementAtOrDefault(2) ?? "";
+        var ip = HostOnly(client);
+        if (ip.Length == 0) client = "";
+        var server = Meta("server");
+        if (HostOnly(server).Length == 0) server = "";
+        var requestId = Guid.TryParse(Meta("request"), out var request) ? request.ToString("N") : "";
+        int? bytes = int.TryParse(Meta("bytes"), out var size) && size >= 0 ? size : null;
+        var category = action is "DANG_NHAP" or "DANG_XUAT" or "DOI_MAT_KHAU" or "Phiên bị thay" ? "auth"
+            : action is "Client kết nối" or "Client ngắt kết nối" ? "connection"
+            : noiDung.Contains("MySQL", StringComparison.OrdinalIgnoreCase) || noiDung.Contains("schema", StringComparison.OrdinalIgnoreCase) || noiDung.Contains("QUANLYTRO_CONN", StringComparison.Ordinal) || noiDung.StartsWith("DB ", StringComparison.Ordinal) ? "database"
+            : mucDo == "ERROR" ? "error"
+            : connection.Length > 0 ? "request" : "server";
+        if (connection.Length > 0)
         {
-            var close = endpoint.IndexOf(']');
-            return close > 0 ? endpoint[1..close] : endpoint;
+            // Chỉ trả metadata đã nhận diện; không đưa token/payload lẫn trong log cũ ra giao diện.
+            var safe = new List<string> { connection, action };
+            if (outcome.Length > 0) safe.Add(outcome);
+            if (ms.HasValue) safe.Add($"{ms} ms");
+            if (requestId.Length > 0) safe.Add($"request={requestId}");
+            if (bytes.HasValue) safe.Add($"bytes={bytes}");
+            if (client.Length > 0) safe.Add(action is "Client kết nối" or "Client ngắt kết nối" ? client : $"client={client}");
+            if (server.Length > 0) safe.Add($"server={server}");
+            if (parts.Contains("Lỗi xử lý ngoài dự kiến")) safe.Add("Lỗi xử lý ngoài dự kiến");
+            if (action == "Phiên bị thay") safe.Add("Lý do: tài khoản đăng nhập lại");
+            noiDung = string.Join(" | ", safe);
         }
-        var colon = endpoint.LastIndexOf(':');
-        return colon > 0 ? endpoint[..colon] : endpoint;
+        else if (noiDung.StartsWith("Đối soát SePay lỗi:", StringComparison.Ordinal)) noiDung = "Đối soát SePay lỗi. Xem chẩn đoán tại máy chủ.";
+        return new(taoLuc, mucDo, noiDung, action, outcome, ms, ip, category, connection, requestId, bytes, client, server);
     }
+
+    private static string HostOnly(string endpoint) => IPAddress.TryParse(endpoint, out var address) ? address.ToString()
+        : IPEndPoint.TryParse(endpoint, out var socket) ? socket.Address.ToString() : "";
 }

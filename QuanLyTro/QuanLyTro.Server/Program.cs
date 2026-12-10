@@ -29,7 +29,8 @@ public static class Program
         catch (IOException) { /* WinExe không có console; nhật ký tệp vẫn dùng UTF-8. */ }
         var smtp = SmtpOptions.FromEnvironment(EnvFile.Load(AppContext.BaseDirectory));
         var opts = ServerOptions.FromEnvironment();
-        ServerLog.Write("INFO", $"Server IP LAN: {GetLocalIpv4()}");
+        var lanIp = GetLocalIpv4();
+        ServerLog.Write("INFO", $"Server IP LAN: {lanIp}");
 
         // Phân tích trước khi mở kết nối: sai tuỳ chọn thì báo gọn, không in stack trace hay giá trị trong chuỗi.
         try { _ = new MySqlConnector.MySqlConnectionStringBuilder(opts.ConnectionString); }
@@ -72,6 +73,7 @@ public static class Program
 
         var server = new TcpServer(opts, router.HandleAsync, sessions);
         await server.StartAsync(stop);
+        router.MonitorSnapshot = () => server.MonitorAsync(lanIp);
         ready?.Invoke(db, router);
 
         // Đối soát SePay mỗi phút: giao dịch chuyển khoản được tự ghi nhận, không cần bấm tay.
