@@ -4,6 +4,7 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>..\Assets\logo.ico</ApplicationIcon>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
     <!-- WebView2 targets inject the WPF assembly into WinForms-only apps; WindowsBase v4/v5 conflict is benign here. -->

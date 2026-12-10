@@ -23,6 +23,7 @@ public sealed class AdministratorForm : Form
     public AdministratorForm()
     {
         Text = "Quản trị server — Quản lý nhà trọ";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Width = 1280;
         Height = 800;
         StartPosition = FormStartPosition.CenterScreen;

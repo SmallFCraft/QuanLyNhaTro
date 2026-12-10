@@ -16,6 +16,7 @@ public sealed partial class Form1 : Form
     public Form1()
     {
         Text = "Quản lý nhà trọ — Ngũ Hành Sơn";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Width = 1280;
         Height = 800;
         StartPosition = FormStartPosition.CenterScreen;
