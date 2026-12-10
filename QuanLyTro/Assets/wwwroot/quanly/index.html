@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quản lý khu trọ — Quản lý nhà trọ</title>
-  <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
-  <link rel="stylesheet" href="../chutro/chutro.css?v=14" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=6" />
-  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=4" />
-  <link rel="stylesheet" href="quanly.css?v=10" />
+  <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
+  <link rel="stylesheet" href="../chutro/chutro.css?v=17" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=12" />
+  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=5" />
+  <link rel="stylesheet" href="quanly.css?v=13" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
 <body class="glass-role-compat">
@@ -25,12 +25,15 @@
               <button type="button" class="sidebar-close-btn" data-close-drawer="true" aria-label="Đóng menu">✕</button>
             </div>
             <ul class="sidebar-nav">
-              <li><button type="button" class="nav-btn active" data-manager-pane="manager-overview" aria-current="page"><span>Tổng quan</span></button></li>
-              <li><button type="button" class="nav-btn" data-manager-pane="tab-phong"><span>Phòng khu tôi</span></button></li>
-              <li><button type="button" class="nav-btn" data-manager-pane="tab-khach_thue"><span>Người thuê</span></button></li>
-              <li><button type="button" class="nav-btn" data-manager-pane="manager-billing"><span>Điện nước &amp; hóa đơn</span></button></li>
-              <li><button type="button" class="nav-btn" data-manager-pane="manager-proposals"><span>Đề xuất đã gửi</span></button></li>
-              <li><button type="button" class="nav-btn" data-manager-pane="manager-incidents"><span>Sự cố</span></button></li>
+              <li class="nav-group-label">Tổng quan</li>
+              <li><button type="button" class="nav-btn active" data-manager-pane="manager-overview" aria-current="page" data-nav-icon="dashboard"><span>Tổng quan</span></button></li>
+              <li class="nav-group-label">Vận hành</li>
+              <li><button type="button" class="nav-btn" data-manager-pane="tab-phong" data-nav-icon="meeting_room"><span>Phòng khu tôi</span></button></li>
+              <li><button type="button" class="nav-btn" data-manager-pane="tab-khach_thue" data-nav-icon="group"><span>Người thuê</span></button></li>
+              <li><button type="button" class="nav-btn" data-manager-pane="manager-billing" data-nav-icon="receipt_long"><span>Điện nước &amp; hóa đơn</span></button></li>
+              <li class="nav-group-label">Phối hợp</li>
+              <li><button type="button" class="nav-btn" data-manager-pane="manager-proposals" data-nav-icon="assignment"><span>Đề xuất đã gửi</span></button></li>
+              <li><button type="button" class="nav-btn" data-manager-pane="manager-incidents" data-nav-icon="warning"><span>Sự cố</span></button></li>
             </ul>
             <div class="sidebar-footer"><span data-manager-scope>Đang tải khu phụ trách…</span><span>Không doanh thu</span></div>
           </aside>
@@ -68,15 +71,15 @@
 
                 <section id="rental-workflow" class="card" data-role="QuanLy" aria-label="Tiếp nhận thuê phòng"><p>Đang tải yêu cầu thuê…</p></section>
                 <div class="kpi-grid">
-                  <div class="kpi-card"><div class="kpi-label">Tổng phòng</div><div class="kpi-value tabular" id="mgKpiPhong">–</div></div>
-                  <div class="kpi-card"><div class="kpi-label">Đang thuê</div><div class="kpi-value tabular" id="mgKpiDangThue">–</div></div>
-                  <div class="kpi-card"><div class="kpi-label">Sức chứa còn trống</div><div class="kpi-value tabular" id="mgKpiTrong">–</div></div>
-                  <div class="kpi-card"><div class="kpi-label">Khu được gán</div><div class="kpi-value tabular" id="mgKpiKhu">–</div></div>
+                  <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Tổng phòng</span><span class="kpi-icon-badge gold" data-ui-icon="meeting_room" aria-hidden="true"></span></div><div class="kpi-value tabular" id="mgKpiPhong">—</div><div class="kpi-sub">Trong khu phụ trách</div></div>
+                  <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Đang thuê</span><span class="kpi-icon-badge gold" data-ui-icon="check" aria-hidden="true"></span></div><div class="kpi-value tabular" id="mgKpiDangThue">—</div><div class="kpi-sub">Phòng đang có khách</div></div>
+                  <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Sức chứa còn trống</span><span class="kpi-icon-badge gold" data-ui-icon="home_work" aria-hidden="true"></span></div><div class="kpi-value tabular" id="mgKpiTrong">—</div><div class="kpi-sub">Phòng còn trống</div></div>
+                  <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Khu được gán</span><span class="kpi-icon-badge gold" data-ui-icon="apartment" aria-hidden="true"></span></div><div class="kpi-value tabular" id="mgKpiKhu">—</div><div class="kpi-sub">Phạm vi được phân công</div></div>
                 </div>
 
                 <div class="card">
                   <div class="card-header"><h2 class="card-title">Sơ đồ phòng <span data-manager-scope>Đang tải khu phụ trách…</span></h2></div>
-                  <div class="room-tile-grid" id="managerRoomGrid"></div>
+                  <div id="managerRoomStatus" class="manager-room-status" aria-label="Trạng thái phòng"></div><div class="room-tile-grid" id="managerRoomGrid"></div>
                 </div>
               </div>
 
@@ -236,11 +239,11 @@
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=10"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
-  <script src="../shared/js/chrome.js?v=6"></script>
+  <script src="../shared/js/chrome.js?v=11"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script src="../chutro/js/utils.js?v=4"></script>
   <script src="../chutro/js/hoa_don.js?v=6"></script>
-  <script src="main.js?v=17"></script>
+  <script src="main.js?v=20"></script>
   <script src="../shared/js/rental-workflow.js?v=10"></script>
 </body>
 </html>

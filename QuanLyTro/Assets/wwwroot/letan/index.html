@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-  <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
-  <link rel="stylesheet" href="../chutro/chutro.css?v=14" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=6" />
+  <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
+  <link rel="stylesheet" href="../chutro/chutro.css?v=17" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=12" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head><body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -22,9 +22,11 @@
               <button type="button" class="sidebar-close-btn" data-close-drawer="true" aria-label="Đóng menu">✕</button>
             </div>
             <ul class="sidebar-nav">
-              <li><button type="button" class="nav-btn active" data-tab="schedule"><span>Lịch kiểm tra</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="billing"><span>Điện nước &amp; hóa đơn</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="incidents"><span>Sự cố khu trọ</span></button></li>
+              <li class="nav-group-label">Tiếp nhận</li>
+              <li><button type="button" class="nav-btn active" data-tab="schedule" data-nav-icon="event"><span>Lịch kiểm tra</span></button></li>
+              <li class="nav-group-label">Vận hành</li>
+              <li><button type="button" class="nav-btn" data-tab="billing" data-nav-icon="receipt_long"><span>Điện nước &amp; hóa đơn</span></button></li>
+              <li><button type="button" class="nav-btn" data-tab="incidents" data-nav-icon="warning"><span>Sự cố khu trọ</span></button></li>
             </ul>
           </aside>
 
@@ -45,6 +47,7 @@
               </div>
             </header>
             <main class="content">
+<div class="kpi-grid kpi-grid-3"><div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Lịch chờ duyệt</span><span class="kpi-icon-badge gold" data-ui-icon="event" aria-hidden="true"></span></div><div class="kpi-value tabular" id="roleKpiPrimary">—</div><div class="kpi-sub">Trong phạm vi phụ trách</div></div><div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Lịch được giao</span><span class="kpi-icon-badge gold" data-ui-icon="assignment" aria-hidden="true"></span></div><div class="kpi-value tabular" id="roleKpiAssigned">—</div><div class="kpi-sub">Đã duyệt hoặc đang xem</div></div><div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Sự cố đang mở</span><span class="kpi-icon-badge amber" data-ui-icon="warning" aria-hidden="true"></span></div><div class="kpi-value tabular" id="roleKpiIncidents">—</div><div class="kpi-sub">Mới hoặc đang xử lý</div></div></div>
               <section id="pane-schedule">
                 <div class="page-header">
                   <div><h1 class="page-title" id="ptitle">Lịch kiểm tra phòng</h1><p class="page-subtitle" role="status">Cần xử lý: <strong id="cnt-lich">—</strong></p></div>
@@ -148,9 +151,9 @@
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=9"></script>
-  <script src="../shared/js/chrome.js?v=6"></script>
+  <script src="../shared/js/chrome.js?v=11"></script>
   <script src="../chutro/js/utils.js?v=4"></script>
   <script src="../chutro/js/hoa_don.js?v=6"></script>
-  <script src="main.js?v=13"></script>
+  <script src="main.js?v=14"></script>
 </body>
 </html>

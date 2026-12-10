@@ -548,6 +548,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 2. Phòng khu tôi
     cachedRooms = [];
+    const statusChart = document.getElementById('managerRoomStatus');
+    if (statusChart) statusChart.innerHTML = '';
     ['mgKpiPhong', 'mgKpiDangThue', 'mgKpiTrong'].forEach(id => set(id, '–'));
     const grid = document.getElementById('managerRoomGrid');
     if (hasAssignedSite === false) {
@@ -563,6 +565,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       set('mgKpiPhong', list.length);
       set('mgKpiDangThue', dangThue);
       set('mgKpiTrong', trong);
+      const statusChart = document.getElementById('managerRoomStatus');
+      if (statusChart) {
+        const counts = [['Đang thuê', dangThue, 'var(--accent)'], ['Trống', trong, 'var(--green-dot)'], ['Bảo trì', list.filter(p => getStatus(p) === 'BaoTri').length, 'var(--red-dot)']];
+        statusChart.innerHTML = counts.map(([label, count, color]) => `<div><span>${label}: <b>${count}</b></span><meter class="${statusChart.dataset.chartSeen ? '' : 'chart-enter'}" min="0" max="${Math.max(1, list.length)}" value="${count}" style="accent-color:${color}" aria-label="${label}">${count}</meter></div>`).join('');
+      }
+
 
       if (grid) {
         if (list.length === 0) {

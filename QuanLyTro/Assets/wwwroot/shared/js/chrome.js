@@ -69,7 +69,7 @@
       // Tab navigation is a UI event only; do not emit a log/audit action from this handler.
       // Any server log is written only when a real TCP request is received and processed.
       global.loadLandlordTab(tabBtn.dataset.tab);
-      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === tabBtn));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === tabBtn || b.dataset.tab === tabBtn.dataset.tab));
       closeAllDrawers();
       return;
     }
@@ -87,7 +87,91 @@
     if (e.target.id === 'appModal' || e.target.closest('#closeModalBtn')) closeModal();
   });
 
-  global.UIChrome = { showToast, openModal, closeModal };
+  // Viết tắt từ chữ đầu của họ và tên; chuẩn hoá NFC để chữ có dấu không bị tách tổ hợp.
+  const initials = name => {
+    const words = String(name ?? '').normalize('NFC').trim().split(/\s+/).filter(Boolean);
+    return words.length ? Array.from(words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '')).join('').toUpperCase() : '?';
+  };
+
+  const periodLabel = date => `Kỳ ${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+
+  // Avatar + chip kỳ ở header; gọi lại không nhân đôi. Tên lấy từ ?u= (auth.js), thiếu thì dùng tên đang hiển thị.
+  function decorateUserbar() {
+    const bar = document.querySelector('.userbar-right');
+    const nameEl = bar?.querySelector('.user-name');
+    if (!bar || !nameEl || bar.querySelector('.user-avatar')) return;
+    const name = new URLSearchParams(global.location.search).get('u') || nameEl.textContent;
+    if (!bar.querySelector('.period-chip')) {
+      const chip = document.createElement('span');
+      chip.className = 'period-chip';
+      chip.textContent = periodLabel(new Date());
+      bar.prepend(chip);
+    }
+    const avatar = document.createElement('span');
+    avatar.className = 'user-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.textContent = initials(name);
+    bar.insertBefore(avatar, nameEl);
+  }
+  function observeCharts() {
+    if (typeof IntersectionObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const seen = new WeakSet();
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(({ target, isIntersecting }) => {
+        if (!isIntersecting || target.isConnected === false) return;
+        const host = target.closest('[id]');
+        if (host) host.dataset.chartSeen = '1';
+        target.classList.add('chart-visible');
+        observer.unobserve(target);
+      });
+    }, { threshold: 0.35 });
+    const scan = () => document.querySelectorAll('.chart-enter').forEach(chart => {
+      if (seen.has(chart)) return;
+      seen.add(chart);
+      observer.observe(chart);
+    });
+    new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+    scan();
+  }
+  function observeActionButtons() {
+    if (typeof MutationObserver === 'undefined') return;
+    const icons = [
+      ['approve', /^(Duyệt|Đồng ý|Xác nhận|Hoàn tất|Tiếp nhận)/],
+      ['reject', /^(Từ chối|Hủy|Huỷ|Đóng)$/],
+      ['delete', /^(Xóa|Xoá|Chấm dứt|Thu hồi)/],
+      ['edit', /^(Sửa|Cập nhật|Lưu|Ghi điện nước|Ghi nhận)/],
+      ['add', /^(Thêm|Tạo|Lập|Báo sự cố|Gửi đề xuất)/],
+      ['refresh', /^(Tải lại|Làm mới|Thử lại|Kiểm tra thanh toán|Đối soát ngay)$/],
+      ['download', /^(Xuất|Tải ảnh|In )/],
+      ['view', /^(Xem|Tra cứu|Đối chiếu)/],
+      ['send', /^Gửi/],
+      ['key', /^(Đặt lại mật khẩu|Mở khóa|Khóa|Cấp QR)/],
+      ['assign', /^(Phân công|Ủy quyền|Nhận việc|Dẫn khách)/]
+    ];
+    const scan = () => document.querySelectorAll('button.btn').forEach(button => {
+      if (button.matches('.nav-btn, .tab, [data-tab], [data-manager-pane], [data-goto], [aria-pressed], [aria-selected], [role="tab"]')) return;
+      const label = button.textContent.replace(/^[+\s]+/, '').trim();
+      const icon = /Đang|…|\.\.\./.test(label) ? null : icons.find(([, pattern]) => pattern.test(label))?.[0];
+      if (!icon) {
+        button.classList.remove('action-icon');
+        return;
+      }
+      button.classList.add('action-icon');
+      button.dataset.actionIcon = icon;
+      if (button.dataset.actionLabel !== label) {
+        button.dataset.actionLabel = label;
+        button.setAttribute('aria-label', label);
+        if (!button.hasAttribute('title')) button.setAttribute('title', label);
+      }
+    });
+    new MutationObserver(scan).observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+    scan();
+  }
+  document.addEventListener('DOMContentLoaded', observeActionButtons);
+  document.addEventListener('DOMContentLoaded', observeCharts);
+  document.addEventListener('DOMContentLoaded', decorateUserbar);
+
+  global.UIChrome = { showToast, openModal, closeModal, initials, periodLabel, decorateUserbar };
 })(window);
 
 /* Shim tương thích: JS nghiệp vụ repo cũ gọi window.bridge.call('ACTION', {...PascalCase}).

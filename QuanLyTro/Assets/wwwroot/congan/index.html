@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tra cứu cư trú — Quản lý nhà trọ</title>
-  <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=6" />
-  <link rel="stylesheet" href="congan.css?v=2" />
+  <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=12" />
+  <link rel="stylesheet" href="congan.css?v=4" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
 <body class="glass-role-compat">
@@ -20,32 +20,33 @@
               <button type="button" class="sidebar-close-btn" data-close-drawer="true" aria-label="Đóng menu">✕</button>
             </div>
             <ul class="sidebar-nav">
-              <li><button type="button" class="nav-btn active" data-police-tab="citizens"><span>Tra cứu công dân</span></button></li>
-              <li><button type="button" class="nav-btn" data-police-tab="residence"><span>Tạm trú</span></button></li>
-              <li><button type="button" class="nav-btn" data-police-tab="citizens"><span>Thống kê phường</span></button></li>
-              <li><button type="button" class="nav-btn" data-police-tab="history"><span>Lịch sử biến động</span></button></li>
+              <li class="nav-group-label">Tra cứu</li>
+              <li><button type="button" class="nav-btn active" data-police-tab="citizens" data-nav-icon="person_search"><span>Tra cứu công dân</span></button></li>
+              <li><button type="button" class="nav-btn" data-police-tab="residence" data-nav-icon="home_work"><span>Tạm trú</span></button></li>
+              <li class="nav-group-label">Thống kê</li>
+              <li><button type="button" class="nav-btn" data-police-tab="citizens" data-nav-icon="analytics"><span>Thống kê phường</span></button></li>
+              <li><button type="button" class="nav-btn" data-police-tab="history" data-nav-icon="history"><span>Lịch sử biến động</span></button></li>
             </ul>
           </aside>
           <div class="shell-main">
             <header class="userbar">
               <div class="userbar-left">
-                <button type="button" class="menu-toggle-btn" data-open-drawer="sidebarS08a" aria-label="Mở menu"><svg class="ms-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg></button>
+                <button type="button" class="menu-toggle-btn" data-open-drawer="sidebarS08a" aria-label="Mở menu"><svg class="ms-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg></button>
                 <span class="userbar-context">Tra cứu cư trú</span>
               </div>
-              <div class="userbar-right"><span class="readonly-chip">Chỉ đọc</span><button type="button" class="icon-btn danger" data-goto="s01" title="Đăng xuất" aria-label="Đăng xuất"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M17 7l-1.4 1.4L18.2 11H8v2h10.2l-2.6 2.6L17 17l5-5-5-5zM4 5h8V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8v-2H4V5z"/></svg></button></div>
+              <div class="userbar-right"><span class="readonly-chip">Chỉ đọc</span><span class="user-name" id="pname">Công an</span><button type="button" class="icon-btn danger" data-goto="s01" title="Đăng xuất" aria-label="Đăng xuất"><svg class="ms-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M17 7l-1.4 1.4L18.2 11H8v2h10.2l-2.6 2.6L17 17l5-5-5-5zM4 5h8V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8v-2H4V5z"/></svg></button></div>
             </header>
 
             <main class="police-content"><div style="display:none">
   <h1 id="ptitle"></h1>
-  <span id="pname"></span>
 </div>
 
 <div id="ptab-citizens">
         <div class="police-kpi-grid">
-          <div class="police-kpi"><div class="lbl"><i class="fas fa-door-closed"></i> Tổng số phòng</div><div class="val" id="kpi-rooms">0</div><div class="sub">Khu Ngũ Hành Sơn</div></div>
-          <div class="police-kpi"><div class="lbl"><i class="fas fa-users"></i> Người đang lưu trú</div><div class="val" id="kpi-tenants">0</div><div class="sub" id="kpi-tenants-sub">Đang ở</div></div>
-          <div class="police-kpi"><div class="lbl"><i class="fas fa-id-card"></i> Đã đăng ký tạm trú</div><div class="val" id="kpi-registered">0</div><div class="sub" id="kpi-registered-sub">0%</div></div>
-          <div class="police-kpi"><div class="lbl"><i class="fas fa-exclamation-triangle"></i> Chưa đăng ký</div><div class="val" id="kpi-unregistered">0</div><div class="sub">Cần kiểm tra</div></div>
+          <div class="police-kpi kpi-card"><div class="kpi-top"><span class="kpi-label">Tổng số phòng</span><span class="kpi-icon-badge gold" data-ui-icon="meeting_room" aria-hidden="true"></span></div><div class="val kpi-value" id="kpi-rooms">0</div><div class="sub">Khu Ngũ Hành Sơn</div></div>
+          <div class="police-kpi kpi-card"><div class="kpi-top"><span class="kpi-label">Người đang lưu trú</span><span class="kpi-icon-badge gold" data-ui-icon="group" aria-hidden="true"></span></div><div class="val kpi-value" id="kpi-tenants">0</div><div class="sub" id="kpi-tenants-sub">Đang ở</div></div>
+          <div class="police-kpi kpi-card"><div class="kpi-top"><span class="kpi-label">Đã đăng ký tạm trú</span><span class="kpi-icon-badge gold" data-ui-icon="check" aria-hidden="true"></span></div><div class="val kpi-value" id="kpi-registered">0</div><div class="sub" id="kpi-registered-sub">0%</div></div>
+          <div class="police-kpi kpi-card"><div class="kpi-top"><span class="kpi-label">Chưa đăng ký</span><span class="kpi-icon-badge gold" data-ui-icon="warning" aria-hidden="true"></span></div><div class="val kpi-value" id="kpi-unregistered">0</div><div class="sub">Cần kiểm tra</div></div>
         </div>
         <div class="toolbar">
           <input class="inp" id="p-search" placeholder="Tìm theo CCCD, họ tên hoặc SĐT..." style="width:300px" oninput="loadPoliceTab('citizens')">
@@ -120,7 +121,7 @@
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=9"></script>
-  <script src="../shared/js/chrome.js?v=6"></script>
+  <script src="../shared/js/chrome.js?v=11"></script>
   <script src="js/main.js?v=5"></script>
   <script src="js/citizens.js?v=3"></script>
   <script src="js/residence.js?v=4"></script>

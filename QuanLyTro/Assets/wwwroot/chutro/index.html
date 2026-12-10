@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chủ trọ — Quản lý nhà trọ</title>
-  <link rel="stylesheet" href="../shared/css/tokens.css?v=2" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=6" />
-  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=4" />
-  <link rel="stylesheet" href="chutro.css?v=14" />
+  <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=12" />
+  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=5" />
+  <link rel="stylesheet" href="chutro.css?v=17" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
 <body class="glass-role-compat" data-role="ChuTro">
@@ -27,14 +27,17 @@
               <button type="button" class="sidebar-close-btn" data-close-drawer="true" aria-label="Đóng menu">✕</button>
             </div>
             <ul class="sidebar-nav">
-              <li><button type="button" class="nav-btn active" data-goto="s02"><span>Tổng quan</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="khu_tro"><span>Khu trọ</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="phong"><span>Phòng</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="hop_dong"><span>Hợp đồng</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="de_xuat"><span>Đề xuất</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="su_co"><span>Sự cố</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="tai_khoan"><span>Tài khoản</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="reports"><span>Thống kê doanh thu</span></button></li>
+              <li class="nav-group-label">Giám sát</li>
+              <li><button type="button" class="nav-btn active" data-goto="s02" data-nav-icon="dashboard"><span>Tổng quan</span></button></li>
+              <li><button type="button" class="nav-btn" data-tab="de_xuat" data-nav-icon="assignment"><span>Đề xuất</span><span class="nav-badge" id="navPendingBadge" title="Đề xuất chờ duyệt"></span></button></li>
+              <li><button type="button" class="nav-btn" data-tab="su_co" data-nav-icon="warning"><span>Sự cố</span></button></li>
+              <li class="nav-group-label">Vận hành</li>
+              <li><button type="button" class="nav-btn" data-tab="khu_tro" data-nav-icon="apartment"><span>Khu trọ</span></button></li>
+              <li><button type="button" class="nav-btn" data-tab="phong" data-nav-icon="meeting_room"><span>Phòng</span></button></li>
+              <li><button type="button" class="nav-btn" data-tab="hop_dong" data-nav-icon="description"><span>Hợp đồng</span></button></li>
+              <li><button type="button" class="nav-btn" data-tab="tai_khoan" data-nav-icon="group"><span>Tài khoản</span></button></li>
+              <li class="nav-group-label">Tài chính</li>
+              <li><button type="button" class="nav-btn" data-tab="reports" data-nav-icon="bar_chart"><span>Thống kê doanh thu</span></button></li>
             </ul>
           </aside>
 
@@ -59,52 +62,28 @@
   <span id="user-vai_tro-badge"></span>
 </div>
 
-<div id="tab-dash">
-            <div class="content">
-              <div class="page-header">
-                <div>
-                  <h1 class="page-title">Tổng quan hệ thống</h1>
-                  <p class="page-subtitle" id="ctDashboardSubtitle">Đang tải dữ liệu tổng quan hệ thống...</p>
-                </div>
-              </div>
-
-              <div class="kpi-grid">
-                <div class="kpi-card">
-                  <div class="kpi-top"><span class="kpi-label">Số khu trọ</span><div class="kpi-icon-badge" id="ctKpiKhuBadge">–</div></div>
-                  <div class="kpi-value tabular" id="ctKpiKhu">–</div>
-                </div>
-                <div class="kpi-card">
-                  <div class="kpi-top"><span class="kpi-label">Tổng phòng</span><div class="kpi-icon-badge" id="ctKpiPhongBadge">–</div></div>
-                  <div class="kpi-value tabular" id="ctKpiPhong">–</div>
-                </div>
-                <div class="kpi-card">
-                  <div class="kpi-top"><span class="kpi-label">Tỷ lệ lấp đầy</span><div class="kpi-icon-badge green">%</div></div>
-                  <div class="kpi-value tabular" id="ctKpiLapDay">–</div>
-                </div>
-                <div class="kpi-card">
-                  <div class="kpi-top"><span class="kpi-label">Doanh thu gần nhất</span></div>
-                  <div class="kpi-value mono" id="ctKpiDoanhThu">–</div>
-                  <div class="kpi-sub tabular" id="ctKpiHoaDonChuaThu">–</div>
-                </div>
-              </div>
-
-              <div class="charts-row">
-                <div class="card">
-                  <div class="card-header"><h2 class="card-title">Trạng thái phòng</h2><span class="tabular" id="ctDonutTotal" style="font-size:12px; color:var(--text-muted);">– phòng</span></div>
-                  <div class="chart-box" id="roomDonutChart" style="display:flex;align-items:center;justify-content:center;min-height:180px;"></div>
-                  <div class="donut-legend tabular">
-                    <span><span class="legend-dot" style="background:#16A34A;"></span>Trống: <b id="ctLegendTrong">0</b></span>
-                    <span><span class="legend-dot" style="background:#D97706;"></span>Đã thuê: <b id="ctLegendDaThue">0</b></span>
-                    <span><span class="legend-dot" style="background:#DC2626;"></span>Bảo trì: <b id="ctLegendBaoTri">0</b></span>
-                  </div>
-                </div>
-                <div class="card" id="revenueChartCard">
-                  <div class="card-header"><h2 class="card-title">Doanh thu 6 tháng</h2><span class="pill pill-gold pill-nodot">VND</span></div>
-                  <div class="chart-box" id="revenueLineChart" style="display:flex;align-items:center;justify-content:center;min-height:180px;"></div>
-                </div>
-              </div>
+<div id="tab-dash"><div class="content">
+  <div class="page-header"><div><h1 class="page-title">Tổng quan vận hành</h1><p class="page-subtitle" id="ctDashboardSubtitle">Đang tải dữ liệu tổng quan...</p></div><button type="button" class="btn btn-secondary" data-tab="reports">Xem báo cáo chi tiết</button></div>
+  <div class="kpi-grid"><div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Số khu trọ</span><span class="kpi-icon-badge gold" data-ui-icon="apartment" aria-hidden="true"></span></div><div class="kpi-value tabular" id="ctKpiKhu">–</div><div class="kpi-sub" id="ctKpiKhuSub">–</div></div>
+<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Tổng phòng</span><span class="kpi-icon-badge " data-ui-icon="meeting_room" aria-hidden="true"></span></div><div class="kpi-value tabular" id="ctKpiPhong">–</div><div class="kpi-sub" id="ctKpiPhongSub">–</div></div>
+<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Tỷ lệ lấp đầy</span><span class="kpi-icon-badge green" data-ui-icon="check" aria-hidden="true"></span></div><div class="kpi-value tabular" id="ctKpiLapDay">–</div><div class="kpi-progress" aria-hidden="true"><span id="ctKpiLapDayBar"></span></div></div>
+<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Doanh thu gần nhất</span><span class="kpi-icon-badge amber" data-ui-icon="attach_money" aria-hidden="true"></span></div><div class="kpi-value tabular" id="ctKpiDoanhThu">–</div><div class="kpi-sub" id="ctKpiHoaDonChuaThu">–</div></div>
 </div>
-</div>
+  <div class="charts-row">
+    <div class="card"><div class="card-header"><div><h2 class="card-title">Trạng thái phòng</h2><p class="helper-text" id="ctDonutSubtitle">Đang tải...</p></div><span class="pill pill-gray pill-nodot" id="ctDonutTotal">– phòng</span></div>
+      <div class="donut-layout"><div id="roomDonutChart"></div><ul class="legend-list tabular">
+        <li><span class="legend-dot thue"></span>Đang thuê<b id="ctLegendDaThue">0</b></li>
+        <li><span class="legend-dot trong"></span>Trống<b id="ctLegendTrong">0</b></li>
+        <li><span class="legend-dot bao-tri"></span>Bảo trì<b id="ctLegendBaoTri">0</b></li>
+      </ul></div>
+    </div>
+    <div class="card" id="revenueChartCard"><div class="card-header"><div><h2 class="card-title">Doanh thu 6 tháng</h2><p class="helper-text" id="ctRevenueSubtitle">Thực thu 6 kỳ gần nhất</p></div><span class="pill pill-gold pill-nodot">Triệu VND</span></div><div class="chart-box" id="revenueLineChart"></div></div>
+  </div>
+  <div class="dash-cards">
+    <div class="card"><div class="card-header"><h2 class="card-title">Đề xuất chờ duyệt mới nhất</h2><button type="button" class="dash-link" data-tab="de_xuat">Xem tất cả →</button></div><ul class="compact-list" id="ctDashProposals"><li>Đang tải...</li></ul></div>
+    <div class="card"><div class="card-header"><h2 class="card-title" id="ctDashExpiringTitle">Hợp đồng sắp hết hạn (≤ 30 ngày)</h2><button type="button" class="dash-link" data-tab="hop_dong">Mở hợp đồng →</button></div><ul class="compact-list" id="ctDashExpiring"><li>Đang tải...</li></ul></div>
+  </div>
+</div></div>
 
       <!-- PROPOSALS -->
 <div id="tab-de_xuat" hidden>
@@ -346,7 +325,7 @@
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=10"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
-  <script src="../shared/js/chrome.js?v=6"></script>
+  <script src="../shared/js/chrome.js?v=11"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script>
     // M4b: KPI từ BAO_CAO_TONG_QUAN + biểu đồ SVG (không cần CDN) + duyệt/từ chối đề xuất.
@@ -379,9 +358,9 @@
           return;
         }
         const slices = [
-          { label: 'Trống', value: trong, color: '#16A34A' },
-          { label: 'Đã thuê', value: daThue, color: '#D97706' },
-          { label: 'Bảo trì', value: baoTri, color: '#DC2626' },
+          { label: 'Đang thuê', value: daThue, key: 'thue' },
+          { label: 'Bảo trì', value: baoTri, key: 'bao-tri' },
+          { label: 'Trống', value: trong, key: 'trong' },
         ];
         const R = 52;
         const C = 2 * Math.PI * R;
@@ -389,7 +368,7 @@
         const circles = slices.filter(s => s.value > 0).map(s => {
           const pct = s.value / total;
           const dash = pct * C;
-          const seg = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${s.color}" stroke-width="18"
+          const seg = `<circle class="room-slice ${s.key}" cx="70" cy="70" r="${R}" fill="none" stroke-width="18"
             stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}"
             stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 70 70)">
             <title>${esc(s.label)}: ${s.value} (${Math.round(pct * 100)}%)</title></circle>`;
@@ -398,64 +377,43 @@
         }).join('');
 
         host.innerHTML = `
-          <svg viewBox="0 0 140 140" width="160" height="160" role="img" aria-label="Trạng thái phòng">
+          <svg class="${host.dataset.chartSeen ? '' : 'chart-enter'}" viewBox="0 0 140 140" width="160" height="160" role="img" aria-label="Trạng thái phòng">
             <circle cx="70" cy="70" r="${R}" fill="none" stroke="rgba(15,23,42,0.08)" stroke-width="18"></circle>
             ${circles}
             <text x="70" y="66" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">${total}</text>
-            <text x="70" y="84" text-anchor="middle" font-size="11" fill="#64748B">phòng</text>
+            <text x="70" y="84" text-anchor="middle" font-size="11" fill="#64748B">tổng phòng</text>
           </svg>`;
       }
 
+      const shortPeriod = ky => /^\d{4}-\d{2}$/.test(ky) ? `${ky.slice(5)}/${ky.slice(2, 4)}` : String(ky || '');
       function renderRevenueSvg(series) {
         const host = document.getElementById('revenueLineChart');
         if (!host) return;
         const items = Array.isArray(series) ? series : [];
-        if (items.length === 0) {
-          host.innerHTML = '<p class="helper-text">Chưa có dữ liệu doanh thu 6 tháng gần nhất.</p>';
-          return;
+        if (!items.length) { host.innerHTML = '<p class="helper-text">Chưa có dữ liệu doanh thu 6 tháng gần nhất.</p>'; return; }
+        const vals = items.map(x => Math.max(0, Number(x.tongThu) || 0) / 1000000);
+        const min = Math.min(...vals), max = Math.max(...vals);
+        const range = Math.max(max - min, max * 0.05, 1);
+        const low = Math.max(0, min - range * 0.5), high = max + range * 0.2;
+        const power = 10 ** Math.floor(Math.log10((high - low) / 5));
+        const fraction = (high - low) / 5 / power;
+        const step = (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10) * power;
+        const lo = Math.floor(low / step) * step, hi = Math.ceil(high / step) * step;
+        const W = 640, H = 230, L = 48, R = 16, T = 26, B = 30;
+        const plotH = H - T - B, slot = (W - L - R) / items.length, width = Math.min(38, slot * 0.55);
+        const y = v => T + plotH * (hi - v) / (hi - lo);
+        const number = v => v.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+        let grid = '';
+        for (let i = 0; i <= Math.round((hi - lo) / step); i++) {
+          const v = lo + i * step;
+          grid += `<line class="rev-grid" x1="${L}" y1="${y(v)}" x2="${W-R}" y2="${y(v)}"/><text class="rev-tick" x="${L-8}" y="${y(v)+4}" text-anchor="end">${number(v)}tr</text>`;
         }
-        const W = 420, H = 180, padL = 44, padR = 20, padT = 22, padB = 30;
-        const plotW = W - padL - padR;
-        const plotH = H - padT - padB;
-        const vals = items.map(x => Number(x.tongThu || 0));
-        const maxVal = Math.max(...vals, 1);
-
-        const coords = items.map((x, i) => {
-          const cx = items.length === 1
-            ? padL + plotW / 2
-            : padL + (i / (items.length - 1)) * plotW;
-          const cy = padT + plotH - (Number(x.tongThu || 0) / maxVal) * plotH;
-          return { x: cx, y: cy, ky: x.kyCuoc || '', val: Number(x.tongThu || 0) };
-        });
-
-        const polyPts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-        const areaPts = `${coords[0].x.toFixed(1)},${padT + plotH} ${polyPts} ${coords[coords.length - 1].x.toFixed(1)},${padT + plotH}`;
-        const fmtShort = v => v >= 1_000_000 ? (v / 1_000_000).toFixed(1) + 'Tr' : fmtMoney(v);
-
-        const gridLines = [0, 0.5, 1].map(ratio => {
-          const gy = padT + plotH - ratio * plotH;
-          const lbl = fmtShort(Math.round(maxVal * ratio));
-          return `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="rgba(15,23,42,0.08)" stroke-dasharray="3 3" />
-            <text x="${padL - 6}" y="${(gy + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#64748B">${esc(lbl)}</text>`;
+        const bars = items.map((item, i) => {
+          const x = L + slot * (i + 0.5), last = i === items.length - 1 ? ' is-last' : '';
+          return `<rect class="rev-bar${last}" x="${x-width/2}" y="${y(vals[i])}" width="${width}" height="${T+plotH-y(vals[i])}" rx="4" tabindex="0"><title>Kỳ ${esc(item.kyCuoc)}: ${fmtMoney(item.tongThu)} đ</title></rect><text class="rev-value${last}" x="${x}" y="${y(vals[i])-8}" text-anchor="middle">${number(vals[i])}</text><text class="rev-tick" x="${x}" y="${H-9}" text-anchor="middle">${esc(shortPeriod(item.kyCuoc))}</text>`;
         }).join('');
-
-        const dots = coords.map(c => {
-          const lblKy = /^\d{4}-\d{2}$/.test(c.ky) ? `${c.ky.slice(5)}/${c.ky.slice(2, 4)}` : c.ky;
-          return `
-            <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="2">
-              <title>Kỳ ${esc(c.ky)}: ${fmtMoney(c.val)} đ</title>
-            </circle>
-            <text x="${c.x.toFixed(1)}" y="${(c.y - 8).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1E293B">${esc(fmtShort(c.val))}</text>
-            <text x="${c.x.toFixed(1)}" y="${H - 10}" text-anchor="middle" font-size="10" fill="#64748B">${esc(lblKy)}</text>`;
-        }).join('');
-
-        host.innerHTML = `
-          <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:180px;display:block;" role="img" aria-label="Doanh thu 6 tháng">
-            ${gridLines}
-            ${coords.length > 1 ? `<polygon points="${areaPts}" fill="rgba(37,99,235,0.12)" />` : ''}
-            ${coords.length > 1 ? `<polyline points="${polyPts}" fill="none" stroke="#2563EB" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />` : ''}
-            ${dots}
-          </svg>`;
+        const points = vals.map((v, i) => `${L+slot*(i+0.5)},${y(v)}`).join(' ');
+        host.innerHTML = `<svg class="${host.dataset.chartSeen ? '' : 'chart-enter'}" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Doanh thu theo kỳ, đơn vị triệu đồng; trục thu gọn từ ${number(lo)} đến ${number(hi)} triệu"><title>Doanh thu thực thu 6 tháng</title>${grid}${bars}${items.length > 1 ? `<polyline class="rev-line" points="${points}"/>` : ''}</svg>`;
       }
 
       async function loadBaoCaoTongQuan() {
@@ -474,14 +432,18 @@
             : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
 
           setText('ctKpiKhu', tongKhu);
-          setText('ctKpiKhuBadge', tongKhu);
+          setText('ctKpiKhuSub', (data.doanhThuTheoKhu || []).map(x => x.tenKhuTro).filter(Boolean).join(', ') || '—');
           setText('ctKpiPhong', tongPhong);
-          setText('ctKpiPhongBadge', tongPhong);
-          setText('ctKpiLapDay', `${tyLeLapDay}%`);
+          setText('ctKpiPhongSub', `${phongDangThue} đang thuê · ${phongTrong} trống · ${phongBaoTri} bảo trì`);
+          setText('ctKpiLapDay', `${tyLeLapDay.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`);
+          const bar = document.getElementById('ctKpiLapDayBar');
+          if (bar) bar.style.width = `${Math.min(100, Math.max(0, tyLeLapDay))}%`;
           setText('ctKpiDoanhThu', `${fmtMoney(latestRev)} đ`);
           setText('ctKpiHoaDonChuaThu', `${tongHoaDonChuaThu} hóa đơn chưa thu`);
-          setText('ctDashboardSubtitle', `Toàn bộ ${tongKhu} khu trọ · ${tongPhong} phòng · kỳ gần nhất ${latestKy}`);
+          setText('ctDashboardSubtitle', `Toàn bộ ${tongKhu} khu trọ · ${tongPhong} phòng · Dữ liệu kỳ ${latestKy}`);
 
+          setText('ctDonutSubtitle', `Phân bố trên ${tongPhong} phòng`);
+          setText('ctRevenueSubtitle', series.length ? `Thực thu từ ${shortPeriod(series[0].kyCuoc)} đến ${shortPeriod(latestKy)}` : 'Thực thu 6 kỳ gần nhất');
           setText('ctDonutTotal', `${tongPhong} phòng`);
           setText('ctLegendTrong', phongTrong);
           setText('ctLegendDaThue', phongDangThue);
@@ -506,6 +468,10 @@
             : list.filter(x => (x.trangThai ?? x.trang_thai) === 'ChoDuyet').length;
 
           if (badge) badge.textContent = `${pendingCount} chờ duyệt`;
+          setText('navPendingBadge', pendingCount > 0 ? String(pendingCount) : '');
+          const latest = list.filter(x => (x.trangThai ?? x.trang_thai) === 'ChoDuyet').sort((a, b) => new Date(b.taoLuc) - new Date(a.taoLuc)).slice(0, 5);
+          const preview = document.getElementById('ctDashProposals');
+          if (preview) preview.innerHTML = latest.map(x => `<li class="compact-row"><div><b>${esc(LOAI_LABEL[x.loai] || x.loai || '—')}</b><p class="helper-text">${esc(x.noiDung || '')}</p><p class="helper-text">${esc(x.tenNguoiGui || '—')} · ${esc(x.tenKhuTro || '—')}</p></div><span>${esc(fmtDate(x.taoLuc))}</span></li>`).join('') || '<li class="helper-text">Không có đề xuất chờ duyệt.</li>';
 
           if (list.length === 0) {
             tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Chưa có đề xuất nào.</td></tr>';
@@ -551,6 +517,8 @@
           });
         } catch (err) {
           tbody.innerHTML = `<tr><td colspan="7" style="color:var(--text-muted);">Không tải được đề xuất: ${esc(err.message)}</td></tr>`;
+          const preview = document.getElementById('ctDashProposals');
+          if (preview) preview.innerHTML = `<li class="helper-text">Không tải được đề xuất: ${esc(err.message)}</li>`;
         }
       }
 
@@ -590,8 +558,19 @@
         });
       }
 
+      async function loadExpiringContracts() {
+        const host = document.getElementById('ctDashExpiring');
+        if (!host) return;
+        try {
+          setText('ctDashExpiringTitle', `Hợp đồng sắp hết hạn (≤ ${EXPIRING_DAYS} ngày)`);
+          const data = await window.bridge.call('HOP_DONG_LAY_TAT_CA', {});
+          const rows = (Array.isArray(data) ? data : []).map(flatten).filter(isExpiring).sort((a, b) => daysLeft(a) - daysLeft(b)).slice(0, 5);
+          host.innerHTML = rows.map(c => `<li class="compact-row"><div><b>Phòng ${esc(c.soPhong ?? c.phongId)}</b><p class="helper-text">${esc(c.representativeName)} · ${esc(fmtDateOnly(c.ngayKetThuc))}</p></div><span class="pill pill-amber pill-nodot">còn ${daysLeft(c)} ngày</span></li>`).join('') || '<li class="helper-text">Không có hợp đồng nào sắp hết hạn.</li>';
+        } catch (err) { host.innerHTML = `<li class="helper-text">Không tải được hợp đồng: ${esc(err.message)}</li>`; }
+      }
+
       async function refreshLandlordOverview() {
-        await loadBaoCaoTongQuan();
+        await Promise.all([loadLandlordProposals(), loadExpiringContracts()]);
       }
 
       // Expose for main.js loaders (cannot call IIFE functions directly from other scripts)

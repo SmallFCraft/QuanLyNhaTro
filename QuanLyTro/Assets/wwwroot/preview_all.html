@@ -664,7 +664,10 @@
       border-bottom: 1px solid var(--glass-border);
       box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
     }
-    .tenant-topbar-user { display: flex; align-items: center; gap: 10px; }
+    .tenant-topbar-user { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .tenant-topbar-user > div:last-child { min-width: 0; }
+    .tenant-topbar-user > div:last-child > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tenant-topbar > :last-child { flex-shrink: 0; }
     .tenant-avatar-sm {
       width: 38px;
       height: 38px;
@@ -1031,6 +1034,72 @@
     body.sim-mobile .public-header { padding: 10px 14px; }
     body.sim-mobile .public-hero { padding: 22px 14px; }
     body.sim-mobile .public-body { padding: 14px; }
+
+    /* === PRAGMATIC PROPERTY OPS & MOTION OVERRIDES (PREVIEW) === */
+    :root {
+      --surface-canvas: #F1F5F9;
+      --surface-subtle: #F8FAFC;
+      --surface-card: #FFFFFF;
+      --accent: #1D4ED8;
+      --accent-soft: #EFF6FF;
+      --accent-border: #BFDBFE;
+      --glass-bg: #FFFFFF;
+      --glass-bg-strong: #FFFFFF;
+      --glass-bg-pure: #FFFFFF;
+      --glass-border: #E2E8F0;
+      --glass-outline: transparent;
+      --glass-blur: none;
+      --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
+      --glass-shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+      --glass-shadow-lg: 0 14px 32px -8px rgba(15, 23, 42, 0.16);
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --green-bg: #ECFDF5; --green-border: #A7F3D0; --green-text: #065F46;
+      --amber-bg: #FFFBEB; --amber-border: #FDE68A; --amber-text: #92400E;
+      --red-bg: #FEF2F2; --red-border: #FECACA; --red-text: #991B1B;
+      --row-hover: #F8FAFC;
+      --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    html, body { background: var(--surface-canvas); background-image: none; }
+    .glass-orbs { display: none; }
+    .preview-switcher { background: #FFFFFF; backdrop-filter: none; border-bottom: 1px solid var(--border); box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
+    .sidebar { background: #FFFFFF; backdrop-filter: none; border-right: 1px solid var(--border); box-shadow: none; }
+    .brand-mark { background: var(--ink); color: #FFFFFF; border-color: var(--ink); border-radius: 9px; box-shadow: none; }
+    .nav-btn { position: relative; border-radius: 8px; font-weight: 500; transition: all 140ms var(--ease-out); }
+    .nav-btn::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); transform: scaleY(0); transition: transform 220ms var(--ease-out); }
+    .nav-btn:hover { background: var(--surface-subtle); color: var(--ink); transform: translateX(2px); }
+    .nav-btn.active { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); font-weight: 700; box-shadow: none; transform: none; }
+    .nav-btn.active::before { transform: scaleY(1); }
+    .userbar, .tenant-topbar, .tenant-subbar, .public-header, .public-hero { background: #FFFFFF; backdrop-filter: none; border-bottom: 1px solid var(--border); box-shadow: none; }
+    .card, .kpi-card, .detail-panel, .drawer-card, .vacant-card, .tenant-profile-card, .room-tile { background: #FFFFFF; backdrop-filter: none; border: 1px solid var(--border); outline: none; border-radius: 12px; box-shadow: var(--glass-shadow); transition: transform 180ms var(--ease-out), box-shadow 220ms var(--ease-out), border-color 140ms var(--ease-out); }
+    .kpi-card:hover, .room-tile:hover, .vacant-card:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--glass-shadow-md); }
+    .btn { border-radius: 8px; box-shadow: none; transition: all 140ms var(--ease-out); }
+    .btn:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
+    .btn-secondary { background: #FFFFFF; border: 1px solid var(--border-strong); outline: none; box-shadow: none; }
+    .input, .select, .textarea { background: #FFFFFF; border: 1px solid var(--border-strong); outline: none; border-radius: 8px; backdrop-filter: none; }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+    .table-wrap { border: 1px solid var(--border); border-radius: 12px; background: #FFFFFF; }
+    table.data-table th { background: var(--surface-subtle); border-bottom: 1px solid var(--border-strong); position: sticky; top: 0; }
+    .login-card-outer { background: #FFFFFF; backdrop-filter: none; border: 1px solid var(--border); outline: none; padding: 0; }
+    .login-card-inner { border: none; background: transparent; }
+    .mobile-bottom-nav { background: #FFFFFF; backdrop-filter: none; border-top: 1px solid var(--border); }
+    .mb-nav-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); box-shadow: none; }
+    @keyframes qlt-pane-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes qlt-modal-pop { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes qlt-pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.45); } 70% { box-shadow: 0 0 0 6px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+    @media (prefers-reduced-motion: no-preference) {
+      .screen-view.active, .tab-pane.active { animation: qlt-pane-enter 220ms var(--ease-out) both; }
+      .kpi-grid > * { animation: qlt-pane-enter 300ms var(--ease-out) backwards; }
+      .kpi-grid > :nth-child(2) { animation-delay: 40ms; }
+      .kpi-grid > :nth-child(3) { animation-delay: 80ms; }
+      .kpi-grid > :nth-child(4) { animation-delay: 120ms; }
+      .modal-backdrop.open .modal-box, .login-card-outer { animation: qlt-modal-pop 220ms var(--ease-out) both; }
+      .conn-dot:not(.offline) { animation: qlt-pulse-ring 2.6s ease-out infinite; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
   </style>
   <script src="shared/js/date-format.js?v=1" defer></script>
 </head>
@@ -1216,7 +1285,7 @@
                     Hóa đơn kỳ 2026-11 (3.070.000 đ) sắp đến hạn thanh toán ngày 25/11/2026.
                   </span>
                 </div>
-                <span class="pill pill-amber" id="due-alert-tag">ChuaThu</span>
+                <span class="pill pill-amber" id="due-alert-tag">Chưa thu</span>
               </div>
 
               <div class="kpi-grid kpi-grid-3 kpis">
@@ -1306,7 +1375,7 @@
                       <h2 class="card-title rtitle" id="rc-title">Biên lai thu cước — Phòng 101</h2>
                       <div class="mono" id="rc-code" style="font-size:12px; color:var(--text-muted); margin-top:2px;">HDN-202611-101</div>
                     </div>
-                    <span class="pill pill-amber" id="rc-trang_thai-tag">ChuaThu</span>
+                    <span class="pill pill-amber" id="rc-trang_thai-tag">Chưa thu</span>
                   </div>
 
                   <div class="rrow">
@@ -1391,7 +1460,7 @@
                         <td class="text-right mono">570.000 đ</td>
                         <td class="text-right mono font-bold">3.070.000 đ</td>
                         <td>Chờ thanh toán</td>
-                        <td><span class="pill pill-amber">ChuaThu</span></td>
+                        <td><span class="pill pill-amber">Chưa thu</span></td>
                       </tr>
                       <tr>
                         <td class="mono font-bold text-navy">2026-10</td>
@@ -1399,7 +1468,7 @@
                         <td class="text-right mono">480.000 đ</td>
                         <td class="text-right mono font-bold">2.980.000 đ</td>
                         <td>SePay QR</td>
-                        <td><span class="pill pill-green">DaThu</span></td>
+                        <td><span class="pill pill-green">Đã thu</span></td>
                       </tr>
                       <tr>
                         <td class="mono font-bold text-navy">2026-09</td>
@@ -1407,7 +1476,7 @@
                         <td class="text-right mono">510.000 đ</td>
                         <td class="text-right mono font-bold">3.010.000 đ</td>
                         <td>Chuyển khoản</td>
-                        <td><span class="pill pill-green">DaThu</span></td>
+                        <td><span class="pill pill-green">Đã thu</span></td>
                       </tr>
                       <tr>
                         <td class="mono font-bold text-navy">2026-08</td>
@@ -1415,7 +1484,7 @@
                         <td class="text-right mono">420.000 đ</td>
                         <td class="text-right mono font-bold">2.920.000 đ</td>
                         <td>Tiền mặt</td>
-                        <td><span class="pill pill-green">DaThu</span></td>
+                        <td><span class="pill pill-green">Đã thu</span></td>
                       </tr>
                     </tbody>
                   </table>
@@ -2006,7 +2075,7 @@
                 <h1 class="page-title">Hóa đơn kỳ cước</h1>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   <select id="invoiceMonthSelect" class="select tabular" style="width:160px;" aria-label="Kỳ cước"><option value="2026-11">Kỳ cước 2026-11</option><option value="2026-10">Kỳ cước 2026-10</option></select>
-                  <select id="invoiceStatusFilter" class="select" style="width:150px;" aria-label="Trạng thái"><option value="ALL">Tất cả</option><option value="ChuaThu">ChuaThu</option><option value="DaThu">DaThu</option></select>
+                  <select id="invoiceStatusFilter" class="select" style="width:150px;" aria-label="Trạng thái"><option value="ALL">Tất cả</option><option value="ChuaThu">Chưa thu</option><option value="DaThu">Đã thu</option></select>
                   <button type="button" class="btn btn-primary" data-toast="Mở form lập hóa đơn tháng">+ Lập hóa đơn</button>
                 </div>
               </div>
@@ -2399,13 +2468,13 @@
       await WebViewBridge.invoke("HOA_DON_CUA_TOI", {});
       state.tenantPaid = true;
       document.getElementById("rc-trang_thai-tag").className = "pill pill-green";
-      document.getElementById("rc-trang_thai-tag").textContent = "DaThu";
+      document.getElementById("rc-trang_thai-tag").textContent = "Đã thu";
       document.getElementById("due-alert-tag").className = "pill pill-green";
-      document.getElementById("due-alert-tag").textContent = "DaThu";
+      document.getElementById("due-alert-tag").textContent = "Đã thu";
       document.getElementById("due-alert-text").textContent = "Hóa đơn kỳ 2026-11 đã được đối soát thanh toán qua SePay.";
       document.getElementById("ov-trang_thai").textContent = "Đã thanh toán · SePay";
-      document.getElementById("pay-check-note").textContent = "Đã khớp giao dịch SePay thành công! Hóa đơn đã chuyển sang trạng thái DaThu (bất biến).";
-      showToast("Đối soát SePay thành công! Hóa đơn kỳ 2026-11 → DaThu.");
+      document.getElementById("pay-check-note").textContent = "Đã khớp giao dịch SePay thành công! Hóa đơn đã chuyển sang trạng thái Đã thu (bất biến).";
+      showToast("Đối soát SePay thành công! Hóa đơn kỳ 2026-11 → Đã thu.");
     });
 
     document.getElementById("btnTenantReportIssue").addEventListener("click", () => {
@@ -2589,24 +2658,25 @@
       msg.textContent = "Kích hoạt thành công! Hợp đồng → HieuLuc, hash mã đã xóa.";
     });
 
+    const STATUS_LABEL = { ChuaThu: "Chưa thu", DaThu: "Đã thu" };
     function renderInvoices() {
       const st = document.getElementById("invoiceStatusFilter").value;
       const list = state.invoices.filter((i) => st === "ALL" || i.trangThai === st);
       document.getElementById("invoicesTableBody").innerHTML = list.map((inv) => {
         const tot = inv.tienPhong + inv.tienDien + inv.tienNuoc;
         const paid = inv.trangThai === "DaThu";
-        return `<tr class="${state.selectedInvoiceId === inv.id ? "selected-row" : ""}" data-inv-row="${inv.id}" style="cursor:pointer;"><td class="font-bold text-navy">${inv.phong}</td><td class="mono">${inv.ky}</td><td class="text-right mono">${formatVnd(inv.tienPhong)}</td><td class="text-right mono">${formatVnd(inv.tienDien)}</td><td class="text-right mono">${formatVnd(inv.tienNuoc)}</td><td class="text-right mono font-bold">${formatVnd(tot)}</td><td><span class="pill ${paid ? "pill-green" : "pill-amber"}">${inv.trangThai}</span></td><td class="text-right"><button type="button" class="btn btn-sm btn-primary" data-inv-pay="${inv.id}" ${paid ? 'disabled title="Hóa đơn đã thu là bất biến"' : ""}>Thu tiền</button></td></tr>`;
+        return `<tr class="${state.selectedInvoiceId === inv.id ? "selected-row" : ""}" data-inv-row="${inv.id}" style="cursor:pointer;"><td class="font-bold text-navy">${inv.phong}</td><td class="mono">${inv.ky}</td><td class="text-right mono">${formatVnd(inv.tienPhong)}</td><td class="text-right mono">${formatVnd(inv.tienDien)}</td><td class="text-right mono">${formatVnd(inv.tienNuoc)}</td><td class="text-right mono font-bold">${formatVnd(tot)}</td><td><span class="pill ${paid ? "pill-green" : "pill-amber"}">${STATUS_LABEL[inv.trangThai] || inv.trangThai}</span></td><td class="text-right"><button type="button" class="btn btn-sm btn-primary" data-inv-pay="${inv.id}" ${paid ? 'disabled title="Hóa đơn đã thu là bất biến"' : ""}>Thu tiền</button></td></tr>`;
       }).join("");
       const cur = state.invoices.find((x) => x.id === state.selectedInvoiceId) || state.invoices[0];
       const tot = cur.tienPhong + cur.tienDien + cur.tienNuoc;
-      document.getElementById("invoiceDrawer").innerHTML = `<div class="card-header"><h2 class="card-title">Chi tiết P.${cur.phong} — ${cur.ky}</h2><span class="pill ${cur.trangThai === "DaThu" ? "pill-green" : "pill-amber"}">${cur.trangThai}</span></div><div class="line-item"><span>Tiền phòng</span><span class="mono">${formatVnd(cur.tienPhong)}</span></div><div class="line-item"><span>Tiền điện</span><span class="mono">${formatVnd(cur.tienDien)}</span></div><div class="line-item"><span>Tiền nước</span><span class="mono">${formatVnd(cur.tienNuoc)}</span></div><div class="line-item total"><span>Tổng</span><span class="mono">${formatVnd(tot)}</span></div><div class="qr-bank-card"><div style="flex:1;"><div class="mono font-bold text-navy">VCB 0071000999</div><div style="font-size:12px;">NGUYEN VAN A</div></div><button type="button" class="btn btn-sm btn-secondary" data-toast="Đã sao chép VCB 0071000999">Sao chép</button></div>`;
+      document.getElementById("invoiceDrawer").innerHTML = `<div class="card-header"><h2 class="card-title">Chi tiết P.${cur.phong} — ${cur.ky}</h2><span class="pill ${cur.trangThai === "DaThu" ? "pill-green" : "pill-amber"}">${STATUS_LABEL[cur.trangThai] || cur.trangThai}</span></div><div class="line-item"><span>Tiền phòng</span><span class="mono">${formatVnd(cur.tienPhong)}</span></div><div class="line-item"><span>Tiền điện</span><span class="mono">${formatVnd(cur.tienDien)}</span></div><div class="line-item"><span>Tiền nước</span><span class="mono">${formatVnd(cur.tienNuoc)}</span></div><div class="line-item total"><span>Tổng</span><span class="mono">${formatVnd(tot)}</span></div><div class="qr-bank-card"><div style="flex:1;"><div class="mono font-bold text-navy">VCB 0071000999</div><div style="font-size:12px;">NGUYEN VAN A</div></div><button type="button" class="btn btn-sm btn-secondary" data-toast="Đã sao chép VCB 0071000999">Sao chép</button></div>`;
     }
     document.getElementById("invoiceStatusFilter").addEventListener("change", renderInvoices);
     document.getElementById("invoicesTableBody").addEventListener("click", (e) => {
       const pay = e.target.closest("[data-inv-pay]");
       if (pay && !pay.disabled) {
         const inv = state.invoices.find((x) => x.id === Number(pay.dataset.invPay));
-        if (inv) { inv.trangThai = "DaThu"; state.selectedInvoiceId = inv.id; renderInvoices(); showToast("Đã thu hóa đơn P." + inv.phong + " (DaThu bất biến)"); }
+        if (inv) { inv.trangThai = "DaThu"; state.selectedInvoiceId = inv.id; renderInvoices(); showToast("Đã thu hóa đơn P." + inv.phong + " (Đã thu, bất biến)"); }
         return;
       }
       const row = e.target.closest("[data-inv-row]");

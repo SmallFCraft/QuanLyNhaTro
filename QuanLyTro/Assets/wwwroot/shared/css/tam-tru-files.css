@@ -67,3 +67,43 @@ body:has(> .screen-view) #modal-root .modal.tam-tru-modal { width: min(100%, 640
 @media (prefers-reduced-motion: no-preference) {
   .tam-tru-modal { animation: tenant-rise .22s cubic-bezier(.22,1,.36,1); }
 }
+
+
+/* === PRAGMATIC TAM-TRU POLISH === */
+.tam-tru-count {
+  background: var(--surface-canvas);
+  border: 1px solid var(--border);
+}
+
+.tam-tru-empty,
+.tam-tru-upload,
+.tam-tru-footer {
+  background: var(--surface-subtle);
+}
+
+.tam-tru-item {
+  transition: background-color var(--dur-fast) var(--ease-out);
+  border-radius: var(--radius-sm);
+  padding-inline: 8px;
+}
+.tam-tru-item:hover {
+  background: var(--surface-subtle);
+}
+
+.tam-tru-picker {
+  transition: border-color var(--dur-fast) var(--ease-out),
+              background-color var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
+}
+.tam-tru-picker:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tam-tru-note {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+.tam-tru-note .tam-tru-icon {
+  color: var(--accent);
+}

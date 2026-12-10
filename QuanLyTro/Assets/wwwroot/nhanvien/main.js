@@ -1,3 +1,5 @@
+
+function setRoleKpi(id, value) { const el = document.getElementById(id); if (el) el.textContent = String(value); }
 // Nhân viên theo dõi phòng phụ trách, xử lý sự cố và thực hiện nghiệp vụ điện nước/hóa đơn.
 let viecCache = [];
 
@@ -17,9 +19,11 @@ function loadNhanVienTab(key) {
 async function napViec() {
   try {
     viecCache = (await window.bridge.call('LICH_KIEM_TRA_CUA_TOI', {})) || [];
+    setRoleKpi('roleKpiPrimary', viecCache.length);
     renderViec();
   } catch (err) {
     viecCache = [];
+    setRoleKpi('roleKpiPrimary', '—');
     const el = document.getElementById('ntab-viec');
     if (el) el.innerHTML = `<p role="status">Không tải được công việc: ${esc(err.message)}. Vui lòng thử lại.</p>`;
     toast(err.message, 'err');
@@ -75,6 +79,7 @@ async function napSuCo() {
   if (!el) return;
   try {
     const rows = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
+    setRoleKpi('roleKpiIncidents', rows.filter(s => s.trangThai === 'Moi' || s.trangThai === 'DangXuLy').length);
     el.innerHTML = rows.length
       ? `<div class="table-wrap"><table class="data-table staff-incident-table"><thead><tr><th scope="col">Phòng</th><th scope="col">Mức độ</th><th scope="col">Mô tả</th><th scope="col">Trạng thái</th><th scope="col">Kết quả xử lý</th><th scope="col">Thao tác</th></tr></thead><tbody>${rows.map(s => `<tr>
           <td data-label="Phòng">${esc(s.tenKhuTro || '—')} / ${esc(s.soPhong || '—')}</td>
@@ -91,6 +96,7 @@ async function napSuCo() {
         </tr>`).join('')}</tbody></table></div>`
       : '<p class="helper-text">Không có sự cố nào tại các phòng bạn phụ trách.</p>';
   } catch (err) {
+    setRoleKpi('roleKpiIncidents', '—');
     el.innerHTML = `<p role="status">Không tải được sự cố: ${esc(err.message)}. <button type="button" class="btn btn-outline btn-sm" onclick="napSuCo()">Thử lại</button></p>`;
     toast(err.message, 'err');
   }
@@ -165,5 +171,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b =>
     b.addEventListener('click', () => loadNhanVienTab(b.dataset.tab)));
   loadNhanVienTab('tasks');
+  napSuCo();
   startAutoRefresh(() => loadNhanVienTab(_activeTab), 30000);
 });

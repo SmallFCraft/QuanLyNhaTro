@@ -128,13 +128,6 @@ body:has(> .win){height:100vh;overflow:hidden}
 .glass-role-compat .police-content .tblfoot { background: var(--glass-bg-pure); border-color: var(--border); color: var(--text-secondary); }
 .glass-role-compat .fas { display: inline-block; width: 1.1em; text-align: center; font-style: normal; font-family: var(--font-sans); }
 .glass-role-compat .fas::before { display: inline-block; }
-.glass-role-compat .fa-search::before { content: "⌕"; }
-.glass-role-compat .fa-file-export::before { content: "⇩"; }
-.glass-role-compat .fa-door-closed::before { content: "▣"; }
-.glass-role-compat .fa-users::before { content: "♙"; }
-.glass-role-compat .fa-id-card::before { content: "▤"; }
-.glass-role-compat .fa-exclamation-triangle::before { content: "!"; }
-.glass-role-compat .fa-circle-info::before { content: "ⓘ"; }
 
 /* ===== responsive: điện thoại dọc ===== */
 @media (max-width: 640px) {
@@ -205,4 +198,95 @@ body:has(> .screen-view) { height: 100vh; overflow: hidden; }
 @media (max-width: 760px) {
   .glass-role-compat .police-content { padding: 14px; }
   .police-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+
+
+/* === PRAGMATIC CONGAN POLISH === */
+.glass-role-compat .police-content {
+  background: var(--surface-canvas);
+}
+
+.police-kpi {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--glass-shadow);
+  transition: transform var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-base) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+
+.police-kpi:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--glass-shadow-md);
+}
+
+.police-kpi:nth-child(1) { border-top-color: var(--ink); }
+.police-kpi:nth-child(2) { border-top-color: var(--accent); }
+.police-kpi:nth-child(3) { border-top-color: var(--green-dot); }
+.police-kpi:nth-child(4) { border-top-color: var(--amber-dot); }
+
+.glass-role-compat .police-content .toolbar {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-role-compat .police-content .toolbar .inp,
+.glass-role-compat .police-content .toolbar select,
+.glass-role-compat .police-content .inp {
+  background: #FFFFFF;
+  border: 1px solid var(--border-strong);
+  outline: none;
+  border-radius: var(--radius-sm);
+  height: auto;
+  min-height: 36px;
+}
+
+.glass-role-compat .police-content .toolbar .inp:focus,
+.glass-role-compat .police-content .toolbar select:focus,
+.glass-role-compat .police-content .inp:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.glass-role-compat .police-content .tblwrap {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-role-compat .police-content .tbl th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.glass-role-compat .police-content .tbl tbody tr {
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.glass-role-compat .police-content .tbl tbody tr:hover {
+  background: var(--row-hover);
+}
+
+.glass-role-compat .police-content .tblfoot {
+  background: var(--surface-subtle);
+  border-top: 1px solid var(--border);
+  padding: 9px 14px;
+}
+
+.glass-role-compat .police-content .btn-outline {
+  background: #FFFFFF;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.glass-role-compat .police-content .btn-outline:hover {
+  background: var(--surface-subtle);
+  border-color: #94A3B8;
 }

@@ -1,4 +1,6 @@
-﻿namespace QuanLyTro.Tests;
+﻿using System.Text.RegularExpressions;
+
+namespace QuanLyTro.Tests;
 
 [TestClass]
 [DoNotParallelize]
@@ -122,13 +124,28 @@ public class UiContractTests
         StringAssert.Contains(css, ".legacy-panes .btn-danger");
         StringAssert.Contains(css, ".legacy-panes .inp");
         StringAssert.Contains(css, ".legacy-panes .fas::before");
-        StringAssert.Contains(css, ".fa-plus::before");
         StringAssert.Contains(css, ".legacy-panes .content { overflow: visible; overscroll-behavior: auto;");
         StringAssert.Contains(css, "body:has(> .screen-view)");
         StringAssert.Contains(css, ".screen-view.active");
         StringAssert.Contains(css, ".screen-view.active > .app-shell");
         StringAssert.Contains(css, "height: 100vh");
         StringAssert.Contains(css, "overflow: hidden");
+    }
+
+    [TestMethod]
+    public void FaIcons_UseSharedSvgMasksAcrossRoles()
+    {
+        var root = FindWwwroot();
+        var baseCss = File.ReadAllText(Path.Combine(root, "shared", "css", "base.css"));
+        StringAssert.Contains(baseCss, "mask: var(--fa-icon)");
+        var used = Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
+            .Where(f => (f.EndsWith(".html") || f.EndsWith(".js")) && !f.EndsWith("preview_all.html") && !f.Contains("vendor"))
+            .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"\bfa-[a-z0-9-]+").Select(m => m.Value))
+            .Distinct();
+        var missing = used.Where(c => !Regex.IsMatch(baseCss, $@"\.{Regex.Escape(c)}\s*[,{{]")).ToList();
+        Assert.AreEqual(0, missing.Count, "Thiếu SVG cho: " + string.Join(", ", missing));
+        foreach (var rel in new[] { "shared/css/base.css", "chutro/chutro.css", "quanly/quanly.css", "congan/congan.css" })
+            Assert.IsFalse(Regex.IsMatch(File.ReadAllText(Path.Combine(root, rel)), @"\.fa-[a-z0-9-]+::before[^{}]*\{\s*content:\s*""[^""]"), rel + " còn glyph Unicode cho icon");
     }
 
     [TestMethod]
@@ -555,5 +572,58 @@ public class UiContractTests
         var perms = File.ReadAllText(Path.Combine(root, "chutro", "js", "perms.js"));
         foreach (var action in new[] { "TAM_TRU_FILE_NOP", "TAM_TRU_FILE_DANH_SACH", "TAM_TRU_FILE_LAY", "TAM_TRU_FILE_XOA" })
             StringAssert.Contains(perms, action + ":");
+    }
+
+    [TestMethod]
+    public void RoleShells_SidebarHasIconsAndGroupLabels()
+    {
+        var root = FindWwwroot();
+        var baseCss = File.ReadAllText(Path.Combine(root, "shared", "css", "base.css"));
+        StringAssert.Contains(baseCss, ".nav-btn[data-nav-icon]::after");
+        StringAssert.Contains(baseCss, ".nav-group-label");
+        var roles = new (string Shell, string Attr, string[] Icons, string[] Groups)[]
+        {
+            ("chutro", "data-tab|data-goto",
+                new[] { "dashboard", "assignment", "warning", "apartment", "meeting_room", "description", "group", "bar_chart" },
+                new[] { "Giám sát", "Vận hành", "Tài chính" }),
+            ("quanly", "data-manager-pane",
+                new[] { "dashboard", "meeting_room", "group", "receipt_long", "assignment", "warning" },
+                new[] { "Tổng quan", "Vận hành", "Phối hợp" }),
+            ("letan", "data-tab",
+                new[] { "event", "receipt_long", "warning" },
+                new[] { "Tiếp nhận", "Vận hành" }),
+            ("nhanvien", "data-tab",
+                new[] { "meeting_room", "warning", "receipt_long" },
+                new[] { "Phụ trách", "Vận hành" }),
+            ("congan", "data-police-tab",
+                new[] { "person_search", "home_work", "analytics", "history" },
+                new[] { "Tra cứu", "Thống kê" }),
+            ("administrator", "data-pane",
+                new[] { "monitor_heart", "manage_accounts", "admin_panel_settings", "settings" },
+                new[] { "Hệ thống" }),
+        };
+        foreach (var (shell, attr, icons, groups) in roles)
+        {
+            var html = File.ReadAllText(Path.Combine(root, shell, "index.html"));
+            var sidebar = Regex.Match(html, @"<aside\b.*?</aside>", RegexOptions.Singleline);
+            Assert.IsTrue(sidebar.Success, $"{shell}: thiếu <aside> sidebar");
+            var nav = sidebar.Value;
+            var labels = Regex.Matches(nav, @"class=""nav-group-label""[^>]*>([^<]*)<").Select(m => m.Groups[1].Value.Trim()).ToList();
+            CollectionAssert.AreEqual(groups, labels, $"{shell}: nhãn nhóm sidebar sai hoặc thiếu");
+            var buttons = Regex.Matches(nav, $@"<button[^>]*class=""[^""]*\bnav-btn\b[^""]*""[^>]*>");
+            Assert.AreEqual(icons.Length, buttons.Count, $"{shell}: số mục sidebar thay đổi");
+            for (var i = 0; i < buttons.Count; i++)
+            {
+                var icon = Regex.Match(buttons[i].Value, @"data-nav-icon=""([^""]+)""");
+                Assert.IsTrue(icon.Success, $"{shell}: mục sidebar thứ {i + 1} thiếu data-nav-icon");
+                Assert.AreEqual(icons[i], icon.Groups[1].Value, $"{shell}: icon mục sidebar thứ {i + 1}");
+                Assert.IsTrue(Regex.IsMatch(baseCss, $@"\.nav-btn\[data-nav-icon=""{icons[i]}""\]"),
+                    $"{shell}: thiếu icon {icons[i]} trong base.css");
+                Assert.IsTrue(Regex.IsMatch(buttons[i].Value, $@"\b({attr})="), $"{shell}: mục {icons[i]} mất thuộc tính điều hướng");
+            }
+            Assert.IsTrue(Regex.IsMatch(baseCss, @"\.nav-group-label[^{]*\{\s*[^}]*text-transform:\s*uppercase"),
+                $"{shell}: nhãn nhóm phải in hoa bằng CSS");
+        }
+        StringAssert.Contains(File.ReadAllText(Path.Combine(root, "chutro", "index.html")), "class=\"nav-badge\"");
     }
 }

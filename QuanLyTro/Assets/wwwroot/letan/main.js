@@ -1,3 +1,5 @@
+
+function setRoleKpi(id, value) { const el = document.getElementById(id); if (el) el.textContent = String(value); }
 // Lễ tân duyệt lịch, theo dõi kết quả và chuyển yêu cầu thuê.
 let lichCache = null;
 let _lichLoc = 'can';
@@ -32,10 +34,14 @@ async function napLich() {
     const lich = (await window.bridge.call('LICH_KIEM_TRA_LAY', {})) || [];
     if (request !== lichRequest) return;
     lichCache = lich;
+    setRoleKpi('roleKpiPrimary', lich.filter(l => l.trangThai === 'ChoDuyet').length);
+    setRoleKpi('roleKpiAssigned', lich.filter(l => l.trangThai === 'DaDuyet' || l.trangThai === 'DangLam').length);
     renderLich();
   } catch (error) {
     if (request !== lichRequest) return;
     lichCache = null;
+    setRoleKpi('roleKpiPrimary', '—');
+    setRoleKpi('roleKpiAssigned', '—');
     const cnt = document.getElementById('cnt-lich');
     if (cnt) cnt.textContent = '\u2014';
     const el = document.getElementById('ltab-lich');
@@ -168,10 +174,12 @@ async function napSuCo() {
   if (!el) return;
   try {
     const rows = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
+    setRoleKpi('roleKpiIncidents', rows.filter(s => s.trangThai === 'Moi' || s.trangThai === 'DangXuLy').length);
     el.innerHTML = rows.length
       ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th></tr></thead><tbody>${rows.map(s => `<tr><td>${s.tenKhuTro ? `${esc(s.tenKhuTro)} / ` : ''}${esc(s.soPhong || '—')}</td><td>${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td><td>${esc(s.moTa || '')}${s.taoLuc ? `<p class="helper-text">Gửi lúc ${esc(s.taoLuc)}</p>` : ''}</td><td>${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="helper-text">Chưa có sự cố nào trong khu.</p>';
   } catch (err) {
+    setRoleKpi('roleKpiIncidents', '—');
     // Xóa bảng cũ trước khi báo lỗi: trạng thái cũ không được trông như đang mới.
     el.innerHTML = `<p role="status">Không tải được sự cố: ${esc(err.message)}. <button type="button" class="btn btn-outline btn-sm" onclick="napSuCo()">Thử lại</button></p>`;
     toast(err.message, 'err');
@@ -196,5 +204,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (event.key === 'Escape') document.querySelectorAll('#ltab-lich details[open]').forEach(details => moNhanh(details.querySelector('summary')));
   });
   loadLeTanTab('schedule');
+  napSuCo();
   startAutoRefresh(() => _activeTab === 'incidents' ? napSuCo() : undefined, 30000);
 });

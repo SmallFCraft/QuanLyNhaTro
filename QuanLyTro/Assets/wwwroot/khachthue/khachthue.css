@@ -388,3 +388,114 @@ body.tenant-page #modal-root > .toast { animation: tenant-toast-in .25s cubic-be
   .tenant-page *, .tenant-page *::before, .tenant-page *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .method-btn.on::after, .checkin-preview.is-scanning::after { display: none !important; }
 }
+
+
+/* === PRAGMATIC KHACHTHUE POLISH === */
+.tenant-page {
+  --tenant-muted: #475569;
+  --tenant-line: #E2E8F0;
+  background: var(--surface-canvas);
+}
+
+.tenant-page .tenant-topbar {
+  background: #FFFFFF;
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.tenant-brand-mark {
+  background: var(--ink);
+  color: #FFFFFF;
+  border-color: var(--ink);
+  border-radius: 10px;
+}
+
+.tenant-page .tenant-room-pill {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tenant-page .tenant-subbar {
+  background: #FFFFFF;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.tenant-page .card {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  outline: none;
+  border-radius: var(--radius-md);
+  box-shadow: var(--glass-shadow);
+}
+
+.tenant-bill {
+  background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: var(--glass-shadow-md);
+}
+
+.tenant-page .tenant-bill-button {
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.tenant-page .tenant-bill-button:hover {
+  background: #F8FAFC;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+}
+
+.tenant-page .alert-due {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  box-shadow: var(--glass-shadow);
+}
+.tenant-page .alert-due:has(.tag.unpaid) {
+  border-left-color: var(--amber-dot);
+  background: #FFFDF7;
+}
+.tenant-page .alert-due:has(.tag.paid) {
+  border-left-color: var(--green-dot);
+}
+
+.tenant-meter-icon {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.tenant-page .kpis {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  box-shadow: var(--glass-shadow);
+}
+
+.tenant-page .tbl th {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.tenant-page .tbl tr.clickable-row {
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.tenant-page .tbl tr.clickable-row:hover {
+  background: var(--accent-soft);
+}
+
+.tenant-footer {
+  background: #FFFFFF;
+  border-top: 1px solid var(--border);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tenant-page :is(.tenant-residency, .tenant-meter, .pay-card):is(:hover, :focus-within) {
+    border-color: var(--accent-border);
+    box-shadow: var(--glass-shadow-md);
+    transform: translateY(-2px);
+  }
+}

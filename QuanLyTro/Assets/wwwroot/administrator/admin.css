@@ -47,3 +47,64 @@
 .nk-details pre { margin: 12px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 @media (max-width: 1000px) { .nk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { #admin-panes { padding: 16px; } .nk-health { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nk-filters { grid-template-columns: 1fr; } .nk-controls .btn, .nk-filter-actions .btn { min-height: 44px; } }
+
+
+/* === PRAGMATIC ADMIN POLISH === */
+#admin-panes {
+  padding: 20px 24px 32px;
+}
+
+.nk-overview {
+  margin-bottom: 20px;
+  padding: 18px 20px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--glass-shadow);
+}
+
+.nk-health > div {
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.nk-health > div:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.nk-filters {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  box-shadow: var(--glass-shadow);
+}
+
+.nk-log-toolbar {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 14px;
+  margin-bottom: 12px;
+  box-shadow: var(--glass-shadow);
+}
+
+#tab-accounts .toolbar {
+  margin-bottom: 14px;
+}
+
+#account-prev,
+#account-next {
+  margin-top: 12px;
+}
+#account-page {
+  display: inline-block;
+  margin: 12px 10px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
