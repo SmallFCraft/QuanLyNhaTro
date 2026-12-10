@@ -246,12 +246,7 @@ test('Chọn nhanh tháng cập nhật ô ngày đang chọn, phát change và k
     createElement: () => (back = { innerHTML: '', addEventListener() {},
       querySelector: selector => selector === '#mf_end' ? input : noop,
       querySelectorAll: () => steps }) },
-    window: {}, Event,
-    addMonthsIso(value, months) {
-      assert.equal(value, input.value);
-      assert.ok([1, 3, 6, 12].includes(months));
-      return value === '2028-01-31' ? '2028-02-29' : '2028-06-15';
-    }
+    window: {}, Event
   };
   runInNewContext(uiJs, ctx);
   ctx.openModal({ title: 'Gia hạn', fields: [{ name: 'end', label: 'Ngày', type: 'date', monthSteps: [1, 3, 6, 12] }],

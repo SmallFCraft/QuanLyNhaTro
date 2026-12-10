@@ -108,10 +108,27 @@ async function loadStaffPage() {
   }
 }
 
+function addStaffAccount() {
+  openModal({
+    title: 'Tạo tài khoản quản lý / lễ tân',
+    fields: [
+      { name: 'tenDangNhap', label: 'Tên đăng nhập', required: true, maxlength: 50 },
+      { name: 'hoTen', label: 'Họ tên', required: true, maxlength: 100 },
+      { name: 'matKhau', label: 'Mật khẩu ban đầu', type: 'password', required: true, minlength: 6, maxlength: 200 },
+      { name: 'vaiTro', label: 'Vai trò', type: 'select', options: [{ value: 'QuanLy', label: 'Quản lý' }, { value: 'LeTan', label: 'Lễ tân / thu tiền' }] }
+    ],
+    onSubmit: async values => {
+      await window.bridge.call('TAI_KHOAN_TAO', values);
+      toast('Đã tạo tài khoản. Gán khu ở mục Khu trọ nếu là Quản lý.', 'ok');
+      await loadAccounts();
+    }
+  });
+}
+
 async function editAccount(id) {
   const a = _accounts.find(x => Number(x.id) === Number(id));
   if (!a) return;
-  const roleOptions = ['ChuTro','QuanLy','LeTan','NhanVien','CongAn'].map(x => `<option value="${x}" ${a.vaiTro === x ? 'selected' : ''}>${ACCOUNT_ROLE_LABELS[x]}</option>`).join('');
+  const roleOptions = ['QuanLy','LeTan'].map(x => `<option value="${x}" ${a.vaiTro === x ? 'selected' : ''}>${ACCOUNT_ROLE_LABELS[x]}</option>`).join('');
   const siteOptions = `<option value="">Không gán</option>` + _sites.map(s => `<option value="${s.id}" ${a.khuTroId === s.id ? 'selected' : ''}>${escapeHtml(s.tenKhuTro)}</option>`).join('');
   const html = `<div class="field"><label for="acc-name">Tên hiển thị</label><input class="input" id="acc-name" value="${escapeHtml(a.hoTen)}" maxlength="100"></div>
     <div class="field"><label for="acc-role">Vai trò</label><select class="select" id="acc-role">${roleOptions}</select></div>
@@ -435,7 +452,7 @@ function tenantRow(t) {
     ? `<span class="tag unpaid" title="${esc(t.lyDoKhoa || 'Không có lý do')}"><i class="fas fa-lock"></i> Đã khóa</span>`
     : '<span class="tag done"><i class="fas fa-user-check"></i> Hoạt động</span>';
   const residenceTag = `<span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span>`;
-  const actions = [
+  const actions = document.body?.dataset.role === 'ChuTro' ? '' : [
     tenantActionButton('editTenant', t.id, 'Sửa hồ sơ', 'fa-edit'),
     hasRoom ? tenantActionButton('moveTenant', t.id, 'Chuyển phòng', 'fa-arrows-alt-h') : '',
     hasRoom ? tenantActionButton('checkoutTenant', t.id, 'Trả phòng', 'fa-sign-out-alt', true) : '',

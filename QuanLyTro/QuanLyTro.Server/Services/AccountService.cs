@@ -26,11 +26,11 @@ public sealed class AccountService
 
     // ---- Đăng nhập/đăng xuất/đổi mật khẩu ----
 
-    public async Task<object> LoginAsync(JsonElement data)
+    public async Task<object> LoginAsync(JsonElement data, bool serverConsole = false)
     {
         var username = GetString(data, "tenDangNhap") ?? throw new ValidationException("Thiếu tên đăng nhập.");
         var password = GetString(data, "matKhau") ?? throw new ValidationException("Thiếu mật khẩu.");
-        var session = await _auth.LoginAsync(username, password);
+        var session = await _auth.LoginAsync(username, password, administratorOnly: serverConsole, allowAdministrator: serverConsole);
         return new
         {
             token = session.Token,
@@ -72,13 +72,13 @@ public sealed class AccountService
 
     private static readonly Dictionary<string, string> RoleLabels = new(StringComparer.Ordinal)
     {
-        ["ChuTro"] = "Chủ trọ", ["QuanLy"] = "Quản lý", ["LeTan"] = "Lễ tân",
+        ["Administrator"] = "Quản trị viên", ["ChuTro"] = "Chủ trọ", ["QuanLy"] = "Quản lý", ["LeTan"] = "Lễ tân",
         ["NhanVien"] = "Nhân viên", ["CongAn"] = "Công an", ["KhachThue"] = "Khách thuê",
     };
 
     private const string StaffWhere = @"
         FROM tai_khoan
-        WHERE vai_tro <> 'KhachThue'
+        WHERE vai_tro <> 'KhachThue' AND (@admin=1 OR vai_tro IN ('QuanLy','LeTan'))
           AND (@kw IS NULL OR ten_dang_nhap LIKE @kw ESCAPE '!' OR ho_ten LIKE @kw ESCAPE '!'
                OR FIND_IN_SET(vai_tro, @roles))";
 
@@ -91,7 +91,7 @@ public sealed class AccountService
         {
             var all = await _db.QueryAsync(
                 @"SELECT id, ten_dang_nhap, ho_ten, vai_tro, khu_tro_id, chuyen_mon, bi_khoa, ly_do_khoa
-                  FROM tai_khoan ORDER BY id");
+                  FROM tai_khoan WHERE @admin=1 OR vai_tro IN ('QuanLy','LeTan') ORDER BY id", new { admin = session.VaiTro == VaiTroNguoiDung.Administrator ? 1 : 0 });
             return all.Select(AccountDto).ToArray();
         }
 
@@ -109,16 +109,16 @@ public sealed class AccountService
             var lower = keyword.ToLowerInvariant();
             roles = string.Join(",", RoleLabels.Where(pair => pair.Value.ToLowerInvariant().Contains(lower)).Select(pair => pair.Key));
         }
-        var total = await _db.ScalarT<int>("SELECT COUNT(*)" + StaffWhere, new { kw, roles });
+        var total = await _db.ScalarT<int>("SELECT COUNT(*)" + StaffWhere, new { kw, roles, admin = session.VaiTro == VaiTroNguoiDung.Administrator ? 1 : 0 });
         var unfilteredTotal = kw is null
             ? total
-            : await _db.ScalarT<int>("SELECT COUNT(*) FROM tai_khoan WHERE vai_tro <> 'KhachThue'");
+            : await _db.ScalarT<int>("SELECT COUNT(*) FROM tai_khoan WHERE vai_tro <> 'KhachThue' AND (@admin=1 OR vai_tro IN ('QuanLy','LeTan'))", new { admin = session.VaiTro == VaiTroNguoiDung.Administrator ? 1 : 0 });
         var pages = Math.Max(1, (total + pageSize - 1) / pageSize);
         page = Math.Min(page, pages);
         var rows = await _db.QueryAsync(
             @"SELECT id, ten_dang_nhap, ho_ten, vai_tro, khu_tro_id, chuyen_mon, bi_khoa, ly_do_khoa"
             + StaffWhere + " ORDER BY ho_ten, id LIMIT @limit OFFSET @offset",
-            new { kw, roles, limit = pageSize, offset = (page - 1) * pageSize });
+            new { kw, roles, admin = session.VaiTro == VaiTroNguoiDung.Administrator ? 1 : 0, limit = pageSize, offset = (page - 1) * pageSize });
         return new { page, pageSize, total, unfilteredTotal, rows = rows.Select(AccountDto).ToArray() };
     }
 
@@ -131,8 +131,10 @@ public sealed class AccountService
         var matKhau = GetString(data, "matKhau") ?? throw new ValidationException("Thiếu mật khẩu ban đầu.");
         var hoTen = GetString(data, "hoTen") ?? throw new ValidationException("Thiếu họ tên.");
         var vaiTro = GetString(data, "vaiTro") ?? throw new ValidationException("Thiếu vai trò.");
-        if (!Enum.TryParse<VaiTroNguoiDung>(vaiTro, out var role))
+        if (!Enum.TryParse<VaiTroNguoiDung>(vaiTro, out var role) || !Enum.IsDefined(role) || vaiTro != role.ToString())
             throw new ValidationException("Vai trò không hợp lệ.");
+        RequireManagedRole(session, vaiTro);
+        if (role == VaiTroNguoiDung.Administrator) throw new ValidationException("Quản trị viên chỉ được khởi tạo trên máy server.");
         // MOD-02-04: KhachThue chỉ tự đăng ký qua action public, không phải qua quản trị tài khoản
         if (role == VaiTroNguoiDung.KhachThue)
             throw new ValidationException("Khách thuê chỉ được tạo qua đăng ký công khai.");
@@ -209,7 +211,11 @@ public sealed class AccountService
             }
 
             var vaiTro = GetString(data, "vaiTro") ?? existingRole;
-            if (!Enum.TryParse<VaiTroNguoiDung>(vaiTro, out _)) throw new ValidationException("Vai trò không hợp lệ.");
+            if (!Enum.TryParse<VaiTroNguoiDung>(vaiTro, out var parsedRole) || !Enum.IsDefined(parsedRole) || vaiTro != parsedRole.ToString()) throw new ValidationException("Vai trò không hợp lệ.");
+            RequireManagedRole(session, existingRole);
+            RequireManagedRole(session, vaiTro);
+            if (existingRole == nameof(VaiTroNguoiDung.Administrator) && vaiTro != existingRole) throw new NotFoundOrDeniedException();
+            if (vaiTro == nameof(VaiTroNguoiDung.Administrator) && existingRole != vaiTro) throw new NotFoundOrDeniedException();
             var wasManager = existingRole == nameof(VaiTroNguoiDung.QuanLy);
             var isManager = vaiTro == nameof(VaiTroNguoiDung.QuanLy);
             var hasSite = data.TryGetProperty("khuTroId", out var khuEl);
@@ -257,6 +263,7 @@ public sealed class AccountService
     public async Task<object> LockAsync(SessionInfo session, JsonElement data)
     {
         var tenDangNhap = GetString(data, "tenDangNhap") ?? throw new ValidationException("Thiếu tên đăng nhập.");
+        await RequireManagedAccountAsync(session, tenDangNhap);
         var lyDo = GetString(data, "lyDo") ?? throw new ValidationException("Thiếu lý do khóa.");
         if (tenDangNhap == session.TenDangNhap)
             throw new BusinessRuleException("Không thể tự khóa tài khoản của chính mình.");
@@ -270,6 +277,7 @@ public sealed class AccountService
     public async Task<object> UnlockAsync(SessionInfo session, JsonElement data)
     {
         var tenDangNhap = GetString(data, "tenDangNhap") ?? throw new ValidationException("Thiếu tên đăng nhập.");
+        await RequireManagedAccountAsync(session, tenDangNhap);
         var n = await _db.ExecuteAsync(
             "UPDATE tai_khoan SET bi_khoa = 0, ly_do_khoa = NULL, ngay_cap_nhat = NOW() WHERE ten_dang_nhap = @u AND bi_khoa = 1",
             new { u = tenDangNhap });
@@ -282,7 +290,8 @@ public sealed class AccountService
         var tenDangNhap = GetString(data, "tenDangNhap") ?? throw new ValidationException("Thiếu tên đăng nhập.");
         var matKhauMoi = GetString(data, "matKhauMoi") ?? throw new ValidationException("Thiếu mật khẩu mới.");
         RequirePassword(matKhauMoi);
-        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy))
+        if (session.VaiTro != VaiTroNguoiDung.QuanLy) await RequireManagedAccountAsync(session, tenDangNhap);
+        if (session.VaiTro is not (VaiTroNguoiDung.Administrator or VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy))
             throw new NotFoundOrDeniedException();
         var n = await _db.ExecuteAsync(
             @"UPDATE tai_khoan tk
@@ -292,7 +301,7 @@ public sealed class AccountService
               WHERE tk.ten_dang_nhap = @u
                 AND (@owner = 1 OR (tk.vai_tro = 'KhachThue' AND p.khu_tro_id = @site))",
             new { h = PasswordHasher.Hash(matKhauMoi), u = tenDangNhap,
-                owner = session.VaiTro == VaiTroNguoiDung.ChuTro ? 1 : 0, site = session.KhuTroId });
+                owner = session.VaiTro is VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.Administrator ? 1 : 0, site = session.KhuTroId });
         if (n == 0) throw new NotFoundOrDeniedException();
         return new { ok = true };
     }
@@ -300,6 +309,7 @@ public sealed class AccountService
     public async Task<object> DeleteAsync(SessionInfo session, JsonElement data)
     {
         var tenDangNhap = GetString(data, "tenDangNhap") ?? throw new ValidationException("Thiếu tên đăng nhập.");
+        await RequireManagedAccountAsync(session, tenDangNhap);
         if (tenDangNhap == session.TenDangNhap)
             throw new BusinessRuleException("Không thể xóa tài khoản của chính mình.");
         // Không xóa khi còn dữ liệu nghiệp vụ (FK sẽ chặn) — trả lỗi rõ ràng
@@ -369,6 +379,7 @@ public sealed class AccountService
 
     public async Task<object> GetPermissionMatrixAsync(SessionInfo session)
     {
+        if (session.VaiTro != VaiTroNguoiDung.Administrator) throw new NotFoundOrDeniedException();
         var seeded = await _db.QueryAsync("SELECT vai_tro, hanh_dong FROM quyen_vai_tro");
         var supportedByRole = Enum.GetValues<VaiTroNguoiDung>().ToDictionary(
             role => role.ToString(),
@@ -398,6 +409,7 @@ public sealed class AccountService
 
     public async Task<object> UpdateRolePermissionsAsync(SessionInfo session, JsonElement data)
     {
+        if (session.VaiTro != VaiTroNguoiDung.Administrator) throw new NotFoundOrDeniedException();
         var vaiTro = GetString(data, "vaiTro") ?? throw new ValidationException("Thiếu vai trò.");
         if (!Enum.TryParse<VaiTroNguoiDung>(vaiTro, out var role) || vaiTro != role.ToString())
             throw new ValidationException("Vai trò không hợp lệ.");
@@ -412,9 +424,9 @@ public sealed class AccountService
             throw new BusinessRuleException("Vai trò không hỗ trợ một hoặc nhiều quyền được cấp.");
         if (revocations.Contains(ActionNames.PHAN_QUYEN_CUA_TOI))
             throw new BusinessRuleException("Không thể thu hồi quyền xem quyền của chính mình.");
-        if (role == VaiTroNguoiDung.ChuTro && revocations.Any(action => action is
+        if (role == VaiTroNguoiDung.Administrator && revocations.Any(action => action is
             ActionNames.DANG_NHAP or ActionNames.PHAN_QUYEN_LAY_MA_TRAN or ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO))
-            throw new BusinessRuleException("Không thể thu hồi quyền nền của Chủ trọ.");
+            throw new BusinessRuleException("Không thể thu hồi quyền nền của Quản trị viên.");
 
         var (conn, tx) = await _db.BeginAsync();
         await using (conn)
@@ -465,13 +477,14 @@ public sealed class AccountService
             chuTaiKhoan = r?["chu_tai_khoan"] as string,
             mauQr = r?["mau_qr"] as string,
             // api_token chỉ trả cho CAU_HINH_DAY_DU của ChuTro (router đã chặn vai trò khác)
-            apiToken = withSecret && session.VaiTro == VaiTroNguoiDung.ChuTro ? r?["api_token"] as string : null,
-            coApiToken = withSecret && session.VaiTro == VaiTroNguoiDung.ChuTro && !string.IsNullOrEmpty(r?["api_token"] as string),
+            apiToken = withSecret && session.VaiTro == VaiTroNguoiDung.Administrator ? r?["api_token"] as string : null,
+            coApiToken = withSecret && session.VaiTro == VaiTroNguoiDung.Administrator && !string.IsNullOrEmpty(r?["api_token"] as string),
         };
     }
 
     public async Task<object> UpdateConfigAsync(SessionInfo session, JsonElement data)
     {
+        if (session.VaiTro != VaiTroNguoiDung.Administrator) throw new NotFoundOrDeniedException();
         await _db.ExecuteAsync(@"INSERT INTO cau_hinh_he_thong (id, so_tai_khoan, ten_ngan_hang, chu_tai_khoan, mau_qr, api_token, ngay_cap_nhat)
             VALUES (1, @s, @n, @c, @q, @t, NOW())
             ON DUPLICATE KEY UPDATE so_tai_khoan=@s, ten_ngan_hang=@n, chu_tai_khoan=@c, mau_qr=@q,
@@ -486,6 +499,21 @@ public sealed class AccountService
                 keepToken = !data.TryGetProperty("apiToken", out _),
             });
         return new { ok = true };
+    }
+
+    private static void RequireManagedRole(SessionInfo session, string role)
+    {
+        if (session.VaiTro == VaiTroNguoiDung.Administrator) return;
+        if (session.VaiTro != VaiTroNguoiDung.ChuTro || role is not ("QuanLy" or "LeTan"))
+            throw new NotFoundOrDeniedException();
+    }
+
+    private async Task RequireManagedAccountAsync(SessionInfo session, string username)
+    {
+        var rows = await _db.QueryAsync("SELECT id, vai_tro FROM tai_khoan WHERE ten_dang_nhap=@u", new { u = username });
+        var row = rows.SingleOrDefault() ?? throw new NotFoundOrDeniedException();
+        RequireManagedRole(session, (string)row["vai_tro"]!);
+        if ((string)row["vai_tro"]! is "ChuTro" or "Administrator") throw new NotFoundOrDeniedException();
     }
 
     // ---- helpers ----

@@ -158,7 +158,7 @@ public sealed class HoaDonService
 
     public async Task<object> ThanhToanAsync(SessionInfo session, JsonElement data)
     {
-        if (session.VaiTro is not (VaiTroNguoiDung.ChuTro or VaiTroNguoiDung.QuanLy or VaiTroNguoiDung.LeTan))
+        if (session.VaiTro != VaiTroNguoiDung.LeTan)
             throw new NotFoundOrDeniedException();
         var method = AccountService.GetString(data, "phuongThuc");
         if (method is not (null or "TienMat"))

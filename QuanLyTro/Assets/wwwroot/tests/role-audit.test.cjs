@@ -45,7 +45,8 @@ test('Shell tải đúng phiên bản script đã sửa, không dùng bản cach
   const version = (role, file) => source(`${role}/index.html`).match(new RegExp(`${file.replace('.', '\\.')}\\?v=(\\d+)"`))?.[1];
   assert.ok(Number(version('letan', 'main.js')) > 7, 'letan/main.js đổi luồng dẫn xem');
   assert.ok(Number(version('nhanvien', 'main.js')) > 8, 'nhanvien/main.js bỏ nút nhận việc');
-  for (const role of ['chutro', 'quanly']) assert.ok(Number(version(role, 'rental-workflow.js')) > 3, `${role}: rental-workflow.js thêm nút dẫn xem`);
+  assert.ok(Number(version('quanly', 'rental-workflow.js')) > 3, 'quanly: rental-workflow.js thêm nút dẫn xem');
+  assert.doesNotMatch(source('chutro/index.html'), /src="[^"]*rental-workflow\.js/);
 });
 
 test('Receptionist sees assigned employee, site, and can reject an approved appointment', async () => {

@@ -27,15 +27,14 @@ public class PermissionMatrixTests
     public void QuanLy_ApprovedContractPowersDoNotExpandAdministration()
     {
         var supported = DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.QuanLy);
-        foreach (var action in new[] { ActionNames.CAU_HINH_LAY, ActionNames.PHONG_THEM,
-            ActionNames.HopDongGiaHan, ActionNames.DOI_SOAT_CHAY })
+        foreach (var action in new[] { ActionNames.CAU_HINH_LAY, ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY })
             Assert.IsFalse(supported.Contains(action), action);
 
         foreach (var action in new[] { ActionNames.HopDongTao, ActionNames.HopDongSinhQr,
             ActionNames.HopDongCapNhatDieuKhoan, ActionNames.HopDongGhiNhanCoc,
             ActionNames.PHONG_CAP_NHAT, ActionNames.HopDongLayTatCa,
             ActionNames.PhuLucCapNhat, ActionNames.DatLichXacNhan, ActionNames.LichKiemTraGanNv,
-            ActionNames.HOA_DON_THANH_TOAN, ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.DIEN_NUOC_GHI_SO })
+            ActionNames.PHONG_THEM, ActionNames.HopDongGiaHan, ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.DIEN_NUOC_GHI_SO })
             Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, action), action);
     }
 
@@ -66,10 +65,11 @@ public class PermissionMatrixTests
     }
 
     [TestMethod]
-    public void ChuTro_HasEveryRegisteredAction()
+    public void ChuTro_OverseesWithoutTechnicalOrDailyWrites()
     {
-        foreach (var action in DefaultPermissions.AllActionNames)
-            Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.ChuTro, action), action);
+        foreach (var action in new[] { ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, ActionNames.NhatKyLay, ActionNames.CAU_HINH_CAP_NHAT, ActionNames.PHONG_THEM, ActionNames.HopDongTao, ActionNames.HOA_DON_THANH_TOAN })
+            Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.ChuTro, action), action);
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.ChuTro, ActionNames.BaoCaoTongQuan));
     }
 
     [TestMethod]
@@ -212,10 +212,10 @@ public class PermissionMatrixTests
     }
 
     [TestMethod]
-    public void QuanLy_InheritsLeTanInvoiceActions_AndHasContractPermissions()
+    public void QuanLy_ReadsInvoicesAndOperatesContracts_WithoutCollectingCash()
     {
         // Quản lý kế thừa quyền hóa đơn của lễ tân, thêm hợp đồng trong khu (cần ủy quyền ở service)
-        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_THANH_TOAN));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_THANH_TOAN));
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_LAY_TAT_CA));
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DIEN_NUOC_GHI_SO));
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DIEN_NUOC_LAY_KY_TRUOC));

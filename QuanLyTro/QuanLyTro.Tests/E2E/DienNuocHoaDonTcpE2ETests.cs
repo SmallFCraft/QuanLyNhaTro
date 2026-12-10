@@ -35,6 +35,7 @@ public class DienNuocHoaDonTcpE2ETests
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         start.ArgumentList.Add(typeof(QuanLyTro.Server.Program).Assembly.Location);
+        start.ArgumentList.Add("--headless");
         start.Environment["QUANLYTRO_CONN"] = connection.ConnectionString;
         start.Environment["QUANLYTRO_PORT"] = port.ToString();
         using var server = Process.Start(start)!;

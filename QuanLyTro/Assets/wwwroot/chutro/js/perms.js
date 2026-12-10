@@ -1,10 +1,11 @@
-// Màn hình Phân quyền động (chỉ Chủ trọ được phép truy cập).
+// Màn hình phân quyền chỉ dùng trong cửa sổ Administrator trên server.
 let _permsData = null;
 let _currentRole = 'QuanLy';
 let _permsDraft = new Set();
 
 const ROLE_LABELS = {
-  ChuTro: { name: 'Chủ trọ', icon: 'M2 7l5 4 5-7 5 7 5-4-3 13H5L2 7Z', desc: 'Quản trị toàn hệ thống' },
+  Administrator: { name: 'Quản trị viên', icon: 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Z', desc: 'Tài khoản, phân quyền, cấu hình và nhật ký' },
+  ChuTro: { name: 'Chủ trọ', icon: 'M2 7l5 4 5-7 5 7 5-4-3 13H5L2 7Z', desc: 'Giám sát, phân công và phê duyệt' },
   QuanLy: { name: 'Quản lý khu trọ', icon: 'M3 7h18v13H3zM9 7V4h6v3M3 12h18M10 12v2h4v-2', desc: 'Nhân viên phụ trách vận hành' },
   LeTan: { name: 'Lễ tân', icon: 'M3 4h18v16H3zM10 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 16v-1a3 3 0 0 1 6 0v1M14 9h4M14 14h4', desc: 'Dẫn xem, đối chiếu và tiếp nhận thuê' },
   NhanVien: { name: 'Nhân viên', icon: 'M2 16h20v3H2zM4 16v-2a8 8 0 0 1 6-7.75M20 16v-2a8 8 0 0 0-6-7.75M10 12V5h4v7', desc: 'Phụ trách phòng và xử lý kỹ thuật' },
@@ -151,7 +152,7 @@ function renderPermsCheckboxes() {
   });
   (_permsData.hoTro || []).forEach(role => (role.hanhDong || role.HanhDong || []).forEach(code => codes.add(code)));
   const supported = supportedForRole(_currentRole);
-  const protectedCodes = _currentRole === 'ChuTro'
+  const protectedCodes = _currentRole === 'Administrator'
     ? ['DANG_NHAP', 'PHAN_QUYEN_LAY_MA_TRAN', 'PHAN_QUYEN_CAP_NHAT_VAI_TRO'] : [];
   const groups = PERMISSION_GROUPS.map(([title, labels, icon]) => [title,
     Object.keys(labels).filter(code => codes.has(code)).map(code => ({ code, desc: labels[code], blocked: supported !== null && !supported.has(code), locked: protectedCodes.includes(code) || code === 'PHAN_QUYEN_CUA_TOI' })), icon]);
@@ -217,7 +218,7 @@ async function saveRolePermissions() {
     : _permsData.macDinh?.find(x => x.vaiTro === currentRole)?.hanhDong || []);
   const supported = supportedForRole(currentRole);
   const draft = supported ? new Set([..._permsDraft].filter(x => supported.has(x))) : _permsDraft;
-  const protectedCodes = currentRole === 'ChuTro'
+  const protectedCodes = currentRole === 'Administrator'
     ? ['DANG_NHAP', 'PHAN_QUYEN_LAY_MA_TRAN', 'PHAN_QUYEN_CAP_NHAT_VAI_TRO'] : [];
   const thuHoi = [...current].filter(x => !draft.has(x) && !protectedCodes.includes(x) && x !== 'PHAN_QUYEN_CUA_TOI');
   const capQuyen = [...draft].filter(x => !current.has(x) && x !== 'PHAN_QUYEN_CUA_TOI');

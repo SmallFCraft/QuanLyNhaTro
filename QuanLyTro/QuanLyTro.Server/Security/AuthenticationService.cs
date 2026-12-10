@@ -26,7 +26,7 @@ public sealed class AuthenticationService
         _clock = clock ?? TimeProvider.System;
     }
 
-    public async Task<SessionInfo> LoginAsync(string username, string password)
+    public async Task<SessionInfo> LoginAsync(string username, string password, bool administratorOnly = false, bool allowAdministrator = false)
     {
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
             throw new ValidationException("Vui lòng nhập tên đăng nhập và mật khẩu.");
@@ -62,6 +62,10 @@ public sealed class AuthenticationService
         if (Convert.ToInt32(row["bi_khoa"]) == 1)
             throw new AccountLockedException("Tài khoản đã bị khóa. Liên hệ chủ trọ.");
 
+        var role = Enum.Parse<VaiTroNguoiDung>((string)row["vai_tro"]!);
+        if ((administratorOnly && role != VaiTroNguoiDung.Administrator) ||
+            (!allowAdministrator && role == VaiTroNguoiDung.Administrator))
+            throw new AuthenticationFailedException();
         _failures.TryRemove(failureKey!, out _);
 
         var token = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))

@@ -21,13 +21,6 @@ const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-function addMonthsIso(value, months) {
-  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
-  const date = new Date(year, month - 1 + months, 1);
-  date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()));
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 const plusDaysIso = (days = 30) => {
   const d = new Date();
   d.setDate(d.getDate() + Number(days));

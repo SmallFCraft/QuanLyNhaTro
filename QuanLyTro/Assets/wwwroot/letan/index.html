@@ -74,7 +74,8 @@
  <label for="inv-month">Kỳ cước</label><input class="inp" type="month" id="inv-month" onchange="loadInvoices()">
  <label for="inv-room">Phòng</label><select class="inp" id="inv-room" onchange="loadInvoices()"><option value="">Tất cả</option></select>
  <button type="button" class="btn btn-outline" id="inv-create-open" onclick="createInvoice()">Ghi điện nước</button>
- <button type="button" class="btn btn-outline" onclick="loadInvoices()">Tải lại</button></div>
+ <button type="button" class="btn btn-outline" onclick="loadInvoices()">Tải lại</button>
+ <button type="button" class="btn btn-outline" id="invoice-reconcile" onclick="reconcileInvoices()">Đối soát chuyển khoản</button></div>
  <div class="tblwrap"><table class="tbl"><thead><tr><th>Phòng</th><th>Tiền phòng</th><th>Điện</th><th>Nước</th><th>Khác</th><th>Tổng</th><th>Trạng thái</th><th>Phương thức / thao tác</th></tr></thead><tbody id="hoa_don-body"><tr><td colspan="8">Đang tải hóa đơn…</td></tr></tbody></table></div>
  <div class="tblfoot"><span></span></div></div></section>
 </main>

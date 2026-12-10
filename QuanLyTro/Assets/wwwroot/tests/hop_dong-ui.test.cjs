@@ -54,6 +54,9 @@ function screen(contracts = []) {
     toast: message => notices.push(message),
     openModal: options => modals.push(options)
   };
+  const { toast, openModal } = ctx;
+  runInNewContext(readFileSync(join(__dirname, '..', 'shared', 'js', 'ui.js'), 'utf8'), ctx);
+  Object.assign(ctx, { toast, openModal });
   runInNewContext(source, ctx);
   const select = id => { selected = { dataset: { id: String(id) } }; ctx.updateContractFoot(); };
   return { ctx, get, select, calls, notices, modals };

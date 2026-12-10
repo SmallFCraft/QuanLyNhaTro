@@ -58,6 +58,7 @@ public class TcpProtocolTests
             StandardErrorEncoding = Encoding.UTF8, StandardOutputEncoding = Encoding.UTF8,
         };
         start.ArgumentList.Add(typeof(QuanLyTro.Server.Program).Assembly.Location);
+        start.ArgumentList.Add("--headless");
         start.Environment["QUANLYTRO_CONN"] = connectionString.Replace("{port}", port.ToString());
         using var server = Process.Start(start)!;
         var error = server.StandardError.ReadToEndAsync();
@@ -120,7 +121,7 @@ public class TcpProtocolTests
             Console.OutputEncoding = Encoding.ASCII;
             Environment.SetEnvironmentVariable("QUANLYTRO_CONN",
                 $"Server=127.0.0.1;Port={((IPEndPoint)reserved.LocalEndPoint!).Port};Connection Timeout=1");
-            Assert.AreEqual(1, await QuanLyTro.Server.Program.Main(Array.Empty<string>()));
+            Assert.AreEqual(1, await QuanLyTro.Server.Program.RunAsync(CancellationToken.None));
 
             const string text = "Client kết nối | Đang xử lý | Kết quả | Thành công";
             CollectionAssert.AreEqual(Encoding.UTF8.GetBytes(text), Console.OutputEncoding.GetBytes(text),

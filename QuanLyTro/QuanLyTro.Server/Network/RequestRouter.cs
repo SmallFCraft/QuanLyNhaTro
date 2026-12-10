@@ -76,12 +76,19 @@ public sealed class RequestRouter
         return (await AccountService.EffectiveActionsAsync(_db, role)).Contains(action);
     }
 
-    public async Task<ResponsePacket> HandleAsync(RequestPacket packet, ClientContext ctx)
+    public Task<ResponsePacket> HandleAsync(RequestPacket packet, ClientContext ctx) => HandleCoreAsync(packet, ctx, false);
+
+    public Task<ResponsePacket> HandleConsoleAsync(RequestPacket packet) =>
+        HandleCoreAsync(packet, new ClientContext("server-console"), true);
+
+    private async Task<ResponsePacket> HandleCoreAsync(RequestPacket packet, ClientContext ctx, bool serverConsole)
     {
         try
         {
             // 1. Action phải có handler đăng ký
             if (!IsRegistered(packet.Action))
+                return Deny(packet.RequestId);
+            if (serverConsole && PublicActions.Contains(packet.Action) && packet.Action != ActionNames.DANG_NHAP)
                 return Deny(packet.RequestId);
 
             // 2. Phiên: public action không cần token, còn lại bắt buộc token hợp lệ
@@ -108,6 +115,10 @@ public sealed class RequestRouter
                 }
             }
 
+            // Phiên quản trị chỉ đi qua cửa sổ server, không qua socket client.
+            if (session is not null && (session.VaiTro == VaiTroNguoiDung.Administrator) != serverConsole)
+                return Deny(packet.RequestId);
+
             // 3. RBAC: vai trò phải được phép với action (default permissions, chạy mỗi request)
             if (session is not null && !await RoleAllowsAsync(session.VaiTro, packet.Action))
                 return Deny(packet.RequestId);
@@ -120,7 +131,7 @@ public sealed class RequestRouter
             // 4. Dispatch
             var data = packet.Action switch
             {
-                ActionNames.DANG_NHAP => await _accounts.LoginAsync(packet.Data),
+                ActionNames.DANG_NHAP => await _accounts.LoginAsync(packet.Data, serverConsole),
                 ActionNames.DANG_XUAT => await _accounts.LogoutAsync(session!, packet.Token!),
                 ActionNames.DOI_MAT_KHAU => await _accounts.ChangePasswordAsync(session!, packet.Data),
                 ActionNames.TAI_KHOAN_LAY_TAT_CA => await _accounts.ListAsync(session!, packet.Data),

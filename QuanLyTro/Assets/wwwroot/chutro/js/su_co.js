@@ -52,7 +52,7 @@ function renderIncidents() {
     <td>${escapeHtml(i.tenNguoiBao || '')}</td>
     <td class="mono">${escapeHtml(fmtDate(i.taoLuc))}</td>
     <td>${incidentStatusLabel(i.trangThai)}${i.ketQua ? `<div class="muted">${escapeHtml(i.ketQua)}</div>` : ''}</td>
-    <td>${i.trangThai !== 'DaXuLy' ? `<button class="btn btn-outline btn-sm" onclick="updateIncident(${i.id}, '${i.trangThai}')">${i.trangThai === 'Moi' ? 'Tiếp nhận' : 'Hoàn tất'}</button>` : ''}</td>
+    <td>${document.body?.dataset.role !== 'ChuTro' && i.trangThai !== 'DaXuLy' ? `<button class="btn btn-outline btn-sm" onclick="updateIncident(${i.id}, '${i.trangThai}')">${i.trangThai === 'Moi' ? 'Tiếp nhận' : 'Hoàn tất'}</button>` : ''}</td>
   </tr>`).join('');
 }
 

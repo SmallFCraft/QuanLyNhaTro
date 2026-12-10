@@ -174,6 +174,7 @@ public sealed class HopDongService
     public async Task<object> GiaHanAsync(SessionInfo session, JsonElement data)
     {
         var hopDong = await LayTheoQuyenAsync(session, AccountService.GetInt(data, "hopDongId"));
+        await RequireDelegationAsync(session, Convert.ToInt32(hopDong["khu_tro_id"]));
         var newEndStr = AccountService.GetString(data, "newEndDate") ?? throw new ValidationException("Thiếu ngày kết thúc mới.");
         if (!DateOnly.TryParse(newEndStr, out var newEnd))
             throw new ValidationException("Ngày kết thúc mới không hợp lệ (định dạng yyyy-MM-dd).");

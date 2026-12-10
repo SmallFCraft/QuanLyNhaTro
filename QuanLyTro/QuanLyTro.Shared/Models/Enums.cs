@@ -8,6 +8,7 @@ public enum VaiTroNguoiDung
     NhanVien,
     KhachThue,
     CongAn,
+    Administrator,
 }
 
 public enum ChuyenMonNhanVien

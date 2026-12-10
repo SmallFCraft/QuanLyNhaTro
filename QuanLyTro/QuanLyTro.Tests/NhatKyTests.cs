@@ -162,13 +162,13 @@ public class NhatKyTests
     }
 
     [TestMethod]
-    public async Task Router_ChiChuTroXemDuoc_QuanLyBiTuChoi()
+    public async Task Router_AdministratorConsoleOnly_OwnerAndManagerDenied()
     {
         await using var isolated = new IsolatedTestDb();
         await isolated.InitializeAsync();
         var db = isolated.Db;
         await new SchemaInitializer(db).InitializeAsync();
-        foreach (var (name, role) in new[] { ("chutro", "ChuTro"), ("quanly", "QuanLy") })
+        foreach (var (name, role) in new[] { ("chutro", "ChuTro"), ("quanly", "QuanLy"), ("system", "Administrator") })
             await db.ExecuteAsync(
                 "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) VALUES (@u, @h, @n, @r)",
                 new { u = name, h = PasswordHasher.Hash(name), n = name, r = role });
@@ -179,7 +179,9 @@ public class NhatKyTests
         var quanLy = await auth.LoginAsync("quanly", "quanly");
         var router = new RequestRouter(db, sessions);
 
-        var ok = await router.HandleAsync(RequestPacket.Create(ActionNames.NhatKyLay, chuTro.Token), new ClientContext("t1"));
+        var admin = await auth.LoginAsync("system", "system", administratorOnly: true, allowAdministrator: true);
+        var ok = await router.HandleConsoleAsync(RequestPacket.Create(ActionNames.NhatKyLay, admin.Token));
+        Assert.IsFalse((await router.HandleAsync(RequestPacket.Create(ActionNames.NhatKyLay, chuTro.Token), new ClientContext("t1"))).Success);
         Assert.IsTrue(ok.Success, ok.Message);
         Assert.IsTrue(Doc(ok.Data!).TryGetProperty("total", out _));
 

@@ -43,6 +43,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   const managerButtons = [
+    ['btn-add-room', 'PHONG_THEM', null],
     ['btn-edit-room', 'PHONG_CAP_NHAT', 'room'],
     ['btn-del-room', 'PHONG_XOA', 'room'],
   ];
@@ -281,6 +282,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     ];
   }
 
+  function addManagerRoom() {
+    if (!managerCan('PHONG_THEM') || managerWritePending) return;
+    const site = managerSiteId();
+    openModal({ title: 'Thêm phòng trong khu phụ trách',
+      fields: [...managerRoomFields(), { name: 'giaThue', label: 'Giá thuê ban đầu (đ/tháng)', type: 'number', required: true, min: 0.01, max: 9999999999.99, step: 0.01 }],
+      onSubmit: async values => {
+        if (!managerCan('PHONG_THEM') || managerSiteId() !== site) throw Error('Phân công hoặc quyền đã thay đổi. Hãy tải lại.');
+        const giaThue = Number(values.giaThue);
+        if (!Number.isFinite(giaThue) || giaThue <= 0 || giaThue > 9999999999.99) throw Error('Giá thuê phải lớn hơn 0 và trong giới hạn hợp lệ.');
+        await window.bridge.call('PHONG_THEM', { khuTroId: site, ...managerRoomValues(values), giaThue });
+        await renderManagerRooms();
+      }
+    });
+  }
+
   function editSelectedManagerRoom(roomId) {
     if (!managerCan('PHONG_CAP_NHAT')) { UIChrome.showToast('Chủ trọ chưa cấp quyền sửa phòng.'); return; }
     const targetId = roomId == null ? selectedRoomId : Number(roomId);
@@ -506,7 +522,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
   }
-  Object.assign(window, { renderManagerRooms, renderManagerTenants, openManagerTenantDocs, editSelectedManagerRoom, selectManagerRoom,
+  Object.assign(window, { renderManagerRooms, renderManagerTenants, openManagerTenantDocs, addManagerRoom, editSelectedManagerRoom, selectManagerRoom,
     resetTenantPasswordUI, deleteSelectedManagerRoom, selectManagerTenant,
     editSelectedManagerTenant, moveSelectedManagerTenant, checkoutSelectedManagerTenant, updateManagerTenantTamTru });
   syncManagerButtons();

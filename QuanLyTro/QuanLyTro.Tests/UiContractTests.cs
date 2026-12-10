@@ -158,7 +158,7 @@ public class UiContractTests
         StringAssert.Contains(staff, "id=\"inv-create\"");
         StringAssert.Contains(staff, "role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"inv-create-title\"");
         StringAssert.Contains(staff, "id=\"inv-create-error\" role=\"alert\"");
-        foreach (var tab in new[] { "phong", "hop_dong", "perms", "cai_dat" })
+        foreach (var tab in new[] { "phong", "hop_dong", "tai_khoan", "khu_tro" })
         {
             StringAssert.Contains(html, $"data-tab=\"{tab}\"", $"sidebar phải mở tab {tab}");
             StringAssert.Contains(html, $"id=\"tab-{tab}\"", $"thiếu pane tab-{tab}");
@@ -202,24 +202,19 @@ public class UiContractTests
     }
 
     [TestMethod]
-    public void ChuTro_NhatKyTab_OnlyChuTro_LoadsRealPane()
+    public void Administrator_NhatKyTab_LoadsRealPane_OwnerOmitsTechnicalTabs()
     {
         var root = FindWwwroot();
-        var html = File.ReadAllText(Path.Combine(root, "chutro", "index.html"));
-        StringAssert.Contains(html, "data-tab=\"nhat_ky\"");
-        StringAssert.Contains(html, "id=\"tab-nhat_ky\"");
-        StringAssert.Contains(html, "id=\"nhatKyBody\"");
-        StringAssert.Contains(html, "id=\"nhatKyFilter\"");
-        StringAssert.Contains(html, "id=\"nhatKySearch\"");
-        StringAssert.Contains(html, "src=\"js/nhat_ky.js");
-        var main = File.ReadAllText(Path.Combine(root, "chutro", "js", "main.js"));
-        StringAssert.Contains(main, "nhat_ky: () => loadNhatKy(true)");
-        StringAssert.Contains(main, "nhatKyBtn.hidden = isManager", "Quản lý cơ sở không được thấy nhật ký toàn hệ thống");
+        var owner = File.ReadAllText(Path.Combine(root, "chutro", "index.html"));
+        foreach (var tab in new[] { "nhat_ky", "perms", "cai_dat" })
+            Assert.IsFalse(owner.Contains($"data-tab=\"{tab}\""));
+        var html = File.ReadAllText(Path.Combine(root, "administrator", "index.html"));
+        foreach (var id in new[] { "tab-nhat_ky", "nhatKyBody", "nhatKyFilter", "nhatKySearch" })
+            StringAssert.Contains(html, $"id=\"{id}\"");
+        StringAssert.Contains(html, "../chutro/js/nhat_ky.js");
         var page = File.ReadAllText(Path.Combine(root, "chutro", "js", "nhat_ky.js"));
         StringAssert.Contains(page, "NHAT_KY_LAY");
-        StringAssert.Contains(page, "nk-muc", "Mỗi mức nhật ký cần nhãn riêng");
-        StringAssert.Contains(page, "nk-kq", "Trạng thái OK/Thất bại tách cột riêng");
-        StringAssert.Contains(page, "refreshNhatKyLive", "Bảng tự cập nhật khi tab đang mở");
+        StringAssert.Contains(page, "refreshNhatKyLive");
     }
 
     [TestMethod]

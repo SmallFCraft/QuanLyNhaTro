@@ -26,10 +26,16 @@ public sealed class SchemaInitializer
     ly_do_khoa VARCHAR(200) NULL,
     ngay_tao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     ngay_cap_nhat DATETIME NULL,
-    CONSTRAINT CK_tk_vaitro CHECK (vai_tro IN ('ChuTro','QuanLy','LeTan','NhanVien','KhachThue','CongAn')),
+    CONSTRAINT CK_tk_vaitro CHECK (vai_tro IN ('Administrator','ChuTro','QuanLy','LeTan','NhanVien','KhachThue','CongAn')),
     CONSTRAINT CK_tk_khu CHECK (khu_tro_id IS NULL OR vai_tro = 'QuanLy'),
     CONSTRAINT CK_tk_mon CHECK (chuyen_mon IS NULL OR vai_tro = 'NhanVien')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+        var roleCheck = await _db.ScalarT<string>(@"SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS
+            WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='CK_tk_vaitro'");
+        if (roleCheck is not null && !roleCheck.Contains("Administrator", StringComparison.Ordinal))
+            await _db.ExecuteAsync(@"ALTER TABLE tai_khoan DROP CHECK CK_tk_vaitro,
+                ADD CONSTRAINT CK_tk_vaitro CHECK (vai_tro IN ('Administrator','ChuTro','QuanLy','LeTan','NhanVien','KhachThue','CongAn'))");
 
         await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS quyen_vai_tro (
     vai_tro VARCHAR(20) NOT NULL,

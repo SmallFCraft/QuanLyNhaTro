@@ -103,9 +103,9 @@ function renderRooms(rows) {
       <td class="num ${full ? 'due-red' : ''}">${count}/${r.soNguoiToiDa}</td>
       <td>${stTag}</td>
       <td>${esc(moTa)}</td>
-      <td>
+      <td>${document.body?.dataset.role === 'ChuTro' ? '' : `
         <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();editRoom(${r.id})"><i class="fas fa-edit"></i></button>
-        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteRoom(${r.id})"${full ? ' disabled title="Chỉ có thể xóa phòng trống."' : ''}><i class="fas fa-trash"></i></button>
+        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteRoom(${r.id})"${full ? ' disabled title="Chỉ có thể xóa phòng trống."' : ''}><i class="fas fa-trash"></i></button>`}
       </td></tr>`;
   }).join('') || '<tr><td colspan="8" style="color:var(--dim)">Chưa có phòng nào.</td></tr>';
 

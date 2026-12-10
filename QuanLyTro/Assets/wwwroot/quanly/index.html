@@ -86,10 +86,11 @@
                   <input class="inp" id="room-search" aria-label="Tìm phòng" placeholder="Tìm phòng…" style="width:170px" oninput="renderManagerRooms()">
                   <select class="inp" id="room-trang_thai" aria-label="Trạng thái phòng" onchange="renderManagerRooms()"><option value="">Tất cả trạng thái</option><option value="Trong">Trống</option><option value="DaThue">Đang thuê</option><option value="BaoTri">Bảo trì</option></select>
                   <span class="spacer"></span>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-add-room" onclick="addManagerRoom()" hidden disabled>Thêm phòng</button>
                   <button type="button" class="btn btn-outline btn-sm" id="btn-edit-room" onclick="editSelectedManagerRoom()" hidden disabled title="Chọn một phòng trong bảng để sửa"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg> Sửa</button>
                   <button type="button" class="btn btn-danger btn-sm" id="btn-del-room" onclick="deleteSelectedManagerRoom()" hidden disabled title="Chọn một phòng trong bảng để xóa"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg> Xóa</button>
                 </div>
-                <p class="helper-text" id="room-delete-note" hidden>Chủ trọ phải cấp quyền để bạn có thể xóa phòng.</p>
+                <p class="helper-text" id="room-delete-note" hidden>Administrator phải cấp quyền để bạn có thể xóa phòng.</p>
                 <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách phòng">
                 <table class="tbl">
                   <thead>
@@ -102,7 +103,7 @@
               </div>
 
               <div class="manager-pane legacy-panes" id="tab-khach_thue" hidden>
-                <div class="page-header"><div><h1 class="page-title" tabindex="-1">Người thuê khu tôi</h1><p class="page-subtitle">Xem và cập nhật người thuê trong khu được phân công theo quyền Chủ trọ cấp.</p></div></div>
+                <div class="page-header"><div><h1 class="page-title" tabindex="-1">Người thuê khu tôi</h1><p class="page-subtitle">Xem và cập nhật người thuê trong khu được phân công theo quyền Administrator cấp.</p></div></div>
                 <div class="toolbar">
                   <label for="tenant-room">Phòng</label>
                   <select class="inp" id="tenant-room" style="width:170px" onchange="renderManagerTenants()"></select>
@@ -117,7 +118,7 @@
                 </table>
                 <div class="tblfoot" id="tenant-count">Đang tải…</div>
                 </div>
-                <p class="helper-text">Xóa hồ sơ do Chủ trọ quản lý (giữ lịch sử cư trú).</p>
+                <p class="helper-text">Trả phòng giữ nguyên hồ sơ và lịch sử cư trú.</p>
               </div>
 
               <div class="manager-pane" id="manager-proposals" hidden>
@@ -156,7 +157,7 @@
                 <div class="card"><div id="managerIncidentsList"><p class="helper-text">Đang tải sự cố…</p></div></div>
               </div>
             <section id="manager-billing" class="manager-pane" hidden>
- <div class="page-header"><div><h1 class="page-title" tabindex="-1">Điện nước &amp; hóa đơn</h1><p class="page-subtitle">Ghi chỉ số, xem hóa đơn và thu tiền mặt. Chuyển khoản do đối soát ngân hàng xác nhận.</p></div></div>
+ <div class="page-header"><div><h1 class="page-title" tabindex="-1">Điện nước &amp; hóa đơn</h1><p class="page-subtitle">Ghi chỉ số và xem hóa đơn trong khu phụ trách. Lễ tân thu tiền mặt; chuyển khoản do đối soát ngân hàng xác nhận.</p></div></div>
  <div id="tab-hoa_don" class="legacy-panes"><div class="toolbar">
  <label for="inv-month">Kỳ cước</label><input class="inp" type="month" id="inv-month" onchange="loadInvoices()">
  <label for="inv-room">Phòng</label><select class="inp" id="inv-room" onchange="loadInvoices()"><option value="">Tất cả</option></select>
@@ -233,7 +234,7 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
-  <script src="../shared/js/ui.js?v=9"></script>
+  <script src="../shared/js/ui.js?v=10"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
   <script src="../shared/js/chrome.js?v=6"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>

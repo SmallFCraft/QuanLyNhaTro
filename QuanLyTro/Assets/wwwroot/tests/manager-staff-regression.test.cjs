@@ -548,7 +548,7 @@ test('Quyền lỗi hoặc rỗng đóng mọi thao tác ghi, không suy quyền
     ctx.window.resetTenantPasswordUI(70);
     assert.equal(modals.length, 0);
     assert.equal(document.els['btn-edit-room'].hidden, true);
-    assert.doesNotMatch(managerHtml, /id="btn-add-room"/);
+    assert.equal(document.els['btn-add-room'].hidden, true);
     assert.doesNotMatch(document.els['phong-body'].innerHTML, /onclick="[^"]*editSelectedManagerRoom/);
     assert.doesNotMatch(document.els['khach_thue-body'].innerHTML, /onclick="[^"]*resetTenantPasswordUI/);
     if (permission instanceof Error || !permission.quyen) assert.match(document.els['manager-permissions-status'].textContent, /Chưa tải được quyền thao tác/);
@@ -556,10 +556,20 @@ test('Quyền lỗi hoặc rỗng đóng mọi thao tác ghi, không suy quyền
   }
 });
 
+test('Quản lý tạo phòng trong khu được gán, không chọn khu khác', async () => {
+  const { ctx, modals, calls } = await managerContext();
+  ctx.window.addManagerRoom();
+  const form = modals[0];
+  assert.ok(form);
+  assert.ok(!form.fields.some(f => f.name === 'khuTroId'));
+  await form.onSubmit({ soPhong: 'A7', soNguoiToiDa: '2', giaThue: '1000000', moTa: '' });
+  assert.deepEqual(calls.find(c => c.action === 'PHONG_THEM').data, { khuTroId: 1, soPhong: 'A7', soNguoiToiDa: 2, giaThue: 1000000, moTa: '' });
+});
+
 test('Quản lý không thấy giá, chỉ gửi thông tin vận hành khi sửa phòng', async () => {
   const { ctx, document, modals, calls } = await managerContext();
   await ctx.window.renderManagerRooms();
-  assert.doesNotMatch(managerHtml, /Giá\/tháng|id="btn-add-room"/);
+  assert.doesNotMatch(managerHtml, /Giá\/tháng/);
   assert.doesNotMatch(document.els['phong-body'].innerHTML, /2[.,]000[.,]000|2[.,]500[.,]000/);
   ctx.window.editSelectedManagerRoom(6);
   const form = modals[0];

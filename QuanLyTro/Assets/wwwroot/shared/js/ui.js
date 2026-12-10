@@ -1,3 +1,10 @@
+function addMonthsIso(value, months) {
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+  const date = new Date(year, month - 1 + months, 1);
+  date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()));
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 function validateEmail(value) {
   const raw = String(value ?? '');
   if ([...raw].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) return false;

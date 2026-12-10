@@ -14,9 +14,19 @@ namespace QuanLyTro.Server;
 
 public static class Program
 {
-    public static async Task<int> Main(string[] args)
+    [STAThread]
+    public static int Main(string[] args)
     {
-        Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        if (args.Contains("--headless")) return RunAsync(CancellationToken.None).GetAwaiter().GetResult();
+        ApplicationConfiguration.Initialize();
+        Application.Run(new AdministratorForm());
+        return 0;
+    }
+
+    public static async Task<int> RunAsync(CancellationToken stop, Action<Database, RequestRouter>? ready = null)
+    {
+        try { Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false); }
+        catch (IOException) { /* WinExe không có console; nhật ký tệp vẫn dùng UTF-8. */ }
         var smtp = SmtpOptions.FromEnvironment(EnvFile.Load(AppContext.BaseDirectory));
         var opts = ServerOptions.FromEnvironment();
         ServerLog.Write("INFO", $"Server IP LAN: {GetLocalIpv4()}");
@@ -61,7 +71,8 @@ public static class Program
         var router = new RequestRouter(db, sessions, siteRepo, roomRepo, tenantRepo, emailVerification, emailQueue);
 
         var server = new TcpServer(opts, router.HandleAsync, sessions);
-        await server.StartAsync(CancellationToken.None);
+        await server.StartAsync(stop);
+        ready?.Invoke(db, router);
 
         // Đối soát SePay mỗi phút: giao dịch chuyển khoản được tự ghi nhận, không cần bấm tay.
         using var doiSoatCts = new CancellationTokenSource();
@@ -80,10 +91,16 @@ public static class Program
         });
 
         var exit = new TaskCompletionSource();
-        Console.CancelKeyPress += (_, e) => { e.Cancel = true; exit.TrySetResult(); };
-        await exit.Task;
-        doiSoatCts.Cancel();
-        await server.StopAsync();
+        ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; exit.TrySetResult(); };
+        Console.CancelKeyPress += cancel;
+        using var registration = stop.Register(() => exit.TrySetResult());
+        try { await exit.Task; }
+        finally
+        {
+            Console.CancelKeyPress -= cancel;
+            doiSoatCts.Cancel();
+            await server.StopAsync();
+        }
         return 0;
     }
 

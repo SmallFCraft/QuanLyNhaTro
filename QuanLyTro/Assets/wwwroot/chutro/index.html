@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="chutro.css?v=14" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
-<body class="glass-role-compat">
+<body class="glass-role-compat" data-role="ChuTro">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
   <div class="drawer-backdrop" id="drawerBackdrop"></div>
   <section id="s02" class="screen-view active">
@@ -34,10 +34,7 @@
               <li><button type="button" class="nav-btn" data-tab="de_xuat"><span>Đề xuất</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="su_co"><span>Sự cố</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="tai_khoan"><span>Tài khoản</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="perms"><span>Phân quyền</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="cai_dat"><span>Cấu hình nhận tiền</span></button></li>
               <li><button type="button" class="nav-btn" data-tab="reports"><span>Thống kê doanh thu</span></button></li>
-              <li><button type="button" class="nav-btn" data-tab="nhat_ky"><span>Nhật ký</span></button></li>
             </ul>
           </aside>
 
@@ -60,8 +57,6 @@
   <h1 id="modtitle"></h1>
   <span id="statusRole"></span>
   <span id="user-vai_tro-badge"></span>
-  <button id="tabbtn-perms"></button>
-  <button id="tabbtn-cai_dat"></button>
 </div>
 
 <div id="tab-dash">
@@ -143,9 +138,6 @@
           <input class="inp" id="room-search" placeholder="Tìm phòng…" style="width:170px" oninput="renderRooms(_roomsCache)">
           <select class="inp" id="room-trang_thai" onchange="renderRooms(_roomsCache)"><option value="">Tất cả trạng thái</option><option value="Trong">Trống</option><option value="DaThue">Đang thuê</option><option value="BaoTri">Bảo trì</option></select>
           <span class="spacer"></span>
-          <button class="btn btn-outline btn-sm" onclick="addRoom()"><i class="fas fa-plus"></i> Thêm (F1)</button>
-          <button class="btn btn-outline btn-sm" id="btn-edit-room" onclick="editSelectedRoom()" disabled title="Chọn một phòng trong bảng để sửa"><i class="fas fa-edit"></i> Sửa (F2)</button>
-          <button class="btn btn-danger btn-sm" id="btn-del-room" onclick="deleteSelectedRoom()" disabled title="Chọn một phòng trong bảng để xóa (chỉ phòng trống)"><i class="fas fa-trash"></i> Xóa</button>
         </div>
         <div class="tblwrap">
         <table class="tbl">
@@ -167,12 +159,7 @@
             <h1 class="page-title">Hợp đồng</h1>
             <p class="page-subtitle">Theo dõi thời hạn, tiền cọc và người ở chung theo từng phòng.</p>
           </div>
-          <button type="button" class="btn btn-primary" onclick="createContract()"><i class="fas fa-file" aria-hidden="true"></i> Lập hợp đồng</button>
         </div>
-        <details id="contract-intake" class="card">
-          <summary>Tiếp nhận thuê phòng <span>Yêu cầu thuê mới, xác nhận khách và thủ tục nhận phòng</span></summary>
-          <section id="rental-workflow" data-role="ChuTro" aria-label="Tiếp nhận thuê phòng"><p>Đang tải yêu cầu thuê…</p></section>
-        </details>
         <section aria-labelledby="contract-list-title">
         <h2 id="contract-list-title" class="card-title">Danh sách hợp đồng</h2>
         <div class="kpis">
@@ -192,10 +179,6 @@
         </div>
         <div class="tblfoot"><span id="contract-foot" role="status">Chưa chọn hợp đồng — chọn một dòng để thao tác.</span></div>
         <div id="contract-actions" class="rowbn" hidden aria-label="Thao tác hợp đồng đã chọn">
-          <button type="button" class="btn btn-outline btn-sm" onclick="showContractQr(selectedContractId())"><i class="fas fa-qrcode" aria-hidden="true"></i> QR / PIN nhận phòng</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="resendTerms(selectedContractId())">Gửi điều khoản</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="recordDeposit(selectedContractId())">Ghi nhận tiền cọc</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="renewContract(selectedContractId())"><i class="fas fa-calendar-plus" aria-hidden="true"></i> Gia hạn</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="moPhuLuc()"><i class="fas fa-users" aria-hidden="true"></i> Người ở chung</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="inPhuLuc()"><i class="fas fa-print" aria-hidden="true"></i> In phụ lục</button>
           <button type="button" class="btn btn-danger btn-sm" onclick="terminateContract(selectedContractId())"><i class="fas fa-ban" aria-hidden="true"></i> Chấm dứt hợp đồng</button>
@@ -204,8 +187,6 @@
           <div class="toolbar">
             <b style="font-size:13px"><i class="fas fa-users"></i> Người ở chung</b>
             <span class="spacer"></span>
-            <button class="btn btn-primary btn-sm" onclick="themNguoiOChung()"><i class="fas fa-user-plus"></i> Thêm</button>
-            <button class="btn btn-danger btn-sm" onclick="xoaNguoiOChung()"><i class="fas fa-user-minus"></i> Xóa</button>
           </div>
           <div class="tblwrap">
           <table class="tbl">
@@ -243,41 +224,6 @@
         </table>
         </div>
       </div>
-
-      <!-- NHẬT KÝ: sự kiện server ghi ra thư mục logs, lọc theo mức -->
-<div id="tab-nhat_ky" hidden>
-  <div class="page-header">
-    <div>
-      <h1 class="page-title">Nhật ký hệ thống</h1>
-      <p class="page-subtitle">Sự kiện máy chủ ghi ra thư mục logs — mới nhất trước.</p>
-    </div>
-  </div>
-  <div class="toolbar">
-    <input class="inp" id="nhatKySearch" type="search" placeholder="Tìm theo nội dung, hành động…" aria-label="Tìm trong nhật ký" autocomplete="off">
-    <div class="nk-seg" id="nhatKyFilter" role="group" aria-label="Lọc theo mức">
-      <button type="button" class="nk-chip on" data-level="" aria-pressed="true">Tất cả <span class="nk-n" id="nhatKyCountAll">0</span></button>
-      <button type="button" class="nk-chip" data-level="INFO" aria-pressed="false">INFO <span class="nk-n" id="nhatKyCountInfo">0</span></button>
-      <button type="button" class="nk-chip" data-level="WARN" aria-pressed="false">Cảnh báo <span class="nk-n" id="nhatKyCountWarn">0</span></button>
-      <button type="button" class="nk-chip" data-level="ERROR" aria-pressed="false">Lỗi <span class="nk-n" id="nhatKyCountError">0</span></button>
-    </div>
-  </div>
-  <div class="tblwrap" tabindex="0" role="region" aria-label="Nhật ký sự kiện máy chủ">
-    <table class="tbl nhat-ky-tbl">
-      <thead><tr>
-        <th>Thời gian</th><th>Mức</th><th>Client</th><th>Hành động</th><th>Kết quả</th><th class="num">Xử lý</th><th>Chi tiết</th>
-      </tr></thead>
-      <tbody id="nhatKyBody"><tr><td colspan="7">Đang tải nhật ký…</td></tr></tbody>
-    </table>
-  </div>
-  <div class="tblfoot">
-    <span id="nhatKyFoot" role="status">—</span>
-    <div class="pager-bar" id="nhatKyPager" hidden>
-      <button type="button" class="btn btn-outline btn-sm" id="nhatKyPrev" aria-label="Trang trước">‹</button>
-      <span class="pager-info" id="nhatKyPageInfo">Trang 1/1</span>
-      <button type="button" class="btn btn-outline btn-sm" id="nhatKyNext" aria-label="Trang sau">›</button>
-    </div>
-  </div>
-</div>
 
       <!-- INCIDENTS -->
 <div id="tab-su_co" hidden>
@@ -317,20 +263,21 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">Tài khoản</h1>
-      <p class="page-subtitle">Nhân sự vận hành và hồ sơ người thuê của khu trọ.</p>
+      <p class="page-subtitle">Quản lý tài khoản quản lý, lễ tân và theo dõi danh sách người thuê.</p>
     </div>
   </div>
   <section class="account-card" aria-labelledby="staff-accounts-title">
     <details class="account-group" id="group-staff">
       <summary class="account-summary">
         <span class="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="6" r="4"/><path d="M22 20v-2a4 4 0 0 0-3-3.87"/></svg></span>
-        <h2 class="card-title" id="staff-accounts-title">Staff <span class="count-chip" id="account-count">–</span><small class="account-desc">Chủ trọ, quản lý, lễ tân, nhân viên, công an</small></h2>
+        <h2 class="card-title" id="staff-accounts-title">Staff <span class="count-chip" id="account-count">–</span><small class="account-desc">Quản lý khu trọ và lễ tân / thu tiền</small></h2>
       </summary>
       <div class="toolbar account-toolbar account-staff-toolbar">
         <label class="account-field" for="account-search"><span>Tìm nhân sự</span>
           <input class="inp" id="account-search" oninput="searchAccounts(this.value)" placeholder="Tên đăng nhập, họ tên hoặc vai trò…" aria-label="Tìm tài khoản nhân viên">
         </label>
         <button class="btn btn-outline btn-sm" onclick="refreshAccountsPane()">Tải lại</button>
+        <button class="btn btn-primary btn-sm" onclick="addStaffAccount()">Tạo quản lý / lễ tân</button>
       </div>
       <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách tài khoản nhân viên"><table class="tbl">
         <thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Khu trọ</th><th>Trạng thái</th><th>Thao tác</th></tr>
@@ -345,7 +292,6 @@
         <h2 class="card-title" id="tenant-accounts-title">Người thuê</h2>
         <p class="account-desc">Hồ sơ, tài khoản đăng nhập và thông tin tạm trú</p>
       </div>
-      <button class="btn btn-primary" onclick="addTenant()"><i class="fas fa-plus" aria-hidden="true"></i> Thêm người thuê</button>
     </div>
     <div class="toolbar account-toolbar" role="group" aria-label="Bộ lọc người thuê">
       <label class="account-field account-search-field" for="tenant-search"><span>Tìm người thuê</span>
@@ -383,82 +329,7 @@
   </section>
 </div>
 
-      <!-- PERMS (RBAC) -->
-<div id="tab-perms" hidden>
-        <div class="perms-bar">
-          <div class="perms-vai_tro" id="permsRoles"></div>
-          <div class="perms-hanh_dong">
-            <button class="btn" onclick="resetPermsDraft()"><i class="fas fa-rotate-left"></i> Hoàn tác</button>
-            <button class="btn btn-primary" onclick="saveRolePermissions()"><i class="fas fa-floppy-disk"></i> Lưu phân quyền</button>
-          </div>
-        </div>
-        <div id="permsGroups"></div>
-      </div>
 
-      <!-- CÀI ĐẶT: tài khoản nhận tiền + thẻ VietQR -->
-<div id="tab-cai_dat" hidden>
-        <p class="perms-hint">
-          <i class="fas fa-circle-info"></i> Thông tin này dùng để tạo thẻ VietQR chuyển khoản cho người thuê. Số tài khoản và ngân hàng phải khớp với tài khoản thật đã đăng ký nhận tiền.
-        </p>
-        <div class="duo">
-          <div class="card">
-            <div class="hdr"><i class="fas fa-building-columns"></i> Tài khoản nhận tiền</div>
-            <div class="calc cfg-form">
-              <div class="row">
-                <span>Ngân hàng</span>
-                <select class="inp" id="cfg-ngan_hang"></select>
-              </div>
-              <div class="row">
-                <span>Số tài khoản</span>
-                <input class="inp" id="cfg-so_tai_khoan" maxlength="30" pattern="[0-9]{1,30}" title="Chỉ nhập 1 đến 30 chữ số." placeholder="Ví dụ: 0387368890" autocomplete="off">
-              </div>
-              <div class="row">
-                <span>Chủ tài khoản</span>
-                <input class="inp" id="cfg-chu_tai_khoan" maxlength="100" placeholder="NGUYEN VAN A" autocomplete="off">
-              </div>
-              <div class="row">
-                <span>Mẫu QR</span>
-                <select class="inp" id="cfg-template_qr">
-                  <option value="">Mặc định — VietQR Compact2</option>
-                  <option value="compact">Compact — QR kèm logo, không thông tin</option>
-                  <option value="qronly">Chỉ mã QR</option>
-                  <option value="standee">Standee — bản in để bàn</option>
-                </select>
-              </div>
-              <div class="row">
-                <span>API token</span>
-                <input class="inp mono" id="cfg-api_token" maxlength="200" type="password"
-                       placeholder="Dán token từ my.sepay.vn → API" autocomplete="new-password">
-                <button class="btn btn-outline btn-sm" type="button" onclick="toggleTokenVisibility()"
-                        title="Hiện / ẩn token"><i class="fas fa-eye" id="cfg-token-eye"></i></button>
-              </div>
-              <div class="row">
-                <span></span>
-                <span class="sub" id="cfg-token-state" style="color:var(--dim);font-size:11.5px"></span>
-              </div>
-              <div class="row">
-                <button class="btn btn-primary" onclick="saveCauHinh()"><i class="fas fa-floppy-disk"></i> Lưu cài đặt</button>
-                <button class="btn btn-outline" type="button" onclick="xoaApiToken()" id="cfg-token-clear" disabled>
-                  <i class="fas fa-trash"></i> Xoá token</button>
-                <span class="sub" id="cfg-note" style="margin-left:auto;color:var(--dim);font-size:11.5px"></span>
-              </div>
-              <div class="row">
-                <span>Đối soát</span>
-                <button class="btn btn-outline" type="button" onclick="chayDoiSoat()">
-                  <i class="fas fa-rotate"></i> Đối soát ngay</button>
-                <span class="sub" id="cfg-doi-soat-note" style="margin-left:auto;color:var(--dim);font-size:11.5px">
-                  Đối soát tự động chưa được tích hợp.</span>
-              </div>
-            </div>
-          </div>
-          <div class="card">
-            <div class="hdr"><i class="fas fa-qrcode"></i> Xem trước thẻ VietQR</div>
-            <div class="qr-preview" id="cfg-qr-preview">
-              <div class="pie-empty">Nhập ngân hàng và số tài khoản để xem trước.</div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -473,7 +344,7 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
-  <script src="../shared/js/ui.js?v=9"></script>
+  <script src="../shared/js/ui.js?v=10"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
   <script src="../shared/js/chrome.js?v=6"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
@@ -735,17 +606,13 @@
       });
     })();
   </script>
-  <script src="js/main.js?v=8"></script>
+  <script src="js/main.js?v=9"></script>
   <script src="js/dash.js?v=3"></script>
-  <script src="js/phong.js?v=7"></script>
+  <script src="js/phong.js?v=8"></script>
   <script src="js/hop_dong.js?v=7"></script>
   <script src="js/utils.js?v=4"></script>
   <script src="js/reports.js?v=5"></script>
-  <script src="js/su_co.js?v=4"></script>
-  <script src="js/nhat_ky.js?v=9"></script>
-  <script src="js/tai_khoan.js?v=11"></script>
-  <script src="js/perms.js?v=10"></script>
-  <script src="js/cai_dat.js?v=6"></script>
-  <script src="../shared/js/rental-workflow.js?v=10"></script>
+  <script src="js/su_co.js?v=5"></script>
+  <script src="js/tai_khoan.js?v=12"></script>
 </body>
 </html>

@@ -13,10 +13,10 @@ const ceiling = [...room, 'PHONG_XOA'];
 
 // Chủ trọ có thể cấp PHONG_XOA cho Quản lý, nhưng quyền này không bật mặc định.
 const matrix = {
-  macDinh: [{ vaiTro: 'ChuTro', hanhDong: codes }, { vaiTro: 'QuanLy', hanhDong: room }],
+  macDinh: [{ vaiTro: 'Administrator', hanhDong: codes }, { vaiTro: 'QuanLy', hanhDong: room }],
   hieuLuc: room.map(hanhDong => ({ vaiTro: 'QuanLy', hanhDong })),
   vaiTroTuyChinh: [],
-  hoTro: [{ vaiTro: 'ChuTro', hanhDong: codes }, { vaiTro: 'QuanLy', hanhDong: ceiling }],
+  hoTro: [{ vaiTro: 'Administrator', hanhDong: codes }, { vaiTro: 'QuanLy', hanhDong: ceiling }],
 };
 
 async function openPerms(data = matrix) {
@@ -79,15 +79,15 @@ test('Không có hoTro thì không khóa quyền nào (tương thích máy chủ
   assert.doesNotMatch(roomSection(groups.innerHTML), /\bdisabled\b/);
 });
 
-test('Quyền nền Chủ trọ không thể thu hồi khi bỏ chọn bằng bản nháp', async () => {
+test('Quyền nền Administrator không thể thu hồi khi bỏ chọn bằng bản nháp', async () => {
   const { ctx, calls, groups } = await openPerms();
-  ctx.selectPermsRole('ChuTro');
+  ctx.selectPermsRole('Administrator');
   for (const code of ['DANG_NHAP', 'PHAN_QUYEN_LAY_MA_TRAN', 'PHAN_QUYEN_CAP_NHAT_VAI_TRO']) {
     assert.match(groups.innerHTML.match(new RegExp(`<input[^>]*data-code="${code}"[^>]*>`))?.[0] || '', /\bdisabled\b/);
   }
   runInNewContext('_permsDraft.delete("DANG_NHAP"); _permsDraft.delete("PHAN_QUYEN_LAY_MA_TRAN"); _permsDraft.delete("PHAN_QUYEN_CAP_NHAT_VAI_TRO")', ctx);
   await ctx.saveRolePermissions();
-  assert.deepEqual(calls, [{ VaiTro: 'ChuTro', ThuHoi: [], CapQuyen: [] }]);
+  assert.deepEqual(calls, [{ VaiTro: 'Administrator', ThuHoi: [], CapQuyen: [] }]);
 });
 
 test('Lưu quyền từ mặc định vẫn giữ đủ quyền cho lần sửa tiếp theo', async () => {

@@ -1,0 +1,13 @@
+/* Dùng nguyên tokens, shell, bảng và modal của client; chỉ bố trí nội dung admin. */
+[hidden] { display: none !important; }
+#admin-panes { padding: 24px; }
+#login-panel { overflow-y: auto; }
+#login-panel .login-page { min-height: 100%; }
+#login-panel .login-stack { flex-shrink: 0; }
+#login-panel .page-title { margin: 20px 0 12px; text-align: center; }
+#login-panel .login-subtitle { margin-bottom: 24px; }
+#admin-panes .tbl td button { margin: 2px; }
+#admin-panes .cfg-form .row > label { width: 110px; flex: 0 0 auto; color: var(--text-secondary); }
+#account-error { color: var(--red-text); }
+#notice { margin: 0 24px; }
+@media (max-width: 640px) { #admin-panes { padding: 16px; } }

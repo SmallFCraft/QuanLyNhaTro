@@ -47,6 +47,7 @@
           if (coordinator && row.daChuyenThue && !row.daXacNhan && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="confirm" data-id="${id}">Đối chiếu CCCD / tài khoản</button>`;
           if (contractActor && row.daXacNhan && !row.hopDongId && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="create" data-id="${id}">Lập hợp đồng</button>`;
           const contract = contracts.find(c => Number(c.id) === Number(row.hopDongId));
+          if (delegated && contract?.trangThai === 'HieuLuc') actions += `<button type="button" class="btn btn-secondary" data-rental="renew" data-id="${Number(contract.id)}">Gia hạn hợp đồng</button>`;
           const consent = { ChoKhachDongY: 'Chờ khách đồng ý', ChoXacNhanCoc: 'Chờ xác nhận tiền cọc', SanSangCapMa: 'Đủ điều kiện cấp mã' }[contract?.tinhTrangDongThuan];
           if (contractActor && row.hopDongTrangThai === 'ChoNhanPhong') {
             const cid = Number(row.hopDongId);
@@ -150,6 +151,22 @@
     } });
   }
 
+  async function renew(id) {
+    if (document.getElementById('rental-workflow')?.dataset.role !== 'QuanLy' ||
+        !(await call('KHU_TRO_UY_QUYEN_CUA_TOI')).duocUyQuyen) throw new Error('Cần ủy quyền hợp đồng còn hiệu lực từ Chủ trọ.');
+    const contract = (await call('HOP_DONG_LAY_TAT_CA')).find(row => Number(row.id) === Number(id) && row.trangThai === 'HieuLuc');
+    if (!contract) throw new Error('Hợp đồng không còn hiệu lực. Hãy tải lại.');
+    const current = String(contract.ngayKetThuc).slice(0, 10);
+    openModal({ title: 'Gia hạn hợp đồng', fields: [{ name: 'newEndDate', label: 'Ngày kết thúc mới', type: 'date', value: current, required: true, monthSteps: [1, 3, 6, 12] }],
+      onSubmit: async values => {
+        if (!values.newEndDate || values.newEndDate <= current) throw new Error('Ngày mới phải sau ngày kết thúc hiện tại.');
+        await call('HOP_DONG_GIA_HAN', { hopDongId: Number(id), newEndDate: values.newEndDate });
+        toast('Đã gia hạn hợp đồng.', 'ok');
+        await load();
+      }
+    });
+  }
+
   async function updateContract(id, deposit) {
     const contracts = await call('HOP_DONG_LAY_TAT_CA');
     const contract = contracts.find(c => Number(c.id) === id && c.trangThai === 'ChoNhanPhong');
@@ -233,6 +250,7 @@
       } else if (action === 'complete') completeViewing(id);
       else if (action === 'confirm') await confirm(id);
       else if (action === 'create') await create(id);
+      else if (action === 'renew') await renew(id);
       else if (action === 'deposit' || action === 'terms') await updateContract(id, action === 'deposit');
       else if (action === 'code') { const qr = await call('HOP_DONG_SINH_QR', { hopDongId: id }); showCode(qr.maPin, qr.qrDataString); }
       else await load();
@@ -240,5 +258,5 @@
     finally { button.disabled = false; }
   });
   document.addEventListener('DOMContentLoaded', () => { load(); startAutoRefresh(load, 30000); });
-  window.RentalWorkflow = { load, create, stage };
+  window.RentalWorkflow = { load, create, renew, stage };
 })();

@@ -46,7 +46,13 @@ cd QuanLyNhaTro
 dotnet run --project QuanLyTro/QuanLyTro.Server/QuanLyTro.Server.csproj
 ```
 
-Server tự tạo cơ sở dữ liệu `quanly_nhatro` nếu chưa có, khởi tạo schema và tạo **6 tài khoản mẫu** khi bảng `tai_khoan` còn trống. Chờ đến khi thấy dòng `TCP sẵn sàng` rồi giữ nguyên cửa sổ này.
+Lệnh mở trực tiếp cửa sổ **Quản trị server**. Server kết nối MySQL, tạo cơ sở dữ liệu `quanly_nhatro` nếu chưa có, cập nhật schema và tạo **6 tài khoản mẫu** khi bảng `tai_khoan` còn trống. Chờ màn hình tạo tài khoản hoặc đăng nhập Administrator xuất hiện, rồi giữ cửa sổ mở để phục vụ client.
+
+- Nếu CSDL chưa có tài khoản `Administrator`, màn hình **Tạo Administrator đầu tiên** xuất hiện. Bạn tự đặt tên đăng nhập và mật khẩu; bước này chỉ tạo tài khoản quản trị, không tạo lại CSDL và không ghi đè cấu hình hay tài khoản hiện có.
+- Nếu đã có `Administrator`, ứng dụng chuyển thẳng đến **Đăng nhập Administrator**. Không cần tạo lại sau mỗi lần khởi động.
+- Nếu server chưa sẵn sàng, nút gửi bị khóa. Kiểm tra MySQL, `QUANLYTRO_CONN` và nhật ký tại thư mục `logs` cạnh executable (hoặc `QUANLYTRO_LOG_DIR` nếu đã cấu hình), rồi khởi động lại server khi cần.
+
+Administrator quản trị tại server; tài khoản này không đăng nhập qua client TCP. Chế độ không giao diện dành cho kiểm thử có thể chạy bằng `dotnet run --project QuanLyTro/QuanLyTro.Server/QuanLyTro.Server.csproj -- --headless`.
 
 **2. Nạp dữ liệu mẫu** để có khu trọ, phòng, hợp đồng và hóa đơn để thử nghiệm. Tài khoản mẫu không đi kèm phòng; không có bước này thì danh sách phòng trống sẽ rỗng. Mở MySQL CLI **tại thư mục gốc của repo**:
 

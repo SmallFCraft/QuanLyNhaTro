@@ -218,7 +218,7 @@ test('Đặt lịch mở modal chọn phòng và hẹn giờ, không gửi danh 
   assert.equal(form.fields.find(f => f.name === 'email').value, 'own@example.com');
   assert.equal(form.fields.find(f => f.name === 'soDienThoai').pattern, '[0-9]{9,10}');
   assert.equal(form.fields.find(f => f.name === 'email').maxlength, 254);
-  await form.onSubmit({ soNguoi: '2', email: 'book@example.com', phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: '2026-12-10T09:00', taiKhoanId: 999 });
+  await form.onSubmit({ soNguoi: '2', email: 'book@example.com', phongId: '5', hoTen: 'Test', soDienThoai: '0900000000', thoiGian: new Date(Date.now() + 86400000).toISOString().slice(0, 16), taiKhoanId: 999 });
   assert.equal(payload.soNguoi, 2);
   assert.equal(payload.email, 'book@example.com');
   assert.equal(payload.phongId, 5);
@@ -378,10 +378,10 @@ for (const role of ['ChuTro']) {
   });
 }
 
-test('Chủ trọ có nút gửi điều khoản và ghi nhận cọc gắn đúng id hợp đồng', () => {
+test('Chủ trọ không vận hành điều khoản/cọc; quản lý được ủy quyền xử lý', () => {
   const html = read('chutro/index.html');
-  assert.match(html, /resendTerms\(selectedContractId\(\)\)/);
-  assert.match(html, /recordDeposit\(selectedContractId\(\)\)/);
+  assert.doesNotMatch(html, /resendTerms\(selectedContractId\(\)\)/);
+  assert.doesNotMatch(html, /recordDeposit\(selectedContractId\(\)\)/);
   const js = read('chutro/js/hop_dong.js');
   assert.match(js, /HOP_DONG_CAP_NHAT_DIEU_KHOAN[\s\S]*hopDongId: c\.id/);
   assert.match(js, /HOP_DONG_GHI_NHAN_COC[\s\S]*hopDongId: c\.id/);

@@ -102,10 +102,10 @@ test('Màn hình tài khoản: Staff một khối, Người thuê một khối c
   const tenantStart = pane.indexOf('aria-labelledby="tenant-accounts-title"');
   const tenantEnd = pane.indexOf('</section>', pane.indexOf('id="group-pending"'));
   const tenantCard = pane.slice(tenantStart, tenantEnd);
-  for (const part of ['id="tenant-room"', 'id="tenant-residence"', 'id="tenant-search"', 'addTenant(', 'id="group-active"', 'id="group-pending"']) {
+  for (const part of ['id="tenant-room"', 'id="tenant-residence"', 'id="tenant-search"', 'id="group-active"', 'id="group-pending"']) {
     assert.ok(tenantCard.includes(part), part);
   }
-  assert.doesNotMatch(tenantCard, /id="account-search"|id="group-staff"/);
+  assert.doesNotMatch(tenantCard, /id="account-search"|id="group-staff"|addTenant\(/);
   assert.ok(tenantStart > pane.indexOf('id="group-staff"'), 'khối Staff đứng trước khối Người thuê');
   assert.ok(pane.indexOf('id="group-active"') < pane.indexOf('id="group-pending"'));
   assert.match(pane, /Staff/);

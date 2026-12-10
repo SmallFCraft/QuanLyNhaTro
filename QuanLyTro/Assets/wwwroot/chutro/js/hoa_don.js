@@ -10,7 +10,7 @@ async function initInvoiceRole() {
   try {
     const res = await window.bridge.call('PHAN_QUYEN_CUA_TOI');
     _invoiceRole = res?.vaiTro ?? null;
-    _invoiceCanPay = ['ChuTro', 'QuanLy', 'LeTan'].includes(_invoiceRole) && res.quyen?.includes('HOA_DON_THANH_TOAN') === true;
+    _invoiceCanPay = _invoiceRole === 'LeTan' && res.quyen?.includes('HOA_DON_THANH_TOAN') === true;
   } catch { _invoiceRole = null; }
 }
 
@@ -59,7 +59,7 @@ async function loadInvoices() {
         <td class="num amount">${fmtMoney(i.tongTien)}</td>
         <td><span class="tag ${paid ? 'paid' : 'unpaid'}">${paid ? 'Đã thu' : 'Chưa thu'}</span></td>
         <td>${paid ? `<span class="tag paid">${paymentMethodLabel(method)}</span>` : (payable
-            ? `<button class="btn btn-primary btn-sm" onclick="payInvoice(${i.id})"><i class="fas fa-hand-holding-usd"></i> Thu tiền mặt</button>`
+            ? `<button class="btn btn-primary btn-sm" onclick="payInvoice(${i.id})"><i class="fas fa-hand-holding-usd"></i> Thu tiền mặt</button><button class="btn btn-outline btn-sm" onclick="showInvoiceTransfer(${i.id}).catch(error => toast(error.message, 'err'))">QR chuyển khoản</button>`
             : '—')}</td>
       </tr>`;
     }).join('') || `<tr><td colspan="8">Chưa có hóa đơn nào</td></tr>`;
@@ -69,6 +69,39 @@ async function loadInvoices() {
   } catch (err) {
     toast(err.message, 'err');
   }
+}
+
+async function showInvoiceTransfer(id) {
+  await initInvoiceRole();
+  if (!canPayInvoice()) return;
+  const rows = await window.bridge.call('HOA_DON_LAY_TAT_CA', { kyCuoc: toBillingMonth(invEl('inv-month')?.value) });
+  const invoice = rows.find(row => Number(row.id) === Number(id) && row.trangThai === 'ChuaThu');
+  if (!invoice) throw new Error('Hóa đơn đã thu hoặc không còn trong danh sách. Hãy tải lại.');
+  const cfg = await window.bridge.call('CAU_HINH_LAY', {});
+  if (!cfg?.tenNganHang || !cfg.soTaiKhoan) throw new Error('Chưa cấu hình tài khoản nhận tiền. Liên hệ Administrator.');
+  const memo = `THANHTOANHOADONNHATRO${invoice.id} ${invoice.kyCuoc}`;
+  openModal({ title: 'Chuyển khoản hóa đơn', readOnly: true, fields: [],
+    description: `${cfg.tenNganHang} · ${cfg.soTaiKhoan} · ${cfg.chuTaiKhoan || ''}. Số tiền: ${fmtMoney(invoice.tongTien)} đ. Nội dung: ${memo}. Chỉ đối soát ngân hàng mới xác nhận đã thu.` });
+  const url = vietQrImageUrl({ ...cfg, nganHang: cfg.tenNganHang }, Number(invoice.tongTien), memo);
+  const body = document.querySelector('#modal-root .modal-back:last-child .modal-body');
+  if (url && body) {
+    body.insertAdjacentHTML('afterbegin', `<img class="qr-img" src="${esc(url)}" alt="QR chuyển khoản hóa đơn" width="240" height="240">`);
+    body.querySelector('img').addEventListener('error', event => { event.target.remove(); toast('Không tải được QR; hãy dùng thông tin chuyển khoản trong hộp thoại.', 'err'); });
+  }
+}
+
+async function reconcileInvoices() {
+  const button = invEl('invoice-reconcile');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+  try {
+    await initInvoiceRole();
+    if (!canPayInvoice()) return;
+    const result = await window.bridge.call('DOI_SOAT_CHAY', {});
+    toast(result?.thongBao || (result?.khaDung === false ? 'Đối soát chưa khả dụng.' : `Đã đối soát: ${result?.soKhop ?? 0} hóa đơn khớp.`), result?.khaDung === false ? 'err' : 'ok');
+    await loadInvoices();
+  } catch (error) { toast(error.message, 'err'); }
+  finally { if (button) button.disabled = false; }
 }
 
 async function payInvoice(id) {

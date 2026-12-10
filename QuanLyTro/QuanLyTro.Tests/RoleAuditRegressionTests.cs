@@ -32,6 +32,7 @@ public class RoleAuditRegressionTests
         _room = await _db.ExecuteAsync("INSERT INTO phong (khu_tro_id,so_phong,gia_thue,so_nguoi_toi_da) VALUES (@k,'101',1000000,2)", new { k = _site });
         _otherRoom = await _db.ExecuteAsync("INSERT INTO phong (khu_tro_id,so_phong,gia_thue,so_nguoi_toi_da) VALUES (@k,'101',1000000,2)", new { k = _otherSite });
         await AddAccount("audit-owner", VaiTroNguoiDung.ChuTro);
+        await AddAccount("audit-admin", VaiTroNguoiDung.Administrator);
         _manager = await AddAccount("audit-manager", VaiTroNguoiDung.QuanLy, _site);
         _staff = await AddAccount("audit-staff", VaiTroNguoiDung.NhanVien);
         await AddAccount("audit-reception", VaiTroNguoiDung.LeTan);
@@ -60,7 +61,9 @@ public class RoleAuditRegressionTests
     }
 
     private Task<ResponsePacket> Call(string action, string token, object data) =>
-        _email.CallAsync(_router, action, token, data, "role-audit");
+        token == "audit-admin"
+            ? _router.HandleConsoleAsync(RequestPacket.Create(action, token, data))
+            : _email.CallAsync(_router, action, token, data, "role-audit");
 
     private static JsonElement Data(ResponsePacket response)
     {
@@ -147,7 +150,7 @@ public class RoleAuditRegressionTests
     public async Task PolicePermissions_InvalidGrantRejectedBeforeAnyPermissionWrite()
     {
         var before = await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro WHERE vai_tro='CongAn'");
-        var response = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new
+        var response = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new
         {
             vaiTro = "CongAn", thuHoi = new[] { ActionNames.PHONG_LAY_TAT_CA }, capQuyen = new[] { ActionNames.PHONG_THEM }
         });
@@ -160,7 +163,7 @@ public class RoleAuditRegressionTests
     public async Task PolicePermissions_AllowedReadsRemainRevocable()
     {
         Data(await Call(ActionNames.PHONG_LAY_TAT_CA, "audit-police", new { }));
-        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "CongAn", thuHoi = new[] { ActionNames.PHONG_LAY_TAT_CA } }));
+        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "CongAn", thuHoi = new[] { ActionNames.PHONG_LAY_TAT_CA } }));
         Assert.IsFalse((await Call(ActionNames.PHONG_LAY_TAT_CA, "audit-police", new { })).Success);
     }
 
@@ -176,7 +179,8 @@ public class RoleAuditRegressionTests
         }
         Data(await Call(ActionNames.TAI_KHOAN_DAT_LAI_MAT_KHAU, "audit-manager", new { tenDangNhap = "audit-tenant", matKhauMoi = newPassword }));
         Assert.IsTrue(PasswordHasher.Verify(newPassword, (await _db.ScalarT<string>("SELECT mat_khau_hash FROM tai_khoan WHERE id=@id", new { id = _tenant }))!));
-        Data(await Call(ActionNames.TAI_KHOAN_DAT_LAI_MAT_KHAU, "audit-owner", new { tenDangNhap = "audit-other", matKhauMoi = newPassword }));
+        Assert.IsFalse((await Call(ActionNames.TAI_KHOAN_DAT_LAI_MAT_KHAU, "audit-owner", new { tenDangNhap = "audit-other", matKhauMoi = newPassword })).Success);
+        Data(await Call(ActionNames.TAI_KHOAN_DAT_LAI_MAT_KHAU, "audit-admin", new { tenDangNhap = "audit-other", matKhauMoi = newPassword }));
     }
 
     [TestMethod]
@@ -228,7 +232,8 @@ public class RoleAuditRegressionTests
         Assert.IsTrue(visible.EnumerateArray().Any(x => x.GetProperty("id").GetInt32() == tenantReport));
         Assert.IsTrue(visible.EnumerateArray().All(x => x.GetProperty("phongId").GetInt32() == _room));
         Assert.AreEqual(4, Data(await Call(ActionNames.SuCoLayTheoKhu, "audit-owner", new { })).GetArrayLength());
-        Data(await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = tenantReport, trangThai = "DangXuLy" }));
+        Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = tenantReport, trangThai = "DangXuLy" })).Success, "Sự cố khẩn cấp do quản lý xử lý.");
+        Data(await Call(ActionNames.SuCoCapNhatTrangThai, "audit-manager", new { suCoId = tenantReport, trangThai = "DangXuLy" }));
     }
 
     [TestMethod]
@@ -277,7 +282,7 @@ public class RoleAuditRegressionTests
         Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "Moi" })).Success);
         Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DaXuLy", ketQua = "   " })).Success);
         Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DaXuLy", ketQua = new string('x', 1001) })).Success);
-        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "NhanVien", thuHoi = new[] { ActionNames.SuCoCapNhatTrangThai } }));
+        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "NhanVien", thuHoi = new[] { ActionNames.SuCoCapNhatTrangThai } }));
         Assert.IsFalse((await Call(ActionNames.SuCoCapNhatTrangThai, "audit-staff", new { suCoId = id, trangThai = "DaXuLy", ketQua = "Đã sửa" })).Success);
         Assert.AreEqual("DangXuLy", await _db.ScalarT<string>("SELECT trang_thai FROM su_co WHERE id=@id", new { id }));
     }
@@ -331,7 +336,7 @@ public class RoleAuditRegressionTests
     {
         foreach (var action in new[] { ActionNames.TAI_KHOAN_XOA, ActionNames.KHU_TRO_XOA, ActionNames.KHACH_THUE_XOA, "UNKNOWN" })
         {
-            var response = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new
+            var response = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new
             {
                 vaiTro = "QuanLy", thuHoi = new[] { ActionNames.PHONG_LAY_TAT_CA },
                 capQuyen = new[] { ActionNames.PHONG_XOA, action }
@@ -350,13 +355,13 @@ public class RoleAuditRegressionTests
         Assert.IsFalse((await Call(ActionNames.TAI_KHOAN_LAY_TAT_CA, "audit-manager", new { })).Success);
         var mine = Data(await Call(ActionNames.PHAN_QUYEN_CUA_TOI, "audit-manager", new { }));
         Assert.IsFalse(mine.GetProperty("quyen").EnumerateArray().Any(a => a.GetString() == ActionNames.TAI_KHOAN_LAY_TAT_CA));
-        var matrix = Data(await Call(ActionNames.PHAN_QUYEN_LAY_MA_TRAN, "audit-owner", new { }));
+        var matrix = Data(await Call(ActionNames.PHAN_QUYEN_LAY_MA_TRAN, "audit-admin", new { }));
         Assert.IsFalse(matrix.GetProperty("hieuLuc").EnumerateArray().Any(a =>
             a.GetProperty("vaiTro").GetString() == "QuanLy" && a.GetProperty("hanhDong").GetString() == ActionNames.TAI_KHOAN_LAY_TAT_CA));
         var ceiling = matrix.GetProperty("hoTro").EnumerateArray().Single(a => a.GetProperty("vaiTro").GetString() == "QuanLy").GetProperty("hanhDong");
         Assert.IsTrue(ceiling.EnumerateArray().Any(a => a.GetString() == ActionNames.PHONG_XOA));
         Assert.IsFalse(ceiling.EnumerateArray().Any(a => a.GetString() == ActionNames.TAI_KHOAN_LAY_TAT_CA));
-        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "QuanLy", capQuyen = new[] { ActionNames.PHONG_XOA } }));
+        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "QuanLy", capQuyen = new[] { ActionNames.PHONG_XOA } }));
         Assert.AreEqual(1, await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro WHERE vai_tro='QuanLy' AND hanh_dong=@a", new { a = ActionNames.TAI_KHOAN_LAY_TAT_CA }));
     }
 
@@ -365,11 +370,11 @@ public class RoleAuditRegressionTests
     {
         foreach (var action in new[] { ActionNames.DANG_NHAP, ActionNames.PHAN_QUYEN_LAY_MA_TRAN, ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, ActionNames.PHAN_QUYEN_CUA_TOI })
         {
-            Assert.IsFalse((await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "ChuTro", thuHoi = new[] { action } })).Success, action);
-            Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro_tuy_chinh WHERE vai_tro='ChuTro'"));
+            Assert.IsFalse((await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "Administrator", thuHoi = new[] { action } })).Success, action);
+            Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro_tuy_chinh WHERE vai_tro='Administrator'"));
         }
-        Assert.IsFalse((await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "QuanLy", thuHoi = new[] { ActionNames.PHAN_QUYEN_CUA_TOI } })).Success);
-        Data(await Call(ActionNames.PHAN_QUYEN_LAY_MA_TRAN, "audit-owner", new { }));
+        Assert.IsFalse((await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "QuanLy", thuHoi = new[] { ActionNames.PHAN_QUYEN_CUA_TOI } })).Success);
+        Data(await Call(ActionNames.PHAN_QUYEN_LAY_MA_TRAN, "audit-admin", new { }));
     }
 
     [TestMethod]
@@ -377,7 +382,7 @@ public class RoleAuditRegressionTests
     {
         await _db.ExecuteAsync("INSERT INTO quyen_vai_tro (vai_tro,hanh_dong) VALUES ('QuanLy',@a)", new { a = ActionNames.PHONG_THEM });
         await _db.ExecuteAsync("CREATE TRIGGER audit_fail_permission BEFORE INSERT ON quyen_vai_tro FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture failure'");
-        var response = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "QuanLy", thuHoi = new[] { ActionNames.PHONG_THEM }, capQuyen = new[] { ActionNames.PHONG_XOA } });
+        var response = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "QuanLy", thuHoi = new[] { ActionNames.PHONG_THEM }, capQuyen = new[] { ActionNames.PHONG_XOA } });
         Assert.IsFalse(response.Success);
         Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro_tuy_chinh WHERE vai_tro='QuanLy'"));
         Assert.AreEqual(1, await _db.ScalarT<int>("SELECT COUNT(*) FROM quyen_vai_tro WHERE vai_tro='QuanLy' AND hanh_dong=@a", new { a = ActionNames.PHONG_THEM }));
@@ -389,33 +394,34 @@ public class RoleAuditRegressionTests
     {
         var empty = await _db.ExecuteAsync("INSERT INTO phong (khu_tro_id,so_phong,gia_thue,so_nguoi_toi_da) VALUES (@k,'empty',1,1)", new { k = _site });
         Assert.IsFalse((await Call(ActionNames.PHONG_XOA, "audit-manager", new { phongId = empty })).Success);
-        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "QuanLy", capQuyen = new[] { ActionNames.PHONG_XOA } }));
+        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "QuanLy", capQuyen = new[] { ActionNames.PHONG_XOA } }));
         var forbidden = await Call(ActionNames.PHONG_XOA, "audit-manager", new { phongId = _otherRoom });
         var missing = await Call(ActionNames.PHONG_XOA, "audit-manager", new { phongId = -1 });
         Assert.IsFalse(forbidden.Success);
         Assert.AreEqual(missing.Message, forbidden.Message);
         Data(await Call(ActionNames.PHONG_XOA, "audit-manager", new { phongId = empty }));
         Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM phong WHERE id=@id", new { id = empty }));
-        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "QuanLy", thuHoi = new[] { ActionNames.PHONG_XOA } }));
+        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "QuanLy", thuHoi = new[] { ActionNames.PHONG_XOA } }));
         Assert.IsFalse((await Call(ActionNames.PHONG_XOA, "audit-manager", new { phongId = _room })).Success);
     }
 
     [TestMethod]
     public async Task DynamicPermissions_RoomDelete_PreservesCascadeHistoryAndForeignKeyHistory()
     {
+        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "QuanLy", capQuyen = new[] { ActionNames.PHONG_XOA } }));
         var empty = await _db.ExecuteAsync("INSERT INTO phong (khu_tro_id,so_phong,gia_thue,so_nguoi_toi_da) VALUES (@k,'history',1,1)", new { k = _site });
         var booking = await _db.ExecuteAsync("INSERT INTO dat_lich_xem_phong (phong_id,ho_ten,so_dien_thoai,thoi_gian) VALUES (@p,'Fixture','0900000000',NOW())", new { p = empty });
         var inspection = await _db.ExecuteAsync("INSERT INTO lich_kiem_tra (phong_id,thoi_gian) VALUES (@p,NOW())", new { p = empty });
-        var response = await Call(ActionNames.PHONG_XOA, "audit-owner", new { phongId = empty });
+        var response = await Call(ActionNames.PHONG_XOA, "audit-manager", new { phongId = empty });
         Assert.IsFalse(response.Success);
         StringAssert.Contains(response.Message, "lịch sử");
         Assert.AreEqual(1, await _db.ScalarT<int>("SELECT COUNT(*) FROM dat_lich_xem_phong WHERE id=@id", new { id = booking }));
         Assert.AreEqual(1, await _db.ScalarT<int>("SELECT COUNT(*) FROM lich_kiem_tra WHERE id=@id", new { id = inspection }));
         await _db.ExecuteAsync("DELETE FROM dat_lich_xem_phong WHERE id=@id", new { id = booking });
-        Assert.IsFalse((await Call(ActionNames.PHONG_XOA, "audit-owner", new { phongId = empty })).Success, "Inspection history alone must prevent cascade.");
+        Assert.IsFalse((await Call(ActionNames.PHONG_XOA, "audit-manager", new { phongId = empty })).Success, "Inspection history alone must prevent cascade.");
         await _db.ExecuteAsync("DELETE FROM lich_kiem_tra WHERE id=@id", new { id = inspection });
         await _db.ExecuteAsync("INSERT INTO lich_su_cu_tru (tai_khoan_khach_id,phong_id,khu_tro_id,loai_bien_dong) VALUES (@t,@p,@k,'TraPhong')", new { t = _tenant, p = empty, k = _site });
-        response = await Call(ActionNames.PHONG_XOA, "audit-owner", new { phongId = empty });
+        response = await Call(ActionNames.PHONG_XOA, "audit-manager", new { phongId = empty });
         Assert.IsFalse(response.Success);
         StringAssert.Contains(response.Message, "lịch sử");
         Assert.AreEqual(1, await _db.ScalarT<int>("SELECT COUNT(*) FROM phong WHERE id=@id", new { id = empty }));
@@ -424,7 +430,7 @@ public class RoleAuditRegressionTests
     [TestMethod]
     public async Task DynamicPermissions_ManagerRoomDelete_StillProtectsResidentsAndOpenContracts()
     {
-        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "QuanLy", capQuyen = new[] { ActionNames.PHONG_XOA } }));
+        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "QuanLy", capQuyen = new[] { ActionNames.PHONG_XOA } }));
         var response = await Call(ActionNames.PHONG_XOA, "audit-manager", new { phongId = _room });
         Assert.IsFalse(response.Success);
         StringAssert.Contains(response.Message, "cư dân");
@@ -438,7 +444,7 @@ public class RoleAuditRegressionTests
     [TestMethod]
     public async Task DynamicPermissions_ProfileUpdateCannotBypassSeparateTamTruOrMoveRevocation()
     {
-        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-owner", new { vaiTro = "QuanLy", thuHoi = new[] { ActionNames.KHACH_THUE_CAP_NHAT_TAM_TRU, ActionNames.KHACH_THUE_CHUYEN_PHONG } }));
+        Data(await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "audit-admin", new { vaiTro = "QuanLy", thuHoi = new[] { ActionNames.KHACH_THUE_CAP_NHAT_TAM_TRU, ActionNames.KHACH_THUE_CHUYEN_PHONG } }));
         var fields = new Dictionary<string, object?>
         {
             ["taiKhoanId"] = _tenant, ["hoTen"] = "Updated", ["cccd"] = "100000000101",
@@ -462,12 +468,12 @@ public class RoleAuditRegressionTests
     {
         await _db.ExecuteAsync("INSERT INTO quyen_vai_tro (vai_tro,hanh_dong) VALUES ('QuanLy',@a)",
             new { a = ActionNames.KHACH_THUE_XOA });
-        var matrix = Data(await Call(ActionNames.PHAN_QUYEN_LAY_MA_TRAN, "audit-owner", new { }));
+        var matrix = Data(await Call(ActionNames.PHAN_QUYEN_LAY_MA_TRAN, "audit-admin", new { }));
         Assert.IsTrue(matrix.TryGetProperty("hoTro", out var supported), "The permission UI needs a role ceiling.");
-        Assert.AreEqual(6, supported.GetArrayLength());
+        Assert.AreEqual(7, supported.GetArrayLength());
         var manager = supported.EnumerateArray().Single(r => r.GetProperty("vaiTro").GetString() == "QuanLy")
             .GetProperty("hanhDong").EnumerateArray().Select(a => a.GetString()).ToArray();
-        CollectionAssert.DoesNotContain(manager, ActionNames.PHONG_THEM);
+        CollectionAssert.Contains(manager, ActionNames.PHONG_THEM);
         CollectionAssert.Contains(manager, ActionNames.PHONG_CAP_NHAT);
         CollectionAssert.Contains(manager, ActionNames.PHONG_XOA);
         CollectionAssert.DoesNotContain(manager, ActionNames.KHACH_THUE_XOA);

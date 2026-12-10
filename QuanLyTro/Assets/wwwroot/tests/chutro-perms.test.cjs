@@ -144,12 +144,12 @@ test('Phân quyền giữ mã trong data-code nhưng không hiển thị mã k�
 test('Mọi tác nhân có SVG riêng, không phụ thuộc glyph thiếu trong bundle', async () => {
   const { roles } = await openPerms();
   const buttons = [...roles.innerHTML.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)];
-  assert.equal(buttons.length, 6);
+  assert.equal(buttons.length, 7);
   const icons = buttons.map(([, html]) => {
     assert.match(html, /<svg[^>]*aria-hidden="true"/);
     return html.match(/<path d="([^"]+)"/)[1];
   });
-  assert.equal(new Set(icons).size, 6);
+  assert.equal(new Set(icons).size, 7);
 });
 
 function roomResetButton() {

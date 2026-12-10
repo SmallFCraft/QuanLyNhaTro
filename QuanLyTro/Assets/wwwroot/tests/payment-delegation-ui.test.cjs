@@ -53,6 +53,41 @@ test('Chủ trọ có biểu mẫu cấp và thu hồi ủy quyền gắn khu v�
   assert.match(source, /ngayKetThuc/);
 });
 
+test('Lễ tân mở chuyển khoản đúng hóa đơn, không xác nhận đã thu bằng tay', async () => {
+  const { ctx, calls } = invoice('LeTan', true);
+  let modal;
+  ctx.openModal = value => { modal = value; };
+  ctx.vietQrImageUrl = () => '';
+  ctx.window.bridge.call = async (action, data) => {
+    calls.push({ action, data });
+    if (action === 'PHAN_QUYEN_CUA_TOI') return { vaiTro: 'LeTan', quyen: ['HOA_DON_THANH_TOAN'] };
+    if (action === 'HOA_DON_LAY_TAT_CA') return [{ id: 7, kyCuoc: '2026-12', tongTien: 1000000, trangThai: 'ChuaThu' }];
+    if (action === 'CAU_HINH_LAY') return { tenNganHang: 'MBBank', soTaiKhoan: '123', chuTaiKhoan: 'TEST' };
+    return [];
+  };
+  await ctx.showInvoiceTransfer(7);
+  assert.equal(modal.readOnly, true);
+  assert.match(modal.description, /THANHTOANHOADONNHATRO7 2026-12/);
+  assert.ok(!calls.some(c => c.action === 'HOA_DON_THANH_TOAN'));
+});
+
+test('Gia hạn tại Quản lý kiểm tra ủy quyền và gửi ngày mới', async () => {
+  let form;
+  const calls = [];
+  const ctx = { document: { getElementById: () => ({ dataset: { role: 'QuanLy' } }), addEventListener() {} },
+    window: { bridge: { call: async (action, data) => {
+      calls.push({ action, data });
+      if (action === 'KHU_TRO_UY_QUYEN_CUA_TOI') return { duocUyQuyen: true };
+      if (action === 'HOP_DONG_LAY_TAT_CA') return [{ id: 4, trangThai: 'HieuLuc', ngayKetThuc: '2027-01-01' }];
+      return [];
+    } } }, openModal: value => { form = value; }, toast() {} };
+  runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+  await ctx.window.RentalWorkflow.renew(4);
+  await assert.rejects(form.onSubmit({ newEndDate: '2026-01-01' }), /sau/);
+  await form.onSubmit({ newEndDate: '2028-01-01' });
+  assert.deepEqual(structuredClone(calls.find(c => c.action === 'HOP_DONG_GIA_HAN').data), { hopDongId: 4, newEndDate: '2028-01-01' });
+});
+
 test('Quản lý có ủy quyền được mở biểu mẫu hợp đồng', async () => {
   let modal;
   const host = { dataset: { role: 'QuanLy' } };

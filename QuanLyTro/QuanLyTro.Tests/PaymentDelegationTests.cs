@@ -78,7 +78,7 @@ public sealed class PaymentDelegationTests
         Assert.IsTrue(revoked.Success, revoked.Message);
         Assert.IsFalse((await Call(ActionNames.HopDongCapNhatDieuKhoan, _manager, new { hopDongId = _contract, dieuKhoan = "Changed" })).Success);
         Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, _manager, new { hopDongId = _contract })).Success);
-        Assert.IsTrue((await Call(ActionNames.HopDongCapNhatDieuKhoan, _owner, new { hopDongId = _contract, dieuKhoan = "Owner terms" })).Success);
+        Assert.IsFalse((await Call(ActionNames.HopDongCapNhatDieuKhoan, _owner, new { hopDongId = _contract, dieuKhoan = "Owner terms" })).Success);
     }
 
     [TestMethod]
@@ -95,6 +95,18 @@ public sealed class PaymentDelegationTests
         Assert.IsTrue(JsonSerializer.SerializeToElement((await Call(ActionNames.KHU_TRO_UY_QUYEN_CUA_TOI, _manager, new { })).Data, JsonDefaults.Options).GetProperty("duocUyQuyen").GetBoolean());
         await _db.ExecuteAsync("UPDATE khu_tro SET quan_ly_tai_khoan_id=NULL WHERE id=@id", new { id = _site });
         Assert.IsFalse(JsonSerializer.SerializeToElement((await Call(ActionNames.KHU_TRO_UY_QUYEN_CUA_TOI, _manager, new { })).Data, JsonDefaults.Options).GetProperty("duocUyQuyen").GetBoolean());
+    }
+
+    [TestMethod]
+    public async Task ManagerRenewal_RequiresCurrentDelegation()
+    {
+        var contract = await _db.ExecuteAsync("INSERT INTO hop_dong (phong_id,nguoi_dai_dien_id,ngay_bat_dau,ngay_ket_thuc,tien_coc,gia_thue,trang_thai) VALUES (@room,@tenant,'2026-01-01','2027-01-01',0,1000,'HieuLuc')", new { room = _room, tenant = _tenant });
+        var renewal = new { hopDongId = contract, newEndDate = "2028-01-01" };
+        Assert.IsFalse((await Call(ActionNames.HopDongGiaHan, _manager, renewal)).Success);
+        Assert.IsTrue((await Call(ActionNames.KHU_TRO_UY_QUYEN, _owner, Grant())).Success);
+        Assert.IsTrue((await Call(ActionNames.HopDongGiaHan, _manager, renewal)).Success);
+        Assert.IsTrue((await Call(ActionNames.KHU_TRO_THU_HOI_UY_QUYEN, _owner, new { khuTroId = _site, quanLyId = _managerId })).Success);
+        Assert.IsFalse((await Call(ActionNames.HopDongGiaHan, _manager, new { hopDongId = contract, newEndDate = "2029-01-01" })).Success);
     }
 
     [TestMethod]

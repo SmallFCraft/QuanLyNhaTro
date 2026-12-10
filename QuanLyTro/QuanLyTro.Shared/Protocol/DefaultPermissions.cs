@@ -43,8 +43,39 @@ public static class DefaultPermissions
         var all = AllActions;
         var m = new Dictionary<VaiTroNguoiDung, HashSet<string>>();
 
-        // ChuTro: moi hanh dong dang ky trong ActionNames (bypass quan tri theo spec M1 §4).
-        m[VaiTroNguoiDung.ChuTro] = new HashSet<string>(all.Where(a => a != ActionNames.PHAN_QUYEN_CUA_TOI), StringComparer.Ordinal);
+        // Chủ trọ giám sát, phân công và phê duyệt; không vận hành hay quản trị kỹ thuật.
+        m[VaiTroNguoiDung.ChuTro] = new HashSet<string>(StringComparer.Ordinal)
+        {
+            ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
+            ActionNames.TAI_KHOAN_LAY_TAT_CA, ActionNames.TAI_KHOAN_TAO,
+            ActionNames.TAI_KHOAN_CAP_NHAT, ActionNames.TAI_KHOAN_KHOA,
+            ActionNames.TAI_KHOAN_MO_KHOA, ActionNames.TAI_KHOAN_DAT_LAI_MAT_KHAU,
+            ActionNames.TAI_KHOAN_XOA, ActionNames.CAU_HINH_LAY,
+            ActionNames.KHU_TRO_LAY_TAT_CA, ActionNames.KHU_TRO_THEM,
+            ActionNames.KHU_TRO_CAP_NHAT, ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY,
+            ActionNames.KHU_TRO_NGUNG_HOAT_DONG, ActionNames.KHU_TRO_XOA,
+            ActionNames.KHU_TRO_UY_QUYEN, ActionNames.KHU_TRO_THU_HOI_UY_QUYEN,
+            ActionNames.PHONG_LAY_TAT_CA, ActionNames.PHONG_LAY_CHI_TIET,
+            ActionNames.KHACH_THUE_TIM_KIEM, ActionNames.KHACH_THUE_LAY_THEO_PHONG,
+            ActionNames.KHACH_THUE_LAY_TRANG, ActionNames.TamTruFileDanhSach,
+            ActionNames.TamTruFileLay, ActionNames.XuatHoSoTamTru, ActionNames.LichSuCuTruLay,
+            ActionNames.HopDongLayTatCa, ActionNames.PhuLucLay,
+            ActionNames.HopDongChamDut, ActionNames.DeXuatLayTatCa,
+            ActionNames.DeXuatDuyet, ActionNames.DeXuatTuChoi,
+            ActionNames.SuCoLayTheoKhu, ActionNames.HOA_DON_LAY_TAT_CA,
+            ActionNames.BaoCaoTongQuan,
+        };
+        m[VaiTroNguoiDung.Administrator] = new HashSet<string>(StringComparer.Ordinal)
+        {
+            ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
+            ActionNames.TAI_KHOAN_LAY_TAT_CA, ActionNames.TAI_KHOAN_TAO,
+            ActionNames.TAI_KHOAN_CAP_NHAT, ActionNames.TAI_KHOAN_KHOA,
+            ActionNames.TAI_KHOAN_MO_KHOA, ActionNames.TAI_KHOAN_DAT_LAI_MAT_KHAU,
+            ActionNames.TAI_KHOAN_XOA, ActionNames.PHAN_QUYEN_LAY_MA_TRAN,
+            ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, ActionNames.CAU_HINH_LAY,
+            ActionNames.CAU_HINH_DAY_DU, ActionNames.CAU_HINH_CAP_NHAT,
+            ActionNames.NhatKyLay,
+        };
 
         // QuanLy: nghiệp vụ khu/phòng/người thuê, hóa đơn và tác vụ trong khu được gán;
         // hợp đồng chỉ dùng khi có ủy quyền được Chủ trọ ghi nhận tại dịch vụ.
@@ -68,7 +99,8 @@ public static class DefaultPermissions
             ActionNames.PhuLucLay, ActionNames.PhuLucCapNhat,
             ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi, ActionNames.LichKiemTraNhanVien, ActionNames.LichKiemTraGanNv,
             ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
-            ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.HOA_DON_THANH_TOAN,
+            ActionNames.HOA_DON_LAY_TAT_CA,
+            ActionNames.HopDongGiaHan, ActionNames.PHONG_THEM,
             ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
             ActionNames.DeXuatTao, ActionNames.DeXuatLayTatCa,
             ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu, ActionNames.SuCoCapNhatTrangThai,
@@ -83,6 +115,7 @@ public static class DefaultPermissions
             ActionNames.DatLichLay, ActionNames.DatLichChuyenThue, ActionNames.DatLichXacNhan,
             ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi,
             ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
+            ActionNames.CAU_HINH_LAY, ActionNames.DOI_SOAT_CHAY,
             ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.HOA_DON_THANH_TOAN,
             ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
         };
