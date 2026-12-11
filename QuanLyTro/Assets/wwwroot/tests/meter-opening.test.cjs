@@ -39,6 +39,10 @@ function setup(previous = {}, handler) {
     getModalRoot: () => ({ appendChild() {} }),
     esc: value => String(value ?? ''), fmtMoney: value => `${value} đ`, toast() {},
   };
+  ctx.window.AppTables = { get: () => null, bind() {}, rows: (_, options) => {
+    options.load({ ...options.filters(), table: true, start: 0, length: 25 });
+    return {};
+  } };
   runInNewContext(js, ctx);
   return { ctx, elements, calls, doc };
 }

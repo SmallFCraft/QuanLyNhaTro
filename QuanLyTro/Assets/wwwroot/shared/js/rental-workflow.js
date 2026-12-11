@@ -13,61 +13,66 @@
     : row.daXacNhan ? 'Đã xác nhận tài khoản'
     : row.daChuyenThue ? 'Chờ quản lý xác nhận CCCD'
     : labels[row.trangThai] || row.trangThai;
-  let busy = false;
   let bookings = [];
 
   async function load() {
     const host = document.getElementById('rental-workflow');
-    if (!host || busy) return;
-    busy = true;
-    try {
-      const rows = await call('DAT_LICH_LAY');
-      bookings = rows;
-      const role = host.dataset.role;
-      const manager = role === 'QuanLy';
-      const owner = role === 'ChuTro';
-      const coordinator = manager || owner;
-      const delegated = manager && (await call('KHU_TRO_UY_QUYEN_CUA_TOI').catch(() => null))?.duocUyQuyen === true;
-      const contractActor = owner || delegated;
-      const contracts = contractActor ? await call('HOP_DONG_LAY_TAT_CA') : [];
-      host.innerHTML = '<div class="card-header"><div><h2 class="card-title">Tiếp nhận thuê phòng</h2><p class="page-subtitle">' + (owner
-        ? 'Xác nhận người thuê, lập hợp đồng và theo dõi thủ tục nhận phòng.'
-        : manager ? 'Phân công nhân viên dẫn xem, xác nhận người thuê và theo dõi hợp đồng.'
-        : 'Chuyển yêu cầu cho quản lý khi khách đồng ý thuê phòng.') + '</p></div>' +
-        '<button type="button" class="btn btn-secondary btn-sm" data-rental="refresh">Tải lại yêu cầu</button></div>' +
-        '<div class="table-wrap"><table class="data-table"><thead><tr><th>Khách / phòng</th><th>Lịch hẹn</th><th>Tiến trình</th><th>Thao tác</th></tr></thead><tbody>' +
-        rows.map(row => {
-          const id = Number(row.datLichId);
-          let actions = '';
-          const lichId = Number(row.lichId);
-          if (coordinator && row.lichId && row.trangThai === 'DaDuyet') actions += `<button type="button" class="btn btn-primary" data-rental="assign" data-id="${lichId}">${row.nhanVienId ? 'Đổi nhân viên' : 'Phân công nhân viên'}</button>`;
-          if (owner && row.lichId && row.trangThai === 'DaDuyet') actions += `<button type="button" class="btn btn-secondary" data-rental="start" data-id="${lichId}">Dẫn khách xem phòng</button>`;
-          if (owner && row.lichId && row.trangThai === 'DangLam') actions += `<button type="button" class="btn btn-primary" data-rental="complete" data-id="${lichId}">Ghi nhận kết quả</button>`;
-          if (!row.daChuyenThue && row.trangThai === 'HoanThanh' && row.datLichId) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${coordinator ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
-          if (coordinator && row.daChuyenThue && !row.daXacNhan && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="confirm" data-id="${id}">Đối chiếu CCCD / tài khoản</button>`;
-          if (contractActor && row.daXacNhan && !row.hopDongId && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="create" data-id="${id}">Lập hợp đồng</button>`;
-          const contract = contracts.find(c => Number(c.id) === Number(row.hopDongId));
-          if (delegated && contract?.trangThai === 'HieuLuc') actions += `<button type="button" class="btn btn-secondary" data-rental="renew" data-id="${Number(contract.id)}">Gia hạn hợp đồng</button>`;
-          const consent = { ChoKhachDongY: 'Chờ khách đồng ý', ChoXacNhanCoc: 'Chờ xác nhận tiền cọc', SanSangCapMa: 'Đủ điều kiện cấp mã' }[contract?.tinhTrangDongThuan];
-          if (contractActor && row.hopDongTrangThai === 'ChoNhanPhong') {
-            const cid = Number(row.hopDongId);
-            actions += `<button type="button" class="btn btn-secondary" data-rental="terms" data-id="${cid}">Gửi lại điều khoản</button>`;
-            if (Number(contract?.tienCoc) > 0 && !contract.cocDaThu) actions += `<button type="button" class="btn btn-secondary" data-rental="deposit" data-id="${cid}">Ghi nhận cọc đã thu</button>`;
-            actions += `<button type="button" class="btn btn-secondary" data-rental="code" data-id="${cid}"${contract?.tinhTrangDongThuan === 'SanSangCapMa' ? '' : ' disabled'}>Cấp QR / PIN</button>`;
-          }
-          return `<tr><td>${esc(row.hoTen)}<br>${esc(row.soDienThoai)}${row.email ? `<br><span style="overflow-wrap:anywhere">${esc(row.email)}</span>` : ''} · ${esc(row.tenKhu)} / ${esc(row.soPhong)}<br>${esc(row.soNguoi ?? 1)} người dự kiến</td><td>${esc(fmtDate(row.thoiGian))}</td><td>${esc(consent || stage(row))}${row.nhanVienTen ? `<br>Phụ trách: ${esc(row.nhanVienTen)}` : ''}${contract?.phienBanDieuKhoan ? `<br>Điều khoản v${esc(contract.phienBanDieuKhoan)}` : ''}</td><td>${actions || '—'}</td></tr>`;
-        }).join('') + (rows.length ? '' : '<tr><td colspan="4">Chưa có yêu cầu thuê.</td></tr>') + '</tbody></table></div>';
-    } catch (error) {
-      let message = error.message;
-      if (host.dataset.role === 'QuanLy') {
-        const sites = error.message === 'Khong tim thay du lieu hoac khong co quyen truy cap.'
-          ? await call('KHU_TRO_LAY_TAT_CA').catch(() => null) : null;
-        message = Array.isArray(sites) && sites.length === 0
-          ? 'Tài khoản chưa được phân công khu trọ. Hãy liên hệ Chủ trọ và đăng nhập lại sau khi được phân công.'
-          : 'Không tải được yêu cầu thuê phòng. Hãy thử lại; nếu vẫn lỗi, liên hệ Chủ trọ.';
+    if (!host) return;
+    const existing = window.AppTables.get(host.querySelector('tbody'));
+    if (existing) return existing.refresh(true);
+    const role = host.dataset.role;
+    const manager = role === 'QuanLy';
+    const owner = role === 'ChuTro';
+    const coordinator = manager || owner;
+    let delegated = false, contractActor = owner;
+    host.innerHTML = '<div class="card-header"><div><h2 class="card-title">Tiếp nhận thuê phòng</h2><p class="page-subtitle">' + (owner
+      ? 'Xác nhận người thuê, lập hợp đồng và theo dõi thủ tục nhận phòng.'
+      : manager ? 'Phân công nhân viên dẫn xem, xác nhận người thuê và theo dõi hợp đồng.'
+      : 'Chuyển yêu cầu cho quản lý khi khách đồng ý thuê phòng.') + '</p></div>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-rental="refresh">Tải lại yêu cầu</button></div>' +
+      '<div class="table-wrap"><table class="data-table"><thead><tr><th>Khách / phòng</th><th>Lịch hẹn</th><th>Tiến trình</th><th>Thao tác</th></tr></thead><tbody></tbody></table></div>';
+    window.AppTables.rows(host.querySelector('tbody'), {
+      keys: ['hoTen', 'thoiGian', 'trangThai', ''],
+      topics: ['bookings', 'schedules', 'contracts', 'permissions'],
+      load: async params => {
+        try {
+          const result = await call('DAT_LICH_LAY', params);
+          delegated = manager && (await call('KHU_TRO_UY_QUYEN_CUA_TOI').catch(() => null))?.duocUyQuyen === true;
+          contractActor = owner || delegated;
+          return result;
+        } catch (error) {
+          if (!manager) throw error;
+          const sites = error.message === 'Khong tim thay du lieu hoac khong co quyen truy cap.'
+            ? await call('KHU_TRO_LAY_TAT_CA').catch(() => null) : null;
+          throw new Error(Array.isArray(sites) && sites.length === 0
+            ? 'Tài khoản chưa được phân công khu trọ. Hãy liên hệ Chủ trọ và đăng nhập lại sau khi được phân công.'
+            : 'Không tải được yêu cầu thuê phòng. Hãy thử lại; nếu vẫn lỗi, liên hệ Chủ trọ.');
+        }
+      },
+      onData: result => { bookings = result.data; },
+      language: { emptyTable: 'Chưa có yêu cầu thuê.' },
+      row: row => {
+    const id = Number(row.datLichId);
+    let actions = '';
+    const lichId = Number(row.lichId);
+    if (coordinator && row.lichId && row.trangThai === 'DaDuyet') actions += `<button type="button" class="btn btn-primary" data-rental="assign" data-id="${lichId}">${row.nhanVienId ? 'Đổi nhân viên' : 'Phân công nhân viên'}</button>`;
+    if (owner && row.lichId && row.trangThai === 'DaDuyet') actions += `<button type="button" class="btn btn-secondary" data-rental="start" data-id="${lichId}">Dẫn khách xem phòng</button>`;
+    if (owner && row.lichId && row.trangThai === 'DangLam') actions += `<button type="button" class="btn btn-primary" data-rental="complete" data-id="${lichId}">Ghi nhận kết quả</button>`;
+    if (!row.daChuyenThue && row.trangThai === 'HoanThanh' && row.datLichId) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${coordinator ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
+    if (coordinator && row.daChuyenThue && !row.daXacNhan && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="confirm" data-id="${id}">Đối chiếu CCCD / tài khoản</button>`;
+    if (contractActor && row.daXacNhan && !row.hopDongId && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="create" data-id="${id}">Lập hợp đồng</button>`;
+    const contract = contractActor && row.hopDongId ? { ...row, id: row.hopDongId, trangThai: row.hopDongTrangThai } : null;
+    if (delegated && contract?.trangThai === 'HieuLuc') actions += `<button type="button" class="btn btn-secondary" data-rental="renew" data-id="${Number(contract.id)}">Gia hạn hợp đồng</button>`;
+    const consent = { ChoKhachDongY: 'Chờ khách đồng ý', ChoXacNhanCoc: 'Chờ xác nhận tiền cọc', SanSangCapMa: 'Đủ điều kiện cấp mã' }[contract?.tinhTrangDongThuan];
+    if (contractActor && row.hopDongTrangThai === 'ChoNhanPhong') {
+      const cid = Number(row.hopDongId);
+      actions += `<button type="button" class="btn btn-secondary" data-rental="terms" data-id="${cid}">Gửi lại điều khoản</button>`;
+      if (Number(contract?.tienCoc) > 0 && !contract.cocDaThu) actions += `<button type="button" class="btn btn-secondary" data-rental="deposit" data-id="${cid}">Ghi nhận cọc đã thu</button>`;
+      actions += `<button type="button" class="btn btn-secondary" data-rental="code" data-id="${cid}"${contract?.tinhTrangDongThuan === 'SanSangCapMa' ? '' : ' disabled'}>Cấp QR / PIN</button>`;
+    }
+    return `<tr><td>${esc(row.hoTen)}<br>${esc(row.soDienThoai)}${row.email ? `<br><span style="overflow-wrap:anywhere">${esc(row.email)}</span>` : ''} · ${esc(row.tenKhu)} / ${esc(row.soPhong)}<br>${esc(row.soNguoi ?? 1)} người dự kiến</td><td>${esc(fmtDate(row.thoiGian))}</td><td>${esc(consent || stage(row))}${row.nhanVienTen ? `<br>Phụ trách: ${esc(row.nhanVienTen)}` : ''}${contract?.phienBanDieuKhoan ? `<br>Điều khoản v${esc(contract.phienBanDieuKhoan)}` : ''}</td><td>${actions || '—'}</td></tr>`;
       }
-      host.innerHTML = `<p role="status">${esc(message)}</p><button type="button" class="btn btn-secondary" data-rental="refresh">Thử lại</button>`;
-    } finally { busy = false; }
+    });
   }
 
   async function assignViewing(lichId) {
@@ -257,6 +262,6 @@
     } catch (error) { toast(error.message, 'err'); }
     finally { button.disabled = false; }
   });
-  document.addEventListener('DOMContentLoaded', () => { load(); startAutoRefresh(load, 30000); });
+  document.addEventListener('DOMContentLoaded', load);
   window.RentalWorkflow = { load, create, renew, stage };
 })();

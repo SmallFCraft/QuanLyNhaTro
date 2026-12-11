@@ -7,7 +7,7 @@ const { runInNewContext } = require('node:vm');
 const source = readFileSync(join(__dirname, '..', 'chutro', 'js', 'hop_dong.js'), 'utf8');
 const contract = { id: 9, soPhong: 'P101', representativeName: 'Khách A', trangThai: 'HieuLuc', ngayBatDau: '2026-01-01', ngayKetThuc: '2099-01-01', giaThue: 2500000, tienCoc: 5000000 };
 
-function screen(contracts = []) {
+function screen(contracts = [], summary = null) {
   const elements = new Map();
   let selected = null;
   const get = id => {
@@ -57,10 +57,55 @@ function screen(contracts = []) {
   const { toast, openModal } = ctx;
   runInNewContext(readFileSync(join(__dirname, '..', 'shared', 'js', 'ui.js'), 'utf8'), ctx);
   Object.assign(ctx, { toast, openModal });
+  let table;
+  ctx.window.AppTables = {
+    get: () => table,
+    bind() {},
+    rows(body, options) {
+      const reload = async () => {
+        const old = selected?.dataset.id;
+        const params = { table: true, draw: 1, start: 0, length: 25, ...options.filters() };
+        let result = await ctx.window.bridge.call(options.action, params);
+        if (Array.isArray(result)) {
+          let data = result;
+          if (params.trangThai) data = data.filter(c => c.trangThai === params.trangThai);
+          if (params.search) data = data.filter(c => `${c.soPhong} ${c.representativeName} ${c.ghiChu || ''}`.toLowerCase().includes(params.search.toLowerCase()));
+          result = { data: data.slice(0, 25), recordsTotal: result.length, recordsFiltered: data.length,
+            summary: summary || { total: result.length, active: result.filter(c => c.trangThai === 'HieuLuc').length, pending: 0, closed: 0, expiring: 0, deposit: 5000000 } };
+        }
+        options.onData(result);
+        body.innerHTML = result.data.map(options.row).join('') || (result.recordsTotal ? options.language.zeroRecords : options.language.emptyTable);
+        selected = result.data.some(c => String(c.id) === old) ? { dataset: { id: old } } : null;
+        options.onDraw();
+      };
+      table = { refresh: reload, reload };
+      table.ready = reload();
+      return table;
+    }
+  };
   runInNewContext(source, ctx);
+  const load = ctx.loadContracts;
+  ctx.loadContracts = async () => { await load(); await table?.ready; };
   const select = id => { selected = { dataset: { id: String(id) } }; ctx.updateContractFoot(); };
   return { ctx, get, select, calls, notices, modals };
 }
+
+test('Hợp đồng tải trang SQL và dùng KPI toàn bộ dữ liệu, giữ bộ lọc khi làm mới', async () => {
+  const { ctx, get, calls } = screen([contract], { total: 81, active: 60, pending: 10, closed: 11, expiring: 7, deposit: 90000000 });
+  await ctx.loadContracts();
+  assert.equal(calls[0].data.table, true);
+  assert.equal(calls[0].data.length, 25);
+  assert.match(get('active').textContent, /60.*81 HĐ/);
+  assert.match(get('deposit').textContent, /90.000.000/);
+  assert.match(get('contract-filter').textContent, /Chờ nhận phòng \(10\)/);
+  get('contract-filter').value = 'HieuLuc';
+  get('contract-search').value = 'P101';
+  await ctx.renderContracts();
+  assert.equal(calls.at(-1).data.trangThai, 'HieuLuc');
+  assert.equal(calls.at(-1).data.search, 'P101');
+  await ctx.loadContracts();
+  assert.equal(get('contract-filter').value, 'HieuLuc');
+});
 
 test('Danh sách trống hướng dẫn lập hợp đồng và ẩn thao tác chọn dòng', async () => {
   const { ctx, get } = screen();
@@ -92,7 +137,7 @@ test('Lọc không khớp không bị nhầm với chưa có dữ liệu và xó
   await ctx.loadContracts();
   select(9);
   get('contract-search').value = 'không khớp';
-  ctx.renderContracts();
+  await ctx.renderContracts();
   assert.match(get('hop_dong-body').textContent, /Không có hợp đồng phù hợp/);
   assert.equal(get('contract-actions').hidden, true);
   assert.match(get('contract-foot').textContent, /Chưa chọn hợp đồng/);
@@ -134,7 +179,7 @@ test('Form phụ lục cũ không lưu khi hợp đồng đã bị lọc khỏi 
   ctx.themNguoiOChung();
   const form = modals.at(-1);
   get('contract-search').value = 'không khớp';
-  ctx.renderContracts();
+  await ctx.renderContracts();
   await assert.rejects(form.onSubmit({ hoTen: 'Nguoi moi' }), /Hợp đồng đã thay đổi/);
   assert.equal(calls.some(call => call.action === 'PHU_LUC_CAP_NHAT'), false);
 });

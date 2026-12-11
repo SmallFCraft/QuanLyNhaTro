@@ -5,7 +5,7 @@ const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const source = readFileSync(join(__dirname, '../letan/main.js'), 'utf8');
 function reception(rows, staff = []) {
-  const elements = Object.fromEntries(['ltab-lich', 'cnt-lich'].map(id => [id, { innerHTML: '', textContent: '' }]));
+  const elements = Object.fromEntries(['ltab-lich', 'cnt-lich'].map(id => [id, { innerHTML: '', textContent: '', querySelector() { return this; }, querySelectorAll: () => [] }]));
   const calls = [];
   let modal;
   const ctx = { document: { getElementById: id => elements[id], addEventListener() {}, querySelectorAll: () => [] },
@@ -15,6 +15,7 @@ function reception(rows, staff = []) {
       if (action === 'LICH_KIEM_TRA_NHAN_VIEN') return staff;
     } } },
     esc: v => String(v ?? ''), toast() {}, openModal: options => { modal = options; } };
+  ctx.window.AppTables = require('./reception-schedule-harness.cjs')(ctx);
   runInNewContext(source, ctx);
   return { ctx, elements, calls, modal: () => modal };
 }
@@ -24,7 +25,7 @@ test('Lễ tân chỉ duyệt và theo dõi, không phân công hay thực hiệ
     { id: 2, datLichId: 20, trangThai: 'DangLam' },
   ], [{ id: 4, hoTen: 'Nhân viên mẫu' }]);
   await ctx.napLich();
-  ctx.locLich('tong');
+  await ctx.locLich('tong');
   const html = elements['ltab-lich'].innerHTML;
   assert.doesNotMatch(html, /onclick="(?:nhanViec|hoanThanhViec|doiNhanVien)\(/);
   assert.match(html, /Chờ quản lý phân công/);
@@ -51,10 +52,10 @@ test('Bộ lọc mặc định không lẫn lịch đã duyệt, bị từ chố
   assert.match(html(), /chuyenThue\(40\)/);
   assert.match(html(), /Đã gặp khách/);
   assert.doesNotMatch(html(), /nhanViec\(2\)|Khách đổi giờ|doiChieu\(60\)/);
-  ctx.locLich('DaDuyet');
+  await ctx.locLich('DaDuyet');
   assert.match(html(), /Chờ quản lý phân công/);
   assert.doesNotMatch(html(), /duyetLich\(1\)|hoanThanhViec\(3\)/);
-  ctx.locLich('tong');
+  await ctx.locLich('tong');
   assert.match(html(), /Khách đổi giờ/);
   assert.match(html(), /Đã chuyển quản lý/);
   assert.match(html(), /doiChieu\(60\)/);
@@ -81,7 +82,7 @@ test('Lịch đã chuyển quản lý không còn nút từ chối hay ghi kết
 });
 
 test('Nhân viên thấy từng lịch được giao và nhận/hoàn thành bằng ID lịch', async () => {
-  const elements = Object.fromEntries(['ntab-viec', 'cnt-viec'].map(id => [id, { innerHTML: '', textContent: '' }]));
+  const elements = Object.fromEntries(['ntab-viec', 'cnt-viec'].map(id => [id, { innerHTML: '', textContent: '', querySelector() { return this; }, querySelectorAll: () => [] }]));
   const calls = []; let modal;
   const ctx = { document: { getElementById: id => elements[id], addEventListener() {} },
     window: { bridge: { call: async (action, data) => { calls.push({ action, data });
@@ -89,6 +90,7 @@ test('Nhân viên thấy từng lịch được giao và nhận/hoàn thành b�
         { id: 7, phongId: 1, datLichId: 70, hoTen: 'Khách A', trangThai: 'DaDuyet', tenKhu: 'A', soPhong: '101' },
         { id: 8, phongId: 1, datLichId: 80, hoTen: 'Khách B', trangThai: 'DangLam', tenKhu: 'A', soPhong: '101' }];
     } } }, esc: String, fmtDate: String, toast() {}, openModal: value => { modal = value; } };
+  ctx.window.AppTables = require('./incident-table-harness.cjs')(ctx);
   runInNewContext(readFileSync(join(__dirname, '../nhanvien/main.js'), 'utf8'), ctx);
   await ctx.napViec();
   assert.match(elements['ntab-viec'].innerHTML, /Khách A[\s\S]*nhanViec\(7, this\)[\s\S]*Khách B[\s\S]*hoanThanhViec\(8\)/);
@@ -110,8 +112,11 @@ test('Quản lý phân công lịch đã duyệt, không lấy hợp đồng tà
       if (action === 'LICH_KIEM_TRA_NHAN_VIEN') return [{ id: 4, hoTen: 'Nhân viên A' }, { id: 5, hoTen: 'Nhân viên B' }];
       return [];
     } } }, esc: String, fmtDate: String, toast() {}, openModal: value => { modal = value; } };
+  const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
   runInNewContext(readFileSync(join(__dirname, '../shared/js/rental-workflow.js'), 'utf8'), ctx);
   await ctx.window.RentalWorkflow.load();
+    await ctx.window.AppTables.get(rentalBody)?.ready;
   assert.match(host.innerHTML, /data-rental="assign" data-id="7"/);
   assert.match(host.innerHTML, /Nhân viên A/);
   const button = { dataset: { rental: 'assign', id: '7' }, disabled: false };

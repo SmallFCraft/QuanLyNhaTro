@@ -30,7 +30,14 @@ async function dashboard(data, start = true) {
   let refresh;
   const ctx = {
     setInterval: () => 0, setTimeout,
-    window: { bridge: { call: async action => { if (!(action in data)) throw new Error('không có action ' + action); return data[action]; } } },
+    window: { bridge: { call: async (action, params = {}) => {
+      if (!(action in data)) throw new Error('không có action ' + action);
+      if (!params.table) return data[action];
+      let rows = data[action];
+      if (action === 'DE_XUAT_LAY_TAT_CA') rows = rows.filter(r => r.trangThai === 'ChoDuyet').sort((a, b) => b.taoLuc.localeCompare(a.taoLuc));
+      if (action === 'HOP_DONG_LAY_TAT_CA') rows = rows.filter(r => r.contract.trangThai === 'HieuLuc' && r.contract.ngayKetThuc >= isoIn(0) && r.contract.ngayKetThuc <= isoIn(30)).sort((a, b) => a.contract.ngayKetThuc.localeCompare(b.contract.ngayKetThuc));
+      return { data: rows.slice(0, params.length), summary: { pending: rows.length } };
+    } } },
     document: {
       getElementById: id => (nodes.has(id) ? nodes.get(id) : nodes.set(id, el()).get(id)),
       querySelector: () => null, querySelectorAll: () => [],

@@ -33,6 +33,41 @@ public class SessionPushTests
         JsonSerializer.SerializeToElement(response.Data, JsonDefaults.Options).GetProperty("token").GetString()!;
 
     [TestMethod]
+    public async Task TableChangePush_UsesOnlyTopicsAndRevisionAndKeepsPendingRequestCorrelated()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var client = new TcpClientTransport("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port);
+        var pushed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pushCount = 0;
+        client.DataChanged += json => { Interlocked.Increment(ref pushCount); pushed.TrySetResult(json); };
+        var request = client.SendAsync("PING", "active");
+        using var peer = await listener.AcceptTcpClientAsync().WaitAsync(Timeout);
+        using var reader = new StreamReader(peer.GetStream(), Encoding.UTF8);
+        var packet = JsonDefaults.Deserialize<RequestPacket>((await reader.ReadLineAsync().WaitAsync(Timeout))!)!;
+        var notification = new { requestId = "", eventType = "dataChanged", topics = new[] { "tenants" }, revision = 7, extra = "must not be forwarded" };
+        var invalid = new object[]
+        {
+            new { requestId = packet.RequestId, eventType = "dataChanged", topics = new[] { "tenants" }, revision = 1 },
+            new { requestId = "", eventType = "dataChanged", topics = new[] { "unknown" }, revision = 1 },
+            new { requestId = "", eventType = "dataChanged", topics = Array.Empty<string>(), revision = 1 },
+            new { requestId = "", eventType = "dataChanged", topics = new[] { "tenants" }, revision = 0 },
+            new { requestId = "", eventType = "dataChanged", topics = new[] { "tenants" }, revision = "invalid" }
+        };
+        var reply = ResponsePacket.Ok(packet.RequestId, message: "pong");
+        var lines = invalid.Select(x => JsonDefaults.Serialize(x)).Append(JsonDefaults.Serialize(notification)).Append(JsonDefaults.Serialize(reply));
+        await peer.GetStream().WriteAsync(Encoding.UTF8.GetBytes(string.Join("\n", lines) + "\n"));
+        using var change = JsonDocument.Parse(await pushed.Task.WaitAsync(Timeout));
+        Assert.AreEqual("dataChanged", change.RootElement.GetProperty("eventType").GetString());
+        CollectionAssert.AreEqual(new[] { "tenants" }, change.RootElement.GetProperty("topics").EnumerateArray().Select(x => x.GetString()).ToArray());
+        Assert.AreEqual(7L, change.RootElement.GetProperty("revision").GetInt64());
+        Assert.AreEqual("pong", (await request.WaitAsync(Timeout)).Message);
+        Assert.AreEqual(1, Volatile.Read(ref pushCount));
+        Assert.AreEqual(4, change.RootElement.EnumerateObject().Count());
+        Assert.IsFalse(change.RootElement.TryGetProperty("extra", out _));
+    }
+
+    [TestMethod]
     public async Task Replacement_NotifiesIdleOldClient_WithoutAffectingOtherOrNewSession()
     {
         var sessions = new SessionStore();

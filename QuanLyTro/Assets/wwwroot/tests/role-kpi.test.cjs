@@ -16,7 +16,7 @@ test('bốn vai trò dùng chung thẻ KPI có icon', () => {
 for (const role of ['letan', 'nhanvien']) test(`${role}: KPI lấy số từ lịch và sự cố, lỗi xóa số cũ`, async () => {
   const nodes = new Map();
   const get = id => {
-    if (!nodes.has(id)) nodes.set(id, { textContent: '—', innerHTML: '', addEventListener() {} });
+    if (!nodes.has(id)) nodes.set(id, { textContent: '—', innerHTML: '', addEventListener() {}, querySelector() { return this; }, querySelectorAll: () => [] });
     return nodes.get(id);
   };
   let fail = false;
@@ -30,6 +30,7 @@ for (const role of ['letan', 'nhanvien']) test(`${role}: KPI lấy số từ l�
     } } },
     esc: x => String(x ?? ''), fmtDate: () => '', toast() {},
   };
+  ctx.window.AppTables = require(role === 'letan' ? './reception-schedule-harness.cjs' : './incident-table-harness.cjs')(ctx);
   runInNewContext(read(`${role}/main.js`), ctx);
   await ctx[role === 'letan' ? 'napLich' : 'napViec']();
   await ctx.napSuCo();

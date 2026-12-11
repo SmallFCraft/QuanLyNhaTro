@@ -35,14 +35,14 @@ const allTenants = () => rooms.flatMap(r => r.tenants.map(t => ({
 // Máy chủ giả lập hợp đồng KHACH_THUE_LAY_TRANG: lọc và cắt trang trước khi trả về.
 function tenantPage(data) {
   let rows = allTenants().filter(t => data.loai === 'daThue' ? t.phongId != null : t.phongId == null);
-  if (data.phongId) rows = rows.filter(t => t.phongId === data.phongId);
+  if (data.phongId !== undefined) rows = rows.filter(t => data.phongId === 0 ? t.phongId == null : t.phongId === data.phongId);
   if (data.tamTru !== undefined) rows = rows.filter(t => !!t.daDangKyTamTru === data.tamTru);
-  if (data.keyword) {
-    const kw = String(data.keyword).toLowerCase();
+  if (data.search || data.keyword) {
+    const kw = String(data.search || data.keyword).toLowerCase();
     rows = rows.filter(t => [t.hoTen, t.cccd, t.soDienThoai].some(v => String(v).toLowerCase().startsWith(kw)));
   }
-  const start = (data.page - 1) * data.pageSize;
-  return { page: data.page, pageSize: data.pageSize, total: rows.length, rows: rows.slice(start, start + data.pageSize) };
+  const start = data.start ?? (data.page - 1) * data.pageSize;
+  return { page: data.page, pageSize: data.pageSize, total: rows.length, rows: rows.slice(start, start + (data.length || data.pageSize)) };
 }
 
 async function screen({ pageFails = false, confirm = true } = {}) {
@@ -86,9 +86,12 @@ async function screen({ pageFails = false, confirm = true } = {}) {
           : '<span class="tag warn">Cần kiểm tra hợp đồng</span>',
     setTimeout: fn => { timer = fn; return 1; }, clearTimeout: () => { timer = null; },
   };
+  ctx.window.AppTables = require('./account-table-harness.cjs')(ctx);
   runInNewContext(js, ctx);
   await ctx.loadAccounts();
+  await ctx.window.AppTables.get(els['account-body'])?.ready;
   await ctx.loadTenants();
+  await new Promise(resolve => setImmediate(resolve));
   const ids = body => [...body.innerHTML.matchAll(/<tr data-id="(\d+)"/g)].map(m => Number(m[1])).sort((a, b) => a - b);
   return { ctx, els, calls, toasts, modals, confirms,
     async search(q) { els['tenant-search'].value = q; ctx.timKiemNguoiThue(q); if (timer) await timer(); },
@@ -115,7 +118,7 @@ test('Chủ trọ gộp ba bảng: Staff, Đã thuê (có phòng) và Chưa thu�
 
   const s = await screen();
   // Mỗi bảng đọc một trang từ máy chủ, không tự quét toàn bộ hồ sơ về máy.
-  assert.ok(s.calls.some(c => c.action === 'KHACH_THUE_LAY_TRANG' && c.data.loai === 'daThue' && c.data.page === 1));
+  assert.ok(s.calls.some(c => c.action === 'KHACH_THUE_LAY_TRANG' && c.data.loai === 'daThue' && c.data.table && c.data.length === 25));
   assert.ok(s.calls.some(c => c.action === 'KHACH_THUE_LAY_TRANG' && c.data.loai === 'chuaThue'));
   assert.deepEqual(s.shown(), { active: [1, 2, 4, 6, 7], pending: [5] });
   assert.equal(s.els['tenant-active-count'].textContent, '5');
@@ -201,7 +204,13 @@ test('Thao tác từng dòng chỉ hiện đúng khả năng của hồ sơ', as
 
 test('Trạng thái khóa của khách thuê đi kèm trang hồ sơ và có nút mở khóa', async () => {
   const s = await screen();
-  runInNewContext('_tenantRows.active = _tenantRows.active.map(t => t.id === 1 ? { ...t, biKhoa: true, lyDoKhoa: "Nợ tiền" } : t); renderTenantRows();', s.ctx);
+  const call = s.ctx.window.bridge.call;
+  s.ctx.window.bridge.call = async (action, data) => {
+    const result = await call(action, data);
+    if (action === 'KHACH_THUE_LAY_TRANG') result.rows = result.rows.map(t => t.id === 1 ? { ...t, biKhoa: true, lyDoKhoa: 'Nợ tiền' } : t);
+    return result;
+  };
+  await s.ctx.reloadTenantTables();
   const row = s.row(1);
   assert.match(row, /Đã khóa/);
   assert.match(row, /Nợ tiền/);
@@ -217,7 +226,7 @@ test('Khóa và mở khóa dùng chung một luồng cho nhân viên và ngườ
   await lock.onSubmit({ lyDoKhoa: 'Nghỉ việc' });
   assert.deepEqual(s.calls.find(c => c.action === 'TAI_KHOAN_KHOA').data, { tenDangNhap: 'owner', lyDo: 'Nghỉ việc' });
 
-  runInNewContext('_tenantRows.active = _tenantRows.active.map(t => t.id === 1 ? { ...t, biKhoa: true } : t); renderTenantRows();', s.ctx);
+  runInNewContext('_tenantRows.active = _tenantRows.active.map(t => t.id === 1 ? { ...t, biKhoa: true } : t);', s.ctx);
   await s.ctx.unlockAccount(1);
   assert.match(s.confirms.at(-1), /Mở khóa tài khoản của An Một/);
   assert.deepEqual(s.calls.find(c => c.action === 'TAI_KHOAN_MO_KHOA').data, { tenDangNhap: 'u1' });
@@ -243,7 +252,7 @@ test('Tải lại gửi đúng bộ lọc đang chọn xuống máy chủ', asyn
   await s.ctx.loadTenants();
   const pageCalls = s.calls.filter(c => c.action === 'KHACH_THUE_LAY_TRANG');
   assert.ok(pageCalls.length >= 2);
-  assert.ok(pageCalls.every(c => c.data.keyword === 'An' && c.data.page === 1));
+  assert.ok(pageCalls.every(c => c.data.search === 'An' && c.data.start === 0));
 });
 
 test('Nút hồ sơ và mở khóa có SVG hiển thị độc lập với font biểu tượng', async () => {
@@ -263,7 +272,8 @@ test('Tải tài khoản lỗi thì báo lỗi ở bảng Staff nhưng hồ sơ 
     return call(action, data);
   };
   await s.ctx.loadAccounts();
-  assert.match(s.els['account-body'].innerHTML, /Không tải được tài khoản/);
+  assert.equal(s.els['account-body'].tableError, 'Mất kết nối');
+  assert.match(s.els['account-body'].innerHTML, /Chủ trọ/, 'lỗi không xóa dữ liệu lần tải trước');
   assert.deepEqual(s.shown(), { active: [1, 2, 4, 6, 7], pending: [5] }, 'bảng người thuê giữ nguyên khi tài khoản lỗi');
   assert.match(s.row(1), /Hoạt động/, 'trạng thái khóa đi kèm trang hồ sơ, không phụ thuộc bảng Staff');
   s.ctx.window.bridge.call = call;
@@ -279,12 +289,11 @@ test('Tải người thuê lỗi thì báo lỗi và không bị ghi đè thành
     return call(action, data);
   };
   await s.ctx.loadTenants();
-  assert.match(s.els['tenant-active-body'].innerHTML, /Không tải được người thuê/);
-  assert.match(s.els['tenant-pending-body'].innerHTML, /Không tải được người thuê/);
-  assert.match(s.toasts.at(-1).message, /Mất kết nối/);
+  assert.equal(s.els['tenant-active-body'].tableError, 'Mất kết nối');
+  assert.equal(s.els['tenant-pending-body'].tableError, 'Mất kết nối');
+  assert.deepEqual(s.shown(), { active: [1, 2, 4, 6, 7], pending: [5] });
   s.ctx.window.bridge.call = call;
-  s.ctx.renderTenantRows();
-  assert.match(s.els['tenant-active-body'].innerHTML, /Không tải được người thuê/, 'lần tải lỗi không được thay bằng bảng rỗng');
+  assert.equal(s.els['tenant-active-body'].tableError, 'Mất kết nối');
   await s.ctx.loadTenants();
   assert.deepEqual(s.shown(), { active: [1, 2, 4, 6, 7], pending: [5] });
 });

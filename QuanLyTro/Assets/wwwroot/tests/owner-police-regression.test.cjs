@@ -38,10 +38,10 @@ test('Kỳ cước dùng input tháng gốc và mặc định là tháng hiện 
     const ctx = {
       document: {
         addEventListener(type, callback) { if (type === 'DOMContentLoaded') initialize = callback; },
-        getElementById: id => els[id] ??= { addEventListener() {} },
+        getElementById: id => els[id] ??= { addEventListener() {}, querySelector: () => null },
         querySelectorAll: () => [],
       },
-      window: { location: { search: '' }, bridge: { call: async () => [] } },
+      window: { location: { search: '' }, bridge: { call: async () => [] }, AppTables: { get: () => null, rows() {} } },
       URLSearchParams, startAutoRefresh() {},
     };
     runInNewContext(staffJs, ctx);
@@ -58,6 +58,16 @@ function loadResidence({ status = 'all', room = '', cache }) {
   };
   const ctx = {
     cache,
+    window: { bridge: { call: async () => cache }, AppTables: {
+      get: () => null, bind() {}, rows: (_, options) => {
+        const filters = options.filters();
+        const list = cache.filter(t => (!filters.room || t.soPhong === filters.room) &&
+          (filters.tamTru == null || t.daDangKyTamTru === filters.tamTru));
+        body.innerHTML = list.map(options.row).join('') || 'Không có bản ghi';
+        foot.textContent = `Tổng: ${list.length} bản ghi`;
+        return {};
+      }
+    } },
     document: {
       addEventListener() {},
       getElementById: id => els[id] ?? null,

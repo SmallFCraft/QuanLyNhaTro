@@ -16,6 +16,10 @@ function invoice(role, allowed) {
       if (action === 'HOA_DON_LAY_TAT_CA') return [{ id: 7, soPhong: 'A1', trangThai: 'ChuaThu' }, { id: 8, soPhong: 'A2', trangThai: 'DaThu', phuongThucThu: 'ChuyenKhoan' }];
       return [];
     } } }, esc: s => String(s ?? ''), fmtMoney: String, toast() {}, toBillingMonth: () => '2026-12', confirmDialog: async () => true };
+  ctx.window.AppTables = { get: () => null, bind() {}, rows: (body, options) => {
+    options.load({ ...options.filters(), table: true, start: 0, length: 25 }).then(rows => { body.innerHTML = rows.map(options.row).join(''); });
+    return {};
+  } };
   runInNewContext(read('chutro/js/hoa_don.js'), ctx);
   return { ctx, get, calls };
 }
@@ -31,6 +35,7 @@ test('Nhân viên không có nút thu tiền và gọi trực tiếp không gử
 test('Lễ tân thu tiền mặt và thấy chuyển khoản do đối soát xác nhận', async () => {
   const { ctx, get, calls } = invoice('LeTan', true);
   await ctx.loadInvoices();
+  await new Promise(setImmediate);
   assert.match(get('hoa_don-body').innerHTML, /Thu tiền mặt/);
   assert.match(get('hoa_don-body').innerHTML, /Chuyển khoản/);
   await ctx.payInvoice(7);
@@ -74,13 +79,16 @@ test('Lễ tân mở chuyển khoản đúng hóa đơn, không xác nhận đã
 test('Gia hạn tại Quản lý kiểm tra ủy quyền và gửi ngày mới', async () => {
   let form;
   const calls = [];
-  const ctx = { document: { getElementById: () => ({ dataset: { role: 'QuanLy' } }), addEventListener() {} },
+  const host = { dataset: { role: 'QuanLy' }, innerHTML: '' };
+  const ctx = { document: { getElementById: () => host, addEventListener() {} },
     window: { bridge: { call: async (action, data) => {
       calls.push({ action, data });
       if (action === 'KHU_TRO_UY_QUYEN_CUA_TOI') return { duocUyQuyen: true };
       if (action === 'HOP_DONG_LAY_TAT_CA') return [{ id: 4, trangThai: 'HieuLuc', ngayKetThuc: '2027-01-01' }];
       return [];
     } } }, openModal: value => { form = value; }, toast() {} };
+  const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
   runInNewContext(read('shared/js/rental-workflow.js'), ctx);
   await ctx.window.RentalWorkflow.renew(4);
   await assert.rejects(form.onSubmit({ newEndDate: '2026-01-01' }), /sau/);
@@ -98,6 +106,8 @@ test('Quản lý có ủy quyền được mở biểu mẫu hợp đồng', asy
     if (action === 'PHONG_LAY_TAT_CA') return [{ id: 2, soNguoiToiDa: 2 }];
     return [];
   } } }, openModal: value => { modal = value; } };
+  const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
   runInNewContext(read('shared/js/rental-workflow.js'), ctx);
   await ctx.window.RentalWorkflow.create(1);
   assert.ok(modal);

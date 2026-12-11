@@ -16,7 +16,7 @@ async function ownerForm() {
     openModal: v => { modal = v; }, toast() {},
   };
   runInNewContext(read('chutro/js/hop_dong.js'), ctx);
-  await ctx.loadContracts();
+  runInNewContext('contractCache = [{ id: 7, trangThai: "HieuLuc", ngayKetThuc: "2099-12-31" }]', ctx);
   ctx.terminateContract(7);
   return { modal, calls };
 }
@@ -46,7 +46,7 @@ async function managerForm() {
   const ctx = {
     URLSearchParams,
     document: { addEventListener: (event, fn) => { if (event === 'DOMContentLoaded') ready = fn; }, getElementById: element, querySelector: () => null, querySelectorAll: () => [] },
-    window: { location: { search: '' }, bridge: { call: async (action, data) => {
+    window: { AppTables: { get: () => null, rows: () => ({}), bind() {} }, location: { search: '' }, bridge: { call: async (action, data) => {
       calls.push({ action, data: structuredClone(data) });
       if (action === 'HOP_DONG_LAY_TAT_CA') return [{ id: 7, soPhong: 'A7', tenNguoiDaiDien: '<Khách>', trangThai: 'HieuLuc' }, { id: 8, soPhong: 'A8', trangThai: 'ChamDut' }];
       return [];
@@ -102,7 +102,11 @@ test('Lịch sử lọc mã TraPhong nhưng hiển thị nhãn tiếng Việt', 
   let payload;
   const ctx = {
     document: { getElementById: id => els[id], querySelector: sel => sel.endsWith('tbody') ? body : null },
-    window: { bridge: { call: async (_, data) => { payload = data; return [{ hoTen: 'Khách A', soPhong: 'A7', loaiBienDong: 'TraPhong', ngayBienDong: '2026-12-01' }, { hoTen: 'Khách B', loaiBienDong: 'NhanPhong' }]; } } },
+    window: { AppTables: { get: () => null, bind() {}, rows: (_, options) => {
+      payload = options.filters();
+      body.innerHTML = options.row({ hoTen: 'Khách A', soPhong: 'A7', loaiBienDong: 'TraPhong', ngayBienDong: '2026-12-01' });
+      return {};
+    } } },
     esc: s => String(s ?? ''), fmtDateOnly: s => s,
   };
   runInNewContext(read('congan/js/history.js'), ctx);

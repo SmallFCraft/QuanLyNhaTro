@@ -2,7 +2,6 @@ let _currentTab = 'nhat_ky';
 let adminSetupRequired = false;
 let adminServerReady = false;
 let adminAccounts = [];
-let adminAccountPage = 1;
 const adminEl = id => document.getElementById(id);
 
 async function checkAdminStatus() {
@@ -55,16 +54,19 @@ async function selectAdminPane(pane) {
 }
 
 async function loadAdminAccounts() {
-  try {
-    const data = await window.bridge.call('TAI_KHOAN_LAY_TAT_CA', { page: adminAccountPage, pageSize: 50, keyword: adminEl('account-keyword').value.trim() });
-    adminAccounts = data.rows;
-    adminAccountPage = data.page;
-    adminEl('admin-accounts').innerHTML = adminAccounts.map(a => `<tr><td>${esc(a.tenDangNhap)}</td><td>${esc(a.hoTen)}</td><td>${esc(a.vaiTro)}</td><td>${a.biKhoa ? 'Đã khóa' : 'Hoạt động'}</td><td><button class="btn btn-outline btn-sm" data-account-edit="${a.id}">Sửa</button>${['Administrator', 'ChuTro'].includes(a.vaiTro) ? '' : `<button class="btn btn-outline btn-sm" data-account-reset="${a.id}">Đặt lại mật khẩu</button><button class="btn btn-outline btn-sm" data-account-lock="${a.id}">${a.biKhoa ? 'Mở khóa' : 'Khóa'}</button>`}</td></tr>`).join('') || '<tr><td colspan="5">Không có tài khoản.</td></tr>';
-    adminEl('account-page').textContent = `Trang ${data.page}/${Math.max(1, Math.ceil(data.total / 50))} · ${data.total} tài khoản`;
-    adminEl('account-prev').disabled = data.page <= 1;
-    adminEl('account-next').disabled = data.page * 50 >= data.total;
-    adminEl('account-error').textContent = '';
-  } catch (error) { adminEl('account-error').textContent = error.message; }
+  const body = adminEl('admin-accounts');
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.refresh(true);
+  const handle = window.AppTables.rows(body, {
+    action: 'TAI_KHOAN_LAY_TAT_CA', topics: ['accounts', 'permissions'], search: false,
+    keys: ['tenDangNhap', 'hoTen', 'vaiTro', 'biKhoa', ''],
+    filters: () => ({ search: adminEl('account-keyword').value.trim().slice(0, 100) }),
+    row: a => `<tr><td>${esc(a.tenDangNhap)}</td><td>${esc(a.hoTen)}</td><td>${esc(a.tenVaiTro || a.vaiTro)}</td><td>${a.biKhoa ? 'Đã khóa' : 'Hoạt động'}</td><td><button class="btn btn-outline btn-sm" data-account-edit="${a.id}">Sửa</button>${['Administrator', 'ChuTro'].includes(a.vaiTro) ? '' : `<button class="btn btn-outline btn-sm" data-account-reset="${a.id}">Đặt lại mật khẩu</button><button class="btn btn-outline btn-sm" data-account-lock="${a.id}">${a.biKhoa ? 'Mở khóa' : 'Khóa'}</button>`}</td></tr>`,
+    onData: result => { adminAccounts = result.data; adminEl('account-error').textContent = ''; },
+    onError: error => { adminEl('account-error').textContent = error.message; },
+    language: { emptyTable: 'Không có tài khoản.' }
+  });
+  window.AppTables.bind(handle, ['#account-keyword']);
 }
 
 function adminAccountForm(account) {
@@ -128,6 +130,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       adminEl('workspace').hidden = adminEl('logout').hidden = true;
       adminEl('login-panel').hidden = false;
       adminEl('nhatKyBody').innerHTML = '';
+      window.AppTables.get(adminEl('admin-accounts'))?.destroy();
+      adminAccounts = [];
       adminEl('admin-accounts').innerHTML = '';
       _currentTab = '';
       _cauHinh = null;
@@ -139,9 +143,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('[data-pane]').forEach(button => button.addEventListener('click', () => selectAdminPane(button.dataset.pane)));
   adminEl('account-refresh').addEventListener('click', loadAdminAccounts);
   adminEl('account-create').addEventListener('click', () => adminAccountForm());
-  adminEl('account-keyword').addEventListener('change', () => { adminAccountPage = 1; loadAdminAccounts(); });
-  adminEl('account-prev').addEventListener('click', () => { adminAccountPage--; loadAdminAccounts(); });
-  adminEl('account-next').addEventListener('click', () => { adminAccountPage++; loadAdminAccounts(); });
   adminEl('admin-accounts').addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;

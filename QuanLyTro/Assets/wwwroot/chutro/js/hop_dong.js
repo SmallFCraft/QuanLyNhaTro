@@ -10,6 +10,8 @@ const EXPIRING_DAYS = 30;
 
 let contractCache = [];
 let contractFilter = 'All';
+let contractSummary = {};
+let contractCount = 0;
 
 function selectedContractId() {
   const sel = document.querySelector('#hop_dong-body tr.sel');
@@ -47,25 +49,45 @@ const flatten = item => {
 };
 
 async function loadContracts() {
-  try {
-    contractCache = (await window.bridge.call('HOP_DONG_LAY_TAT_CA', {}) || []).map(flatten);
-    buildContractFilter();
-    updateContractKpis();
-    renderContracts();
-  } catch (err) {
-    toast(err.message, 'err');
-  }
+  const body = document.getElementById('hop_dong-body');
+  if (!body) return;
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.refresh(true);
+  const handle = window.AppTables.rows(body, {
+    action: 'HOP_DONG_LAY_TAT_CA', topics: ['contracts', 'rooms', 'permissions'], search: false,
+    keys: ['soPhong', 'tenNguoiDaiDien', 'soNguoi', 'ngayBatDau', 'ngayKetThuc', 'ngayKetThuc', 'giaThue', 'tienCoc', 'trangThai'],
+    row: item => contractRow(flatten(item)),
+    filters: () => ({
+      search: (document.getElementById('contract-search')?.value || '').trim().slice(0, 100),
+      trangThai: ({ ChoNhanPhong: 'ChoNhanPhong', HieuLuc: 'HieuLuc', Closed: 'ChamDut' })[document.getElementById('contract-filter')?.value] || '',
+      sapHetHan: document.getElementById('contract-filter')?.value === 'Expiring' ? 'true' : ''
+    }),
+    language: {
+      emptyTable: '<b>Chưa có hợp đồng.</b><p>Chọn “Lập hợp đồng” để bắt đầu từ yêu cầu thuê đã xác nhận.</p>',
+      zeroRecords: '<b>Không có hợp đồng phù hợp.</b><p>Thử đổi trạng thái hoặc xóa từ khóa tìm kiếm.</p>'
+    },
+    onData: result => {
+      contractCache = result.data.map(flatten);
+      contractSummary = result.summary || {};
+      contractCount = result.recordsFiltered;
+      buildContractFilter();
+      updateContractKpis();
+    },
+    onDraw: updateContractFoot
+  });
+  window.AppTables.bind(handle, ['#contract-filter', '#contract-search']);
 }
 
 function buildContractFilter() {
   const sel = document.getElementById('contract-filter');
   if (!sel) return;
+  contractFilter = sel.value || 'All';
   const count = {
-    All: contractCache.length,
-    ChoNhanPhong: contractCache.filter(c => (c.trangThai ?? c.trang_thai) === 'ChoNhanPhong').length,
-    HieuLuc: contractCache.filter(c => (c.trangThai ?? c.trang_thai) === 'HieuLuc').length,
-    Expiring: contractCache.filter(isExpiring).length,
-    Closed: contractCache.filter(c => (c.trangThai ?? c.trang_thai) === 'ChamDut').length
+    All: contractSummary.total ?? 0,
+    ChoNhanPhong: contractSummary.pending ?? 0,
+    HieuLuc: contractSummary.active ?? 0,
+    Expiring: contractSummary.expiring ?? 0,
+    Closed: contractSummary.closed ?? 0
   };
   sel.innerHTML = [
     ['All', `Tất cả hợp đồng (${count.All})`],
@@ -74,40 +96,24 @@ function buildContractFilter() {
     ['Expiring', `Sắp hết hạn ≤ ${EXPIRING_DAYS} ngày (${count.Expiring})`],
     ['Closed', `Đã chấm dứt (${count.Closed})`]
   ].map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');
-  contractFilter = 'All';
-  sel.value = 'All';
-}
-
-function filteredContracts() {
-  const q = (document.getElementById('contract-search')?.value || '').trim().toLowerCase();
-  let rows = contractCache;
-  if (contractFilter === 'ChoNhanPhong') rows = rows.filter(c => (c.trangThai ?? c.trang_thai) === 'ChoNhanPhong');
-  else if (contractFilter === 'HieuLuc') rows = rows.filter(c => (c.trangThai ?? c.trang_thai) === 'HieuLuc');
-  else if (contractFilter === 'Expiring') rows = rows.filter(isExpiring);
-  else if (contractFilter === 'Closed') rows = rows.filter(c => (c.trangThai ?? c.trang_thai) === 'ChamDut');
-  if (q) rows = rows.filter(c =>
-    (c.soPhong || '').toLowerCase().includes(q) ||
-    (c.representativeName || '').toLowerCase().includes(q) ||
-    (c.ghiChu || c.ghi_chu || '').toLowerCase().includes(q));
-  return rows;
+  sel.value = contractFilter;
 }
 
 function updateContractKpis() {
   const vals = document.querySelectorAll('#tab-hop_dong .kpis .kpi .val');
   if (vals.length < 3) return;
-  const active = contractCache.filter(c => (c.trangThai ?? c.trang_thai) === 'HieuLuc');
-  const deposit = active.reduce((sum, c) => sum + Number(c.tienCoc || 0), 0);
-  vals[0].innerHTML = `${active.length} <span style="font-size:11px;font-weight:400;color:var(--muted)">/ ${contractCache.length} HĐ</span>`;
-  vals[1].innerHTML = `${String(contractCache.filter(isExpiring).length).padStart(2, '0')} <span style="font-size:11px;font-weight:400;color:var(--muted)">≤ ${EXPIRING_DAYS} ngày</span>`;
+  const active = contractSummary.active ?? 0;
+  const deposit = contractSummary.deposit ?? 0;
+  vals[0].innerHTML = `${active} <span style="font-size:11px;font-weight:400;color:var(--muted)">/ ${contractSummary.total ?? 0} HĐ</span>`;
+  vals[1].innerHTML = `${String(contractSummary.expiring ?? 0).padStart(2, '0')} <span style="font-size:11px;font-weight:400;color:var(--muted)">≤ ${EXPIRING_DAYS} ngày</span>`;
   vals[2].innerHTML = `${esc(fmtMoney(deposit))} <span style="font-size:11px;font-weight:400;color:var(--muted)">đ</span>`;
 }
 
 function renderContracts() {
-  const body = document.getElementById('hop_dong-body');
-  if (!body) return;
-  const rows = filteredContracts();
-  const selectedId = selectedContractId();
-  body.innerHTML = rows.map(c => {
+  return window.AppTables.get(document.getElementById('hop_dong-body'))?.reload();
+}
+
+function contractRow(c) {
     const stVal = c.trangThai ?? c.trang_thai;
     const left = stVal === 'HieuLuc' ? daysLeft(c) : null;
     const leftText = left === null ? '—' : left >= 0 ? `${left} ngày` : 'Quá hạn';
@@ -117,7 +123,7 @@ function renderContracts() {
     const label = stVal === 'ChoNhanPhong' ? ({ ChoKhachDongY: 'Chờ khách đồng ý', ChoXacNhanCoc: 'Chờ xác nhận tiền cọc', SanSangCapMa: 'Đủ điều kiện cấp mã' }[c.tinhTrangDongThuan] || st.label) : urgent ? 'Sắp hết hạn' : st.label;
     const extra = stVal === 'ChoNhanPhong' ? `<div class="muted" style="font-size:12px;margin-top:4px">Điều khoản v${esc(c.phienBanDieuKhoan ?? '—')}${c.phanHoi ? ` · ${esc(c.phanHoi)}` : ''}</div>` : '';
     return `
-      <tr data-id="${c.id}"${c.id === selectedId ? ' class="sel"' : ''} onclick="this.parentNode.querySelectorAll('tr').forEach(r=>r.classList.remove('sel'));this.classList.add('sel');updateContractFoot()">
+      <tr data-id="${c.id}" onclick="this.parentNode.querySelectorAll('tr').forEach(r=>r.classList.remove('sel'));this.classList.add('sel');updateContractFoot()">
         <td><button type="button" class="contract-select" aria-label="Chọn hợp đồng phòng ${esc(c.soPhong ?? c.phongId)}">${esc(c.soPhong ?? c.phongId)}</button></td>
         <td>${esc(c.representativeName ?? '—')}${extra}</td>
         <td class="num">${esc(c.soNguoi ?? 1)}</td>
@@ -128,10 +134,6 @@ function renderContracts() {
         <td class="num">${esc(fmtMoney(c.tienCoc))}</td>
         <td><span class="tag ${tag}">${esc(label)}</span></td>
       </tr>`;
-  }).join('') || `<tr><td colspan="9" class="contract-empty">${contractCache.length
-    ? '<b>Không có hợp đồng phù hợp.</b><p>Thử đổi trạng thái hoặc xóa từ khóa tìm kiếm.</p>'
-    : '<b>Chưa có hợp đồng.</b><p>Chọn “Lập hợp đồng” để bắt đầu từ yêu cầu thuê đã xác nhận.</p>'}</td></tr>`;
-  updateContractFoot();
 }
 
 function updateContractFoot() {
@@ -146,7 +148,7 @@ function updateContractFoot() {
     phuLucCache = null;
   }
   const foot = document.getElementById('contract-foot');
-  if (foot) foot.textContent = `${c ? `${c.soPhong ?? c.phongId} — ${c.representativeName}` : 'Chưa chọn hợp đồng — chọn một dòng để thao tác.'} · ${filteredContracts().length} hợp đồng`;
+  if (foot) foot.textContent = `${c ? `${c.soPhong ?? c.phongId} — ${c.representativeName}` : 'Chưa chọn hợp đồng — chọn một dòng để thao tác.'} · ${contractCount} hợp đồng`;
 }
 
 function findContract(id) {
@@ -348,13 +350,6 @@ function terminateContract(id) {
     }
   });
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('contract-filter')
-    ?.addEventListener('change', e => { contractFilter = e.target.value; renderContracts(); });
-  document.getElementById('contract-search')
-    ?.addEventListener('input', renderContracts);
-});
 
 // ---- Phụ lục hợp đồng: người ở chung (PHU_LUC_LAY / PHU_LUC_CAP_NHAT) ----
 let phuLucCache = null;   // PhuLucHopDongDto của hợp đồng đang chọn

@@ -22,7 +22,7 @@ test('Chủ trọ không giữ cột thao tác rỗng trong phòng, sự cố v�
   assert.equal((tenant.match(/<td\b/g) || []).length, 4);
   assert.match(tenant, /openTenantDocs\(1\)/);
   runInNewContext(read('chutro/js/su_co.js'), ctx);
-  runInNewContext('_incidents = [{ id: 1, trangThai: "Moi" }]; renderIncidents();', ctx);
-  assert.equal((body.innerHTML.match(/<td\b/g) || []).length, 7);
-  assert.doesNotMatch(body.innerHTML, /updateIncident\(/);
+  const incident = ctx.incidentRow({ id: 1, trangThai: 'Moi' }, false);
+  assert.equal((incident.match(/<td\b/g) || []).length, 7);
+  assert.doesNotMatch(incident, /updateIncident\(/);
 });

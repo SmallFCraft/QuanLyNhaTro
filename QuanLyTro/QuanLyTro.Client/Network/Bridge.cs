@@ -25,6 +25,7 @@ public sealed class TcpClientTransport : IDisposable
     // ponytail: giữ mọi token từng bị thay đến khi tắt app; dọn theo tuổi nếu client sống rất lâu.
     private readonly ConcurrentDictionary<string, byte> _replacedTokens = new(StringComparer.Ordinal);
     public event Action<string>? SessionReplaced;
+    public event Action<string>? DataChanged;
     public bool IsSessionReplaced(string token) => _replacedTokens.ContainsKey(token);
 
     public TcpClientTransport(string? host = null, int? port = null)
@@ -137,6 +138,20 @@ public sealed class TcpClientTransport : IDisposable
         if (bytes.Length == 0) return;
         try
         {
+            using var document = JsonDocument.Parse(bytes);
+            var root = document.RootElement;
+            if (root.TryGetProperty("eventType", out var eventType))
+            {
+                if (eventType.ValueKind == JsonValueKind.String && eventType.GetString() == "dataChanged" &&
+                    root.TryGetProperty("requestId", out var requestId) && requestId.ValueKind == JsonValueKind.String && requestId.GetString() == "" &&
+                    root.TryGetProperty("revision", out var revision) && revision.ValueKind == JsonValueKind.Number && revision.TryGetInt64(out var number) && number > 0 &&
+                    root.TryGetProperty("topics", out var topics) && topics.ValueKind == JsonValueKind.Array && topics.GetArrayLength() is > 0 and <= 16 &&
+                    topics.EnumerateArray().All(t => t.ValueKind == JsonValueKind.String && t.GetString() is
+                        "rooms" or "tenants" or "contracts" or "accounts" or "sites" or "proposals" or "incidents" or
+                        "bookings" or "tasks" or "invoices" or "residence" or "permissions" or "logs"))
+                    DataChanged?.Invoke(JsonDefaults.Serialize(new { requestId = "", eventType = "dataChanged", topics, revision = number }));
+                return;
+            }
             var resp = JsonSerializer.Deserialize<ResponsePacket>(bytes, JsonDefaults.Options);
             if (resp is { SessionInvalid: true, RequestId: "" } &&
                 resp.Data is JsonElement { ValueKind: JsonValueKind.String } data && data.GetString() is { Length: > 0 } token)

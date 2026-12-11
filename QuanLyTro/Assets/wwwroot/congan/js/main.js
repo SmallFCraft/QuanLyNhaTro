@@ -25,10 +25,9 @@ async function loadPoliceTab(tabKey) {
   try {
     if (tabKey === 'citizens' || tabKey === 'residence') {
       await ensurePoliceCache();
-      renderPoliceKpis();
       syncRoomDropdowns();
-      renderCitizens(policeCache);
-      renderResidence(policeCache);
+      if (tabKey === 'citizens') renderCitizens();
+      else renderResidence();
     }
     if (tabKey === 'history') {
       await ensurePoliceCache();
@@ -56,14 +55,8 @@ function renderPoliceError(message) {
 }
 
 async function ensurePoliceCache() {
-  if (policeCache && policeRoomsCache) return;
-  // Một request tra cứu cư trú trả cả hồ sơ người đại diện và người ở chung từ phụ lục hợp đồng hiệu lực.
-  const [phong, residents] = await Promise.all([
-    window.bridge.call('PHONG_LAY_TAT_CA', {}),
-    window.bridge.call('XUAT_HO_SO_TAM_TRU', {})
-  ]);
-  policeRoomsCache = phong || [];
-  policeCache = residents || [];
+  if (policeRoomsCache) return;
+  policeRoomsCache = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
 }
 
 /**
@@ -75,22 +68,23 @@ function policeContractLabel(status) {
   return ({ HieuLuc: 'Đang hiệu lực', ChoNhanPhong: 'Chờ nhận phòng', ChamDut: 'Đã chấm dứt' })[status] || 'Chưa có hợp đồng';
 }
 
-function renderPoliceKpis() {
+function renderPoliceKpis(summary) {
   const all = policeCache || [];
   const phong = policeRoomsCache || [];
-  const registered = all.filter(t => t.daDangKyTamTru).length;
-  const unregistered = all.length - registered;
-  const rate = all.length ? (registered * 100) / all.length : 0;
+  const total = summary?.total ?? all.length;
+  const registered = summary?.registered ?? all.filter(t => t.daDangKyTamTru).length;
+  const unregistered = total - registered;
+  const rate = total ? (registered * 100) / total : 0;
 
   const set = (id, text) => {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
   };
   set('kpi-rooms', phong.length);
-  set('kpi-tenants', all.length);
+  set('kpi-tenants', total);
   set('kpi-tenants-sub', `Trên ${phong.length} phòng`);
   set('kpi-registered', registered);
-  set('kpi-registered-sub', all.length ? `${rate.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%` : '—');
+  set('kpi-registered-sub', total ? `${rate.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%` : '—');
   set('kpi-unregistered', unregistered);
   set('cnt-residence', unregistered);
 }
@@ -101,7 +95,7 @@ function syncRoomDropdowns() {
   const opts = [
     '<option value="">Tất cả phòng</option>',
     ...phong.map(r => {
-      const residents = (policeCache || []).filter(t => String(t.soPhong) === String(r.soPhong)).length;
+      const residents = r.soNguoiHienTai ?? 0;
       return `<option value="${esc(r.soPhong)}">${esc(r.soPhong)} (${residents}/${r.soNguoiToiDa})</option>`;
     })
   ].join('');
@@ -130,9 +124,13 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ponytail: tự động làm mới toàn trang — thay nút sync tay. Reset cache buộc nạp lại từ server.
-  startAutoRefresh(() => {
-    policeCache = null;
-    policeRoomsCache = null;
+  startAutoRefresh(async () => {
+    const rooms = await window.bridge.call('PHONG_LAY_TAT_CA', {});
+    policeRoomsCache = rooms || [];
+    syncRoomDropdowns();
+    const body = document.querySelector(`#ptab-${_currentPTab} tbody`);
+    const handle = window.AppTables.get(body);
+    if (handle) return handle.refresh();
     return loadPoliceTab(_currentPTab);
   }, 30000);
 });

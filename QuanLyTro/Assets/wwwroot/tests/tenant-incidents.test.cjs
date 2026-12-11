@@ -51,6 +51,16 @@ function tenantScreen(reply) {
     } } },
     UIChrome: { openModal() {}, closeModal() {}, showToast: message => notices.push(message) },
   };
+  ctx.window.AppTables = { get: () => null, rows: (body, options) => {
+    const handle = { reload: async () => {
+      try {
+        const rows = await ctx.window.bridge.call(options.action, { table: true, start: 0, length: 25 });
+        body.innerHTML = rows.map(options.row).join('') || 'Bạn chưa gửi báo cáo sự cố nào.';
+      } catch (error) { body.innerHTML = `Không tải được ${error.message}, thử lại`; }
+    } };
+    handle.reload();
+    return handle;
+  } };
   runInNewContext(uiJs, ctx);
   runInNewContext(tenantJs, ctx);
   return { ctx, get, calls, notices, pane, elements };
@@ -64,7 +74,7 @@ test('Khách mở Sự cố đã gửi để xem trạng thái, kết quả và 
   const { ctx, get, calls, pane } = tenantScreen(() => [incident]);
   await ctx.switchTenantTab('incidents');
   assert.equal(pane.classList.active, true);
-  assert.deepEqual(calls, [{ action: 'SU_CO_LAY_THEO_KHU', data: {} }]);
+  assert.deepEqual(calls, [{ action: 'SU_CO_LAY_THEO_KHU', data: { table: true, start: 0, length: 25 } }]);
   const rendered = get('tenant-incidents-body').innerHTML;
   for (const text of ['T101', 'Cao', 'Đã xử lý', '2026-12-04 08:30', '2026-12-04 09:30', 'Đã thay &lt;vòi nước&gt;'])
     assert.ok(rendered.includes(text), text);

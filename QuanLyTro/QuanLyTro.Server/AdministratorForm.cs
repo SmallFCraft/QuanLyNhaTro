@@ -71,6 +71,7 @@ public sealed class AdministratorForm : Form
             _server = QuanLyTro.Server.Program.RunAsync(_stop.Token, (db, router) =>
             {
                 _router = router;
+                router.DataChanged += OnDataChanged;
                 _setup = new AdministratorSetup(db);
                 _ready.TrySetResult(true);
             });
@@ -83,7 +84,34 @@ public sealed class AdministratorForm : Form
             _ready.TrySetResult(false);
             if (!_closing) MessageBox.Show(this, $"Không khởi động được server hoặc giao diện quản trị. Kiểm tra WebView2 Runtime, cổng TCP và nhật ký tại {ServerLog.LogDirectory}.", Text);
         }
-        finally { _ready.TrySetResult(false); }
+        finally
+        {
+            if (_router is not null) _router.DataChanged -= OnDataChanged;
+            _ready.TrySetResult(false);
+        }
+    }
+
+    private void OnDataChanged(RequestRouter.TableChange change)
+    {
+        var token = Volatile.Read(ref _token);
+        if (token is not null && !_closing && IsHandleCreated)
+            _ = ForwardChangeAsync(token, change);
+    }
+
+    private async Task ForwardChangeAsync(string token, RequestRouter.TableChange change)
+    {
+        try
+        {
+            var payload = await _router!.ChangeForAsync(token, change, true);
+            if (payload is null || _closing || IsDisposed || !IsHandleCreated) return;
+            BeginInvoke(new Action(() =>
+            {
+                if (_closing || IsDisposed || token != _token || _web.CoreWebView2 is null ||
+                    _web.Source?.AbsoluteUri != Origin + "/administrator/index.html") return;
+                _web.CoreWebView2.PostWebMessageAsJson(payload);
+            }));
+        }
+        catch (Exception) { /* The visible-table fallback revalidates after shutdown or database failure. */ }
     }
 
     private async void ReceiveAsync(object? sender, CoreWebView2WebMessageReceivedEventArgs e)

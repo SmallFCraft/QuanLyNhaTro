@@ -1,9 +1,7 @@
 
 function setRoleKpi(id, value) { const el = document.getElementById(id); if (el) el.textContent = String(value); }
 // Lễ tân duyệt lịch, theo dõi kết quả và chuyển yêu cầu thuê.
-let lichCache = null;
 let _lichLoc = 'can';
-let lichRequest = 0;
 
 const LICH_TAG = {
   ChoDuyet:  ['Chờ duyệt', 'pill-amber'],
@@ -27,32 +25,28 @@ function loadLeTanTab(key) {
 }
 
 async function napLich() {
-  const request = ++lichRequest;
-  const refresh = document.getElementById('refresh-lich');
-  if (refresh) refresh.disabled = true;
-  try {
-    const lich = (await window.bridge.call('LICH_KIEM_TRA_LAY', {})) || [];
-    if (request !== lichRequest) return;
-    lichCache = lich;
-    setRoleKpi('roleKpiPrimary', lich.filter(l => l.trangThai === 'ChoDuyet').length);
-    setRoleKpi('roleKpiAssigned', lich.filter(l => l.trangThai === 'DaDuyet' || l.trangThai === 'DangLam').length);
-    renderLich();
-  } catch (error) {
-    if (request !== lichRequest) return;
-    lichCache = null;
-    setRoleKpi('roleKpiPrimary', '—');
-    setRoleKpi('roleKpiAssigned', '—');
-    const cnt = document.getElementById('cnt-lich');
-    if (cnt) cnt.textContent = '\u2014';
-    const el = document.getElementById('ltab-lich');
-    if (el) el.innerHTML = `<p class="lich-message" role="alert">Không tải được lịch: ${esc(error.message)}. Bấm Làm mới để thử lại.</p>`;
-  } finally {
-    if (request === lichRequest && refresh) refresh.disabled = false;
-  }
-}
-
-function canXuLy(l) {
-  return l.trangThai === 'ChoDuyet' || (l.trangThai === 'HoanThanh' && !l.daChuyenThue);
+  const el = document.getElementById('ltab-lich');
+  if (!el) return;
+  let body = el.querySelector('tbody');
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.refresh(true);
+  el.innerHTML = `<div class="table-wrap"><table class="data-table lich-table" aria-labelledby="ptitle">
+    <thead><tr>${['Phòng', 'Khách', 'Thời gian', 'Trạng thái', 'Phụ trách', 'Thao tác'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`;
+  body = el.querySelector('tbody');
+  window.AppTables.rows(body, {
+    action: 'LICH_KIEM_TRA_LAY', topics: ['tasks', 'bookings', 'permissions'],
+    keys: ['soPhong', 'hoTen', 'thoiGian', 'trangThai', 'nhanVienTen', ''], row: lichRow,
+    filters: () => ({ actionable: _lichLoc === 'can', trangThai: ['can', 'tong'].includes(_lichLoc) ? '' : _lichLoc }),
+    onData: result => {
+      setRoleKpi('cnt-lich', result.summary?.actionable ?? '—');
+      setRoleKpi('roleKpiPrimary', result.summary?.pending ?? '—');
+      setRoleKpi('roleKpiAssigned', result.summary?.assigned ?? '—');
+    },
+    onError: () => {
+      ['cnt-lich', 'roleKpiPrimary', 'roleKpiAssigned'].forEach(id => setRoleKpi(id, '—'));
+      body.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    }
+  });
 }
 
 function lichRow(l) {
@@ -96,22 +90,10 @@ function lichRow(l) {
   </tr>`;
 }
 
-function renderLich() {
-  const el = document.getElementById('ltab-lich');
-  if (!el || !lichCache) return;
-  const cnt = document.getElementById('cnt-lich');
-  if (cnt) cnt.textContent = lichCache.filter(canXuLy).length;
-  const rows = lichCache.filter(l => _lichLoc === 'can' ? canXuLy(l) : _lichLoc === 'tong' || l.trangThai === _lichLoc);
-  el.innerHTML = rows.length ? `<table class="data-table lich-table" aria-labelledby="ptitle">
-    <thead><tr>${['Phòng', 'Khách', 'Thời gian', 'Trạng thái', 'Phụ trách', 'Thao tác'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map(lichRow).join('')}</tbody>
-  </table>` : `<p class="lich-message" role="status">${_lichLoc === 'can' ? 'Không có lịch cần xử lý.' : 'Không có lịch trong bộ lọc này.'}</p>`;
-}
-
 function locLich(filter) {
   _lichLoc = filter;
   document.querySelectorAll('#ltab-loc button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lich === filter)));
-  renderLich();
+  return window.AppTables.get(document.getElementById('ltab-lich')?.querySelector('tbody'))?.reload();
 }
 
 function moNhanh(button) {
@@ -172,18 +154,24 @@ async function chuyenThue(datLichId) {
 async function napSuCo() {
   const el = document.getElementById('incident-body');
   if (!el) return;
-  try {
-    const rows = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
-    setRoleKpi('roleKpiIncidents', rows.filter(s => s.trangThai === 'Moi' || s.trangThai === 'DangXuLy').length);
-    el.innerHTML = rows.length
-      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Trạng thái</th></tr></thead><tbody>${rows.map(s => `<tr><td>${s.tenKhuTro ? `${esc(s.tenKhuTro)} / ` : ''}${esc(s.soPhong || '—')}</td><td>${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td><td>${esc(s.moTa || '')}${s.taoLuc ? `<p class="helper-text">Gửi lúc ${esc(s.taoLuc)}</p>` : ''}</td><td>${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td></tr>`).join('')}</tbody></table></div>`
-      : '<p class="helper-text">Chưa có sự cố nào trong khu.</p>';
-  } catch (err) {
-    setRoleKpi('roleKpiIncidents', '—');
-    // Xóa bảng cũ trước khi báo lỗi: trạng thái cũ không được trông như đang mới.
-    el.innerHTML = `<p role="status">Không tải được sự cố: ${esc(err.message)}. <button type="button" class="btn btn-outline btn-sm" onclick="napSuCo()">Thử lại</button></p>`;
-    toast(err.message, 'err');
-  }
+  let body = el.querySelector('tbody');
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.refresh(true);
+  el.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr>${['Phòng', 'Mức độ', 'Mô tả', 'Trạng thái'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`;
+  body = el.querySelector('tbody');
+  window.AppTables.rows(body, {
+    action: 'SU_CO_LAY_THEO_KHU', topics: ['incidents'],
+    keys: ['soPhong', 'mucDo', 'moTa', 'trangThai'], row: receptionIncidentRow,
+    onData: result => setRoleKpi('roleKpiIncidents', result.summary?.open ?? '—'),
+    onError: () => setRoleKpi('roleKpiIncidents', '—')
+  });
+}
+
+function receptionIncidentRow(s) {
+  return `<tr><td>${s.tenKhuTro ? `${esc(s.tenKhuTro)} / ` : ''}${esc(s.soPhong || '—')}</td>
+    <td>${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td>
+    <td>${esc(s.moTa || '')}${s.taoLuc ? `<p class="helper-text">Gửi lúc ${esc(s.taoLuc)}</p>` : ''}</td>
+    <td>${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td></tr>`;
 }
 
 document.addEventListener('DOMContentLoaded', () => {

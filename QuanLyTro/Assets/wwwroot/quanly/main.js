@@ -106,23 +106,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     return `<span class="pill ${map[trangThai] || 'pill-gray'}">${esc(TRANG_THAI_SC_LABEL[trangThai] || trangThai)}</span>`;
   }
 
-  let managerIncidentRows = [];
-
   function renderManagerIncidents() {
     const incidentEl = document.getElementById('managerIncidentsList');
     if (!incidentEl) return;
-    const severity = document.getElementById('managerIncidentSeverityFilter')?.value || '';
-    const status = document.getElementById('managerIncidentStatusFilter')?.value || '';
-    const rows = managerIncidentRows.filter(sc =>
-      (!severity || (sc.mucDo ?? sc.muc_do) === severity) &&
-      (!status || (sc.trangThai ?? sc.trang_thai) === status));
+    const existing = window.AppTables.get(incidentEl);
+    if (existing) return existing.refresh(true);
+    const handle = window.AppTables.rows(incidentEl, {
+      action: 'SU_CO_LAY_THEO_KHU', topics: ['incidents'],
+      keys: ['tenKhuTro', 'soPhong', 'mucDo', 'moTa', 'tenNguoiBao', 'taoLuc', 'trangThai', '', ''],
+      filters: () => ({ mucDo: document.getElementById('managerIncidentSeverityFilter')?.value || '',
+        trangThai: document.getElementById('managerIncidentStatusFilter')?.value || '' }),
+      row: managerIncidentRow,
+      onDraw: () => {
+    incidentEl.querySelectorAll('[data-update-sc]').forEach(btn => {
+      btn.addEventListener('click', () => openUpdateIncidentModal(
+        Number(btn.dataset.updateSc), btn.dataset.scStatus));
+    });
+      }
+    });
+    window.AppTables.bind(handle, ['#managerIncidentSeverityFilter', '#managerIncidentStatusFilter']);
+  }
 
-    if (!rows.length) {
-      incidentEl.innerHTML = '<tr><td colspan="9"><p class="helper-text" role="status">Không có sự cố phù hợp với bộ lọc.</p></td></tr>';
-      return;
-    }
-
-    incidentEl.innerHTML = rows.map(sc => {
+  function managerIncidentRow(sc) {
       const id = Number(sc.id);
       const mucDo = sc.mucDo ?? sc.muc_do ?? 'TrungBinh';
       const trangThai = sc.trangThai ?? sc.trang_thai ?? 'Moi';
@@ -147,12 +152,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         <td>${esc(ketQua || '—')}${xuLyXongLuc ? `<div class="helper-text">Hoàn thành lúc: ${esc(xuLyXongLuc)}</div>` : ''}</td>
         <td>${actionBtn}</td>
       </tr>`;
-    }).join('');
-
-    incidentEl.querySelectorAll('[data-update-sc]').forEach(btn => {
-      btn.addEventListener('click', () => openUpdateIncidentModal(
-        Number(btn.dataset.updateSc), btn.dataset.scStatus));
-    });
   }
 
   function deXuatPill(trangThai) {
@@ -175,8 +174,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
 
-  document.getElementById('managerIncidentSeverityFilter')?.addEventListener('change', renderManagerIncidents);
-  document.getElementById('managerIncidentStatusFilter')?.addEventListener('change', renderManagerIncidents);
+
 
   // ── Màn Phòng khu tôi / Người thuê: dùng dữ liệu server, không còn bảng mẫu cứng ──
   function managerTableState(columns, message, retry) {
@@ -194,6 +192,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     body.innerHTML = managerTableState(columns, unassigned
       ? 'Tài khoản chưa được phân công khu trọ. Hãy liên hệ Chủ trọ và đăng nhập lại sau khi được phân công.'
       : 'Không tải được dữ liệu. Hãy thử tải lại; nếu vẫn lỗi, liên hệ Chủ trọ.', retry);
+  }
+
+  async function loadManagerTable(action, params) {
+    try { return await window.bridge.call(action, params); }
+    catch (error) {
+      if (error.message === 'Khong tim thay du lieu hoac khong co quyen truy cap.') {
+        const sites = await window.bridge.call('KHU_TRO_LAY_TAT_CA', {}).catch(() => null);
+        if (Array.isArray(sites) && sites.length === 0)
+          throw Error('Tài khoản chưa được phân công khu trọ. Hãy liên hệ Chủ trọ và đăng nhập lại sau khi được phân công.');
+      }
+      throw error;
+    }
   }
 
   let managerRooms = [];
@@ -214,32 +224,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  async function renderManagerRooms() {
-    const body = document.getElementById('phong-body');
-    if (!body) return;
+  function managerRoomRow(r) {
     const canAct = managerCan('PHONG_CAP_NHAT');
-    const columns = canAct ? 6 : 5;
-    const actionHeader = body.closest?.('table')?.querySelector('thead th:last-child');
-    if (actionHeader) actionHeader.hidden = !canAct;
-    const request = ++roomsRequest;
-    const selection = selectedRoomId;
-    managerRooms = [];
-    selectManagerRoom(null);
-    set('phong-count', 'Đang tải…');
-    body.innerHTML = managerTableState(columns, 'Đang tải phòng…');
-    try {
-      const result = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
-      if (request !== roomsRequest) return;
-      managerRooms = roomsInManagerScope(result);
-      selectedRoomId = selection;
-      const q = (document.getElementById('room-search')?.value || '').toLowerCase().trim();
-      const filter = document.getElementById('room-trang_thai')?.value || '';
-      const rows = managerRooms.filter(r => {
-        const st = r.trangThai ?? r.trang_thai;
-        return (!q || String(r.soPhong ?? r.so_phong ?? '').toLowerCase().includes(q)) && (!filter || st === filter);
-      });
-      if (selectedRoomId !== null && !rows.some(r => Number(r.id) === selectedRoomId)) selectedRoomId = null;
-      body.innerHTML = rows.map(r => {
         const st = r.trangThai ?? r.trang_thai;
         const id = Number(r.id);
         const label = st === 'DaThue' ? 'Đang thuê' : st === 'BaoTri' ? 'Bảo trì' : 'Phòng trống';
@@ -250,21 +236,33 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td class="num">${esc(r.soNguoiHienTai ?? 0)}/${esc(r.soNguoiToiDa ?? '')}</td>
           <td><span class="tag ${cls}">${label}</span></td>
           <td>${esc(r.moTa ?? r.mo_ta ?? '')}</td>
-          ${canAct ? `<td><button type="button" class="btn btn-outline btn-sm" aria-label="Sửa phòng ${esc(r.soPhong ?? r.so_phong ?? '')}" onclick="event.stopPropagation();editSelectedManagerRoom(${id})">${editIcon}</button></td>` : ''}
+          <td>${canAct ? `<button type="button" class="btn btn-outline btn-sm" aria-label="Sửa phòng ${esc(r.soPhong ?? r.so_phong ?? '')}" onclick="event.stopPropagation();editSelectedManagerRoom(${id})">${editIcon}</button>` : ''}</td>
         </tr>`;
-      }).join('') || managerTableState(columns, q || filter
-        ? 'Không có phòng phù hợp với bộ lọc. Hãy đổi từ khóa hoặc trạng thái.'
-        : 'Chưa có phòng nào trong khu được gán.');
-      const count = document.getElementById('phong-count');
-      if (count) count.textContent = `Tổng: ${rows.length} bản ghi`;
-      selectManagerRoom(selectedRoomId);
-    } catch (e) {
-      if (request !== roomsRequest) return;
-      managerRooms = [];
-      selectedRoomId = null;
-      selectManagerRoom(null);
-      await showManagerLoadError(e, body, columns, 'phong-count', 'renderManagerRooms', () => request === roomsRequest);
-    }
+
+  }
+  async function renderManagerRooms() {
+    const body = document.getElementById('phong-body');
+    if (!body) return;
+    const existing = window.AppTables.get(body);
+    if (existing) { existing.api.column(5).visible(managerCan('PHONG_CAP_NHAT')); return existing.refresh(true); }
+    const canAct = managerCan('PHONG_CAP_NHAT');
+
+    const handle = window.AppTables.rows(body, {
+      action: 'PHONG_LAY_TAT_CA', topics: ['rooms', 'contracts', 'tenants'], search: false,
+      load: params => loadManagerTable('PHONG_LAY_TAT_CA', params),
+      keys: ['soPhong', 'soNguoiToiDa', 'soNguoiHienTai', 'trangThai', 'moTa', ''],
+      row: managerRoomRow,
+      filters: () => ({ search: document.getElementById('room-search')?.value.trim() || '', trangThai: document.getElementById('room-trang_thai')?.value || null }),
+      onData: result => {
+        managerRooms = result.data;
+        if (!managerRooms.some(r => Number(r.id) === selectedRoomId)) selectedRoomId = null;
+        set('phong-count', `Tổng: ${result.recordsFiltered} / ${result.recordsTotal} bản ghi`);
+      },
+      onError: () => { managerRooms = []; selectManagerRoom(null); set('phong-count', 'Chưa tải được dữ liệu'); },
+      onDraw: () => selectManagerRoom(selectedRoomId)
+    });
+    handle.api.column(5).visible(canAct);
+    window.AppTables.bind(handle, ['#room-search', '#room-trang_thai']);
   }
 
   function managerRoomValues(v) {
@@ -351,46 +349,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.TamTruFiles.open({ taiKhoanId: Number(id), canEdit: false });
   }
 
-  async function renderManagerTenants() {
-    const body = document.getElementById('khach_thue-body');
-    if (!body) return;
+  function managerTenantRow(t) {
     const canAct = ['KHACH_THUE_CAP_NHAT', 'KHACH_THUE_CHUYEN_PHONG', 'KHACH_THUE_TRA_PHONG', 'TAI_KHOAN_DAT_LAI_MAT_KHAU'].some(managerCan);
-    const columns = canAct ? 5 : 4;
-    const actionHeader = body.closest?.('table')?.querySelector('thead th:last-child');
-    if (actionHeader) actionHeader.hidden = !canAct;
-    const request = ++tenantsRequest;
-    const selection = selectedManagerTenantId;
-    managerTenants = [];
-    managerTenantRooms = [];
-    selectManagerTenant(null);
-    set('tenant-count', 'Đang tải…');
-    body.innerHTML = managerTableState(columns,'Đang tải người thuê…');
-    try {
-      const rooms = roomsInManagerScope(await window.bridge.call('PHONG_LAY_TAT_CA', {}) || []);
-      if (request !== tenantsRequest) return;
-      // ponytail: API đọc theo phòng nên dùng N+1; thêm endpoint theo khu nếu số phòng lớn.
-      // Không gọi phongId=0: danh sách chưa gán phòng hiện không có ranh giới khu.
-      const lists = await Promise.all(rooms.map(async r => {
-        const tenants = await window.bridge.call('KHACH_THUE_LAY_THEO_PHONG', { phongId: Number(r.id) }) || [];
-        return tenants.map(t => ({ ...t, phongId: Number(r.id), soPhong: r.soPhong ?? r.so_phong }));
-      }));
-      if (request !== tenantsRequest) return;
-      managerTenants = lists.flat();
-      managerTenantRooms = rooms;
-      const roomFilter = document.getElementById('tenant-room');
-      if (roomFilter) {
-        const keep = roomFilter.value;
-        roomFilter.innerHTML = '<option value="">Tất cả phòng trong khu</option>' + rooms.map(r =>
-          `<option value="${Number(r.id)}">${esc(r.soPhong ?? r.so_phong ?? r.id)}</option>`).join('');
-        roomFilter.value = rooms.some(r => String(r.id) === keep) ? keep : '';
-      }
-      const q = (document.getElementById('tenant-search')?.value || '').toLowerCase().trim();
-      const tamTru = document.getElementById('tenant-tam-tru')?.value || '';
-      const rows = managerTenants.filter(t => (!roomFilter?.value || String(t.phongId) === roomFilter.value) &&
-        (!tamTru || t.daDangKyTamTru === (tamTru === 'true')) &&
-        (!q || [t.hoTen, t.cccd, t.soDienThoai].some(v => String(v ?? '').toLowerCase().includes(q))));
-      selectedManagerTenantId = rows.some(t => Number(t.id) === selection) ? selection : null;
-      body.innerHTML = rows.map(t => {
         const id = Number(t.id);
         const name = esc(t.hoTen ?? '');
         const actions = [
@@ -410,19 +370,49 @@ document.addEventListener('DOMContentLoaded', async () => {
         <td class="tenant-profile"><button type="button" class="manager-row-choice" aria-pressed="${selectedManagerTenantId === id}" onclick="event.stopPropagation();selectManagerTenant(${id})">${name}</button>${meta ? `<div class="tenant-meta">${meta}</div>` : ''}</td>
         <td>${typeof t.biKhoa === 'boolean' ? `<span class="tag ${t.biKhoa ? 'bad' : 'done'}" title="${esc(t.biKhoa ? t.lyDoKhoa ?? '' : '')}">${t.biKhoa ? 'Đã khóa' : 'Hoạt động'}</span>` : '—'}</td>
         <td><div class="tenant-residence"><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span>${residence}</div></td>
-        ${canAct ? `<td class="tenant-actions">${actions}</td>` : ''}
+        <td class="tenant-actions">${actions}</td>
       </tr>`;
-      }).join('') || managerTableState(columns,q || roomFilter?.value || tamTru
-        ? 'Không có người thuê phù hợp với bộ lọc. Hãy đổi phòng, tạm trú hoặc từ khóa.'
-        : 'Chưa có người thuê trong khu.');
-      syncManagerButtons();
-      const count = document.getElementById('tenant-count');
-      if (count) count.textContent = `Tổng: ${rows.length} bản ghi`;
-    } catch (e) {
-      if (request !== tenantsRequest) return;
-      managerTenants = [];
-      await showManagerLoadError(e, body, columns, 'tenant-count', 'renderManagerTenants', () => request === tenantsRequest);
+
+  }
+
+  async function renderManagerTenants() {
+    const body = document.getElementById('khach_thue-body');
+    if (!body) return;
+    const existing = window.AppTables.get(body);
+    if (existing) { existing.api.column(4).visible(['KHACH_THUE_CAP_NHAT', 'KHACH_THUE_CHUYEN_PHONG', 'KHACH_THUE_TRA_PHONG', 'TAI_KHOAN_DAT_LAI_MAT_KHAU'].some(managerCan)); return existing.refresh(true); }
+    const canAct = ['KHACH_THUE_CAP_NHAT', 'KHACH_THUE_CHUYEN_PHONG', 'KHACH_THUE_TRA_PHONG', 'TAI_KHOAN_DAT_LAI_MAT_KHAU'].some(managerCan);
+
+    try { managerTenantRooms = roomsInManagerScope(await loadManagerTable('PHONG_LAY_TAT_CA', {}) || []); }
+    catch (error) {
+      managerTenants = []; managerTenantRooms = []; selectManagerTenant(null);
+      set('tenant-count', 'Chưa tải được dữ liệu');
+      body.innerHTML = managerTableState(5, error.message, 'renderManagerTenants');
+      return;
     }
+    const roomFilter = document.getElementById('tenant-room');
+    if (roomFilter) {
+      const keep = roomFilter.value;
+      roomFilter.innerHTML = '<option value="">Tất cả phòng trong khu</option>' + managerTenantRooms.map(r => `<option value="${Number(r.id)}">${esc(r.soPhong)}</option>`).join('');
+      roomFilter.value = managerTenantRooms.some(r => String(r.id) === keep) ? keep : '';
+    }
+    const handle = window.AppTables.rows(body, {
+      action: 'KHACH_THUE_LAY_THEO_PHONG', topics: ['tenants', 'rooms', 'contracts', 'accounts'], search: false,
+      load: params => loadManagerTable('KHACH_THUE_LAY_THEO_PHONG', params),
+      keys: ['soPhong', 'hoTen', 'biKhoa', 'daDangKyTamTru', ''],
+      row: managerTenantRow,
+      filters: () => ({ search: document.getElementById('tenant-search')?.value.trim() || '',
+        phongId: roomFilter?.value || null,
+        tamTru: ['true', 'false'].includes(document.getElementById('tenant-tam-tru')?.value) ? document.getElementById('tenant-tam-tru').value === 'true' : null }),
+      onData: result => {
+        managerTenants = result.data;
+        if (!managerTenants.some(t => Number(t.id) === selectedManagerTenantId)) selectedManagerTenantId = null;
+        set('tenant-count', `Tổng: ${result.recordsFiltered} / ${result.recordsTotal} bản ghi`);
+      },
+      onError: () => { managerTenants = []; selectManagerTenant(null); body.querySelectorAll('[data-tenant-action], [data-residence-action]').forEach(button => { button.disabled = true; }); set('tenant-count', 'Chưa tải được dữ liệu'); },
+      onDraw: () => { updateManagerRowSelection('khach_thue-body', selectedManagerTenantId); syncManagerButtons(); }
+    });
+    handle.api.column(4).visible(canAct);
+    window.AppTables.bind(handle, ['#tenant-search', '#tenant-room', '#tenant-tam-tru']);
   }
 
   function managerTenantForAction(action, id = selectedManagerTenantId) {
@@ -596,45 +586,22 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (grid) grid.innerHTML = '<p class="helper-text" role="status">Không tải được danh sách phòng. Hãy thử lại; nếu vẫn lỗi, liên hệ Chủ trọ.</p>';
     }
 
-    // 3. Sự cố khu tôi: thông tin đầy đủ + lọc mức độ/trạng thái.
-    try {
-      const suCos = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
-      managerIncidentRows = Array.isArray(suCos) ? suCos : (suCos.items || []);
-      renderManagerIncidents();
-    } catch (e) {
-      const incidentEl = document.getElementById('managerIncidentsList');
-      if (incidentEl) incidentEl.innerHTML = '<tr><td colspan="9"><p class="helper-text" role="alert">Không tải được danh sách sự cố. Hãy thử tải lại trang hoặc liên hệ Chủ trọ.</p></td></tr>';
-    }
+    renderManagerIncidents();
 
-    // 4. Đề xuất của tôi / khu tôi
-    try {
-      const deXuats = await window.bridge.call('DE_XUAT_LAY_TAT_CA', {}) || [];
-      const dxList = Array.isArray(deXuats) ? deXuats : (deXuats.items || []);
-      const tbody = document.getElementById('managerProposalsBody')
-        || document.querySelector('#managerProposalsCard tbody');
-      if (tbody) {
-        if (dxList.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">Chưa có đề xuất nào.</td></tr>';
-        } else {
-          tbody.innerHTML = dxList.map(dx => {
-            const loai = dx.loai ?? '';
-            const nd = dx.noiDung ?? dx.noi_dung ?? '';
-            const shortNd = nd.length > 50 ? nd.substring(0, 50) + '…' : nd;
-            const tt = dx.trangThai ?? dx.trang_thai ?? '';
-            const ph = dx.phanHoi ?? dx.phan_hoi ?? '';
-            return `<tr>
-              <td>${esc(LOAI_DX_LABEL[loai] || loai)}</td>
-              <td title="${esc(nd)}">${esc(shortNd)}</td>
-              <td>${deXuatPill(tt)}</td>
-              <td>${ph ? esc(ph) : '<span style="color:var(--text-muted);">—</span>'}</td>
-            </tr>`;
-          }).join('');
-        }
-      }
-    } catch (e) {
-      const tbody = document.getElementById('managerProposalsBody')
-        || document.querySelector('#managerProposalsCard tbody');
-      if (tbody) tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">Không tải được đề xuất.</td></tr>';
+    const body = document.getElementById('managerProposalsBody');
+    if (body) {
+      const existing = window.AppTables.get(body);
+      if (existing) existing.refresh(true);
+      else window.AppTables.rows(body, {
+        action: 'DE_XUAT_LAY_TAT_CA', topics: ['proposals'],
+        keys: ['loai', '', 'trangThai', 'phanHoi'], filters: () => ({}),
+        row: dx => `<tr data-id="${Number(dx.id)}">
+          <td>${esc(LOAI_DX_LABEL[dx.loai] || dx.loai)}</td>
+          <td>${esc(dx.noiDung ?? dx.noi_dung ?? '')}</td>
+          <td>${deXuatPill(dx.trangThai ?? dx.trang_thai ?? '')}</td>
+          <td>${esc(dx.phanHoi ?? dx.phan_hoi ?? '') || '—'}</td>
+        </tr>`
+      });
     }
   }
 

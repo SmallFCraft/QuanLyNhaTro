@@ -16,12 +16,13 @@ test('Tiêu đề giao diện không dùng Shell hay Module; vẫn giữ nhãn C
 
 for (const role of ['letan', 'nhanvien']) {
   test(`${role}: sự cố dùng nhãn tiếng Việt, không đổi mã gửi đi`, async () => {
-    const body = {};
+    const body = { querySelector() { return this; }, querySelectorAll: () => [] };
     const ctx = {
       document: { addEventListener() {}, getElementById: id => id === 'incident-body' ? body : null },
       window: { bridge: { call: async () => [{ soPhong: '101', mucDo: 'TrungBinh', trangThai: 'DangXuLy', moTa: '<script>' }] } },
       esc: value => String(value).replaceAll('<', '&lt;').replaceAll('>', '&gt;'), toast() {},
     };
+    ctx.window.AppTables = require('./incident-table-harness.cjs')(ctx);
     runInNewContext(read(`${role}/main.js`), ctx);
     await ctx.napSuCo();
     assert.match(body.innerHTML, /Trung bình/);
@@ -95,7 +96,7 @@ test('Quản lý chưa tải được phòng không phải nhập mã phòng n�
   const els = {};
   const get = id => els[id] ||= { value: '', addEventListener(t, f) { this[t] = f; } };
   const ctx = { URLSearchParams, document: { getElementById: get, querySelector: () => null, querySelectorAll: () => [], addEventListener(t, f) { if (t === 'DOMContentLoaded') ready = f; } },
-    window: { location: { search: '' }, bridge: { call: async () => [] } },
+    window: { AppTables: { get: () => null, rows: () => ({}), bind() {} }, location: { search: '' }, bridge: { call: async () => [] } },
     UIChrome: { openModal: (_, html) => { modal = html; }, showToast: text => { notice = text; } }, esc: String, startAutoRefresh() {} };
   runInNewContext(read('quanly/main.js'), ctx);
   await ready();
@@ -115,7 +116,7 @@ test('Phòng có người nhưng hết hợp đồng dùng nhãn nhất quán v�
   const body = { innerHTML: '' };
   const ctx = { window: {}, document: { addEventListener() {}, getElementById: () => null, querySelector: s => s === '#tab-phong tbody' ? body : null }, esc: String, fmtMoney: String };
   runInNewContext(read('chutro/js/phong.js'), ctx);
-  ctx.renderRooms([{id:1,soPhong:'101',soNguoiHienTai:1,soNguoiToiDa:2,trangThai:'DaThue',giaThue:2500000}]);
+  body.innerHTML = ctx.roomRow({id:1,soPhong:'101',soNguoiHienTai:1,soNguoiToiDa:2,trangThai:'DaThue',giaThue:2500000});
   assert.match(body.innerHTML, /Cần kiểm tra hợp đồng/);
   assert.doesNotMatch(body.innerHTML, /Treo HĐ/);
 });

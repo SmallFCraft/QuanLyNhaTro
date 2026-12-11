@@ -7,7 +7,16 @@
   const pending = new Map();
   if (isWebView2) {
     global.chrome.webview.addEventListener("message", function (event) {
-      const res = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+      let res;
+      try { res = typeof event.data === "string" ? JSON.parse(event.data) : event.data; }
+      catch { return; }
+      if (res && Object.hasOwn(res, 'eventType')) {
+        const allowed = ['rooms', 'tenants', 'contracts', 'accounts', 'sites', 'proposals', 'incidents', 'bookings', 'tasks', 'invoices', 'residence', 'permissions', 'logs'];
+        if (res.eventType === 'dataChanged' && res.requestId === '' && Number.isSafeInteger(res.revision) && res.revision > 0 &&
+            Array.isArray(res.topics) && res.topics.length > 0 && res.topics.length <= 16 && res.topics.every(t => allowed.includes(t)))
+          global.dispatchEvent(new CustomEvent('quanlytro:data-changed', { detail: { topics: [...res.topics], revision: res.revision } }));
+        return;
+      }
       if (res && res.requestId && pending.has(res.requestId)) {
         const entry = pending.get(res.requestId);
         clearTimeout(entry.timer);

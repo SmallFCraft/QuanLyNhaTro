@@ -1,7 +1,6 @@
 
 function setRoleKpi(id, value) { const el = document.getElementById(id); if (el) el.textContent = String(value); }
 // Nhân viên theo dõi phòng phụ trách, xử lý sự cố và thực hiện nghiệp vụ điện nước/hóa đơn.
-let viecCache = [];
 
 let _activeTab = 'tasks';
 
@@ -17,36 +16,38 @@ function loadNhanVienTab(key) {
 }
 
 async function napViec() {
-  try {
-    viecCache = (await window.bridge.call('LICH_KIEM_TRA_CUA_TOI', {})) || [];
-    setRoleKpi('roleKpiPrimary', viecCache.length);
-    renderViec();
-  } catch (err) {
-    viecCache = [];
-    setRoleKpi('roleKpiPrimary', '—');
-    const el = document.getElementById('ntab-viec');
-    if (el) el.innerHTML = `<p role="status">Không tải được công việc: ${esc(err.message)}. Vui lòng thử lại.</p>`;
-    toast(err.message, 'err');
-  }
-}
-
-function renderViec() {
   const el = document.getElementById('ntab-viec');
   if (!el) return;
-  const cnt = document.getElementById('cnt-viec');
-  if (cnt) cnt.textContent = viecCache.length;
+  let body = el.querySelector('tbody');
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.refresh(true);
+  el.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr>${['Phòng', 'Khách', 'Lịch hẹn', 'Trạng thái', 'Kết quả', 'Thao tác'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`;
+  body = el.querySelector('tbody');
+  window.AppTables.rows(body, {
+    action: 'LICH_KIEM_TRA_CUA_TOI', topics: ['tasks', 'bookings', 'permissions'],
+    keys: ['soPhong', 'hoTen', 'thoiGian', 'trangThai', 'ketQua', ''], row: taskRow,
+    onData: result => {
+      setRoleKpi('roleKpiPrimary', result.recordsTotal);
+      setRoleKpi('cnt-viec', result.recordsTotal);
+    },
+    onError: () => {
+      setRoleKpi('roleKpiPrimary', '—');
+      setRoleKpi('cnt-viec', '—');
+      body.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    }
+  });
+}
+
+function taskRow(v) {
   const labels = { DaDuyet: 'Chờ nhận việc', DangLam: 'Đang xem phòng', HoanThanh: 'Đã xem phòng', TuChoi: 'Đã từ chối' };
-  const rows = viecCache.map(v => `<tr>
+  return `<tr>
     <td>${esc(v.tenKhu)} / <b>${esc(v.soPhong)}</b></td>
     <td>${esc(v.hoTen || '—')}${v.soDienThoai ? `<br>${esc(v.soDienThoai)}` : ''}</td>
     <td>${esc(fmtDate(v.thoiGian))}</td><td>${esc(labels[v.trangThai] || v.trangThai || 'Phụ trách kỹ thuật')}</td>
     <td>${esc(v.ketQua || '—')}</td><td>${v.trangThai === 'DaDuyet'
       ? `<button type="button" class="btn btn-primary btn-sm" onclick="nhanViec(${Number(v.id)}, this)">Nhận việc dẫn xem</button>`
       : v.trangThai === 'DangLam' ? `<button type="button" class="btn btn-primary btn-sm" onclick="hoanThanhViec(${Number(v.id)})">Ghi nhận kết quả</button>` : '—'}</td>
-  </tr>`).join('');
-  el.innerHTML = `<div class="table-wrap"><table class="data-table">
-    <thead><tr>${['Phòng', 'Khách', 'Lịch hẹn', 'Trạng thái', 'Kết quả', 'Thao tác'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
-    <tbody>${rows || '<tr><td colspan="6">Chưa có việc được quản lý phân công.</td></tr>'}</tbody></table></div>`;
+  </tr>`;
 }
 
 async function nhanViec(lichId, button) {
@@ -77,29 +78,36 @@ function hoanThanhViec(lichId) {
 async function napSuCo() {
   const el = document.getElementById('incident-body');
   if (!el) return;
-  try {
-    const rows = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
-    setRoleKpi('roleKpiIncidents', rows.filter(s => s.trangThai === 'Moi' || s.trangThai === 'DangXuLy').length);
-    el.innerHTML = rows.length
-      ? `<div class="table-wrap"><table class="data-table staff-incident-table"><thead><tr><th scope="col">Phòng</th><th scope="col">Mức độ</th><th scope="col">Mô tả</th><th scope="col">Trạng thái</th><th scope="col">Kết quả xử lý</th><th scope="col">Thao tác</th></tr></thead><tbody>${rows.map(s => `<tr>
-          <td data-label="Phòng">${esc(s.tenKhuTro || '—')} / ${esc(s.soPhong || '—')}</td>
-          <td data-label="Mức độ">${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td>
-          <td data-label="Mô tả">${esc(s.moTa || '')}</td>
-          <td data-label="Trạng thái">${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td>
-          <td data-label="Kết quả xử lý">${esc(s.ketQua || 'Chưa có kết quả')}</td>
-          <td data-label="Thao tác">${s.mucDo === 'KhanCap'
-            ? (s.trangThai !== 'DaXuLy' ? 'Quản lý khu hoặc Chủ trọ xử lý' : '—')
-            : s.coTheXuLy && s.trangThai === 'Moi'
-              ? `<button type="button" class="btn btn-primary btn-sm" onclick="tiepNhanSuCo(${Number(s.id)}, this)">Tiếp nhận</button>`
-              : s.coTheXuLy && s.trangThai === 'DangXuLy'
-                ? `<button type="button" class="btn btn-primary btn-sm" onclick="hoanTatSuCo(${Number(s.id)})">Hoàn tất</button>` : '—'}</td>
-        </tr>`).join('')}</tbody></table></div>`
-      : '<p class="helper-text">Không có sự cố nào tại các phòng bạn phụ trách.</p>';
-  } catch (err) {
-    setRoleKpi('roleKpiIncidents', '—');
-    el.innerHTML = `<p role="status">Không tải được sự cố: ${esc(err.message)}. <button type="button" class="btn btn-outline btn-sm" onclick="napSuCo()">Thử lại</button></p>`;
-    toast(err.message, 'err');
-  }
+  let body = el.querySelector('tbody');
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.refresh(true);
+  el.innerHTML = `<div class="table-wrap"><table class="data-table staff-incident-table"><thead><tr>${['Phòng', 'Mức độ', 'Mô tả', 'Trạng thái', 'Kết quả xử lý', 'Thao tác'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`;
+  body = el.querySelector('tbody');
+  window.AppTables.rows(body, {
+    action: 'SU_CO_LAY_THEO_KHU', topics: ['incidents', 'permissions'],
+    keys: ['soPhong', 'mucDo', 'moTa', 'trangThai', 'ketQua', ''], row: staffIncidentRow,
+    onData: result => setRoleKpi('roleKpiIncidents', result.summary?.open ?? '—'),
+    onError: () => {
+      setRoleKpi('roleKpiIncidents', '—');
+      body.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    }
+  });
+}
+
+function staffIncidentRow(s) {
+  return `<tr>
+    <td data-label="Phòng">${esc(s.tenKhuTro || '—')} / ${esc(s.soPhong || '—')}</td>
+    <td data-label="Mức độ">${esc(({ Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' })[s.mucDo] || 'Chưa xác định')}</td>
+    <td data-label="Mô tả">${esc(s.moTa || '')}</td>
+    <td data-label="Trạng thái">${esc(({ Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' })[s.trangThai] || 'Chưa xác định')}</td>
+    <td data-label="Kết quả xử lý">${esc(s.ketQua || 'Chưa có kết quả')}</td>
+    <td data-label="Thao tác">${s.mucDo === 'KhanCap'
+      ? (s.trangThai !== 'DaXuLy' ? 'Quản lý khu hoặc Chủ trọ xử lý' : '—')
+      : s.coTheXuLy && s.trangThai === 'Moi'
+        ? `<button type="button" class="btn btn-primary btn-sm" onclick="tiepNhanSuCo(${Number(s.id)}, this)">Tiếp nhận</button>`
+        : s.coTheXuLy && s.trangThai === 'DangXuLy'
+          ? `<button type="button" class="btn btn-primary btn-sm" onclick="hoanTatSuCo(${Number(s.id)})">Hoàn tất</button>` : '—'}</td>
+  </tr>`;
 }
 
 async function tiepNhanSuCo(suCoId, button) {

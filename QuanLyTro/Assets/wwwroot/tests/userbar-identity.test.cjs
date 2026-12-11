@@ -105,11 +105,11 @@ async function landlordOverview(state) {
   const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes('async function loadLandlordProposals'));
   assert.ok(src, 'thiếu script tổng quan của Chủ trọ');
   const nodes = new Map();
-  const el = () => ({ textContent: '', innerHTML: '', querySelectorAll: () => [] });
+  const el = () => ({ textContent: '', innerHTML: '', querySelectorAll: () => [], addEventListener() {} });
   let ready;
   const ctx = {
     esc: s => String(s ?? ''), fmtDate: () => '', fmtMoney: v => String(v),
-    window: { bridge: { call: async action => (action === 'DE_XUAT_LAY_TAT_CA' ? state.rows : {}) } },
+    window: { AppTables: { get: () => null, rows: (_, options) => { options.onData({ summary: { pending: state.rows.filter(row => row.trangThai === 'ChoDuyet').length } }); } }, bridge: { call: async action => (action === 'DE_XUAT_LAY_TAT_CA' ? { data: state.rows.filter(row => row.trangThai === 'ChoDuyet'), summary: { pending: state.rows[0]?.soChoDuyet ?? state.rows.filter(row => row.trangThai === 'ChoDuyet').length } } : {}) } },
     document: {
       getElementById: id => (nodes.has(id) ? nodes.get(id) : nodes.set(id, el()).get(id)),
       querySelectorAll: () => [],

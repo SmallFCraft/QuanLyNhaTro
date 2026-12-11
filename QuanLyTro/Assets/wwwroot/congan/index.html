@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tra cứu cư trú — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=23" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=24" />
   <link rel="stylesheet" href="congan.css?v=5" />
+  <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css?v=1" />
+  <link rel="stylesheet" href="../shared/css/tables.css?v=2" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
 <body class="glass-role-compat">
@@ -64,7 +66,7 @@
             <tr><td colspan="8" style="text-align:center;color:var(--dim)">Đang tải dữ liệu từ máy chủ...</td></tr>
           </tbody>
         </table>
-        <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span></span></div>
+
         </div>
       </div>
 
@@ -84,7 +86,7 @@
             <tr><td colspan="9" style="text-align:center;color:var(--dim)">Đang tải dữ liệu từ máy chủ...</td></tr>
           </tbody>
         </table>
-        <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span></span></div>
+
         </div>
       </div>
 
@@ -107,7 +109,6 @@
             <tr><td colspan="6" style="text-align:center;color:var(--dim)">Chưa có dữ liệu biến động</td></tr>
           </tbody>
         </table>
-        <div class="tblfoot"><span>Tổng: 0 bản ghi</span><span>Xem trước 10 dòng đầu trước khi xuất</span></div>
         </div>
       </div>
           </main>
@@ -121,12 +122,14 @@
     </div>
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  <script src="../shared/js/vendor/datatables-3.1.8.min.js"></script>
+  <script src="../shared/js/tables.js?v=4"></script>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/app-shell.js?v=17"></script>
-  <script src="js/main.js?v=5"></script>
-  <script src="js/citizens.js?v=4"></script>
-  <script src="js/residence.js?v=5"></script>
-  <script src="js/history.js?v=2"></script>
+  <script src="js/main.js?v=6"></script>
+  <script src="js/citizens.js?v=5"></script>
+  <script src="js/residence.js?v=6"></script>
+  <script src="js/history.js?v=3"></script>
 </body>
 </html>

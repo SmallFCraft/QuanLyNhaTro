@@ -167,7 +167,15 @@ test('Chủ trọ phân công từ khu đã chọn, chỉ chấp nhận tài kho
   };
   runInNewContext(uiJs, ctx);
   Object.assign(ctx, { escapeHtml: ctx.esc, toast() {}, openModal: options => { form = options; } });
+  ctx.window.AppTables = require('./account-table-harness.cjs')(ctx);
+  const call = ctx.window.bridge.call;
+  ctx.window.bridge.call = async (action, data) => {
+    const result = await call(action, data);
+    return action === 'KHU_TRO_LAY_TAT_CA' && data?.table && Array.isArray(result) ? { data: result, recordsTotal: result.length, recordsFiltered: result.length } : result;
+  };
   runInNewContext(taiKhoanJs, ctx);
+  const load = ctx.loadSiteAssignments;
+  ctx.loadSiteAssignments = async () => { await load(); await new Promise(resolve => setImmediate(resolve)); };
   assert.equal(typeof ctx.loadSiteAssignments, 'function', 'Thiếu luồng phân công từ khu trọ');
   await ctx.loadSiteAssignments();
   assert.match(body.innerHTML, /Khu &lt;A&gt;.*Quản lý cũ/s);
@@ -190,7 +198,15 @@ test('Lỗi tải phân công không xóa dữ liệu tài khoản đang dùng �
     UIChrome: { openModal() { opened = true; } },
     escapeHtml: String,
   };
+  ctx.window.AppTables = require('./account-table-harness.cjs')(ctx);
+  const call = ctx.window.bridge.call;
+  ctx.window.bridge.call = async (action, data) => {
+    const result = await call(action, data);
+    return action === 'KHU_TRO_LAY_TAT_CA' && data?.table && Array.isArray(result) ? { data: result, recordsTotal: result.length, recordsFiltered: result.length } : result;
+  };
   runInNewContext(taiKhoanJs, ctx);
+  const load = ctx.loadSiteAssignments;
+  ctx.loadSiteAssignments = async () => { await load(); await new Promise(resolve => setImmediate(resolve)); };
   runInNewContext(`_accounts = [{ id: 7, hoTen: 'Quản lý', vaiTro: 'QuanLy' }]; _sites = [];`, ctx);
   await ctx.loadSiteAssignments();
   await ctx.editAccount(7);
@@ -210,7 +226,15 @@ test('Phản hồi tải phân công cũ không ghi đè lần tải mới', asy
     } } },
     escapeHtml: String,
   };
+  ctx.window.AppTables = require('./account-table-harness.cjs')(ctx);
+  const call = ctx.window.bridge.call;
+  ctx.window.bridge.call = async (action, data) => {
+    const result = await call(action, data);
+    return action === 'KHU_TRO_LAY_TAT_CA' && data?.table && Array.isArray(result) ? { data: result, recordsTotal: result.length, recordsFiltered: result.length } : result;
+  };
   runInNewContext(taiKhoanJs, ctx);
+  const load = ctx.loadSiteAssignments;
+  ctx.loadSiteAssignments = async () => { await load(); await new Promise(resolve => setImmediate(resolve)); };
   const oldLoad = ctx.loadSiteAssignments();
   await ctx.loadSiteAssignments();
   finishOld([{ id: 1, tenKhuTro: 'Khu cũ' }]);

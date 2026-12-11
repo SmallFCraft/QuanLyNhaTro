@@ -8,27 +8,27 @@ const source = file => readFileSync(join(__dirname, '..', file), 'utf8');
 function shell(role, call) {
   const elements = new Map();
   const get = id => {
-    if (!elements.has(id)) elements.set(id, { id, hidden: false, textContent: '', innerHTML: '', value: '', classList: { toggle() {}, remove() {} } });
+    if (!elements.has(id)) elements.set(id, { id, hidden: false, textContent: '', innerHTML: '', value: '', querySelector() { return this; }, querySelectorAll: () => [], classList: { toggle() {}, remove() {} } });
     return elements.get(id);
   };
   const ctx = { document: { getElementById: get, querySelectorAll: () => [], addEventListener() {} }, window: { bridge: { call } }, esc: s => String(s ?? ''), fmtDate: String, toast() {}, console };
+  ctx.window.AppTables = require(role === 'letan' ? './reception-schedule-harness.cjs' : './incident-table-harness.cjs')(ctx);
   runInNewContext(source(`${role}/main.js`), ctx);
   return { ctx, get };
 }
 
 for (const [role, loader, tab] of [['letan', 'loadLeTanTab', 'schedule'], ['nhanvien', 'loadNhanVienTab', 'tasks']]) {
-  test(`${role}: tab loader waits for its actual request`, async () => {
-    let release;
+  test(`${role}: tab loader delegates loading to the table adapter`, async () => {
+    let release, requests = 0;
     const pending = new Promise(resolve => { release = resolve; });
-    const { ctx } = shell(role, () => pending);
-    const result = ctx[loader](tab);
-    assert.equal(typeof result?.then, 'function', 'auto-refresh must await the returned promise');
-    let done = false;
-    result.then(() => { done = true; });
-    await Promise.resolve();
-    assert.equal(done, false);
-    release([]);
-    await result;
+    const { ctx, get } = shell(role, () => { requests++; return pending; });
+    await ctx[loader](tab);
+    assert.equal(requests, 1, 'table starts one request without a full preload');
+    const target = get(role === 'letan' ? 'ltab-lich' : 'ntab-viec');
+    assert.doesNotMatch(target.innerHTML, /Khách kiểm thử/);
+    release([{ id: 7, trangThai: 'ChoDuyet', hoTen: 'Khách kiểm thử' }]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(target.innerHTML, /Khách kiểm thử/);
   });
 
   test(`${role}: failed loads replace loading or stale actions with an error`, async () => {
@@ -54,12 +54,12 @@ test('Receptionist sees assigned employee, site, and can reject an approved appo
     ? [{ id: 7, soPhong: '101', tenKhu: 'Khu B', trangThai: 'DaDuyet', nhanVienId: 4, nhanVienTen: 'Người được giao', thoiGian: '2026-12-10T09:00:00' }]
     : [{ id: 4, hoTen: 'Người được giao', chuyenMon: 'KyThuat' }]);
   await ctx.napLich();
-  ctx.locLich('DaDuyet');
+  await ctx.locLich('DaDuyet');
   const html = get('ltab-lich').innerHTML;
   assert.match(html, /Khu B/);
   assert.match(html, /Người được giao/);
   assert.match(html, /tuChoiLich\(7\)/);
-  assert.match(html, /<th[^>]*>Thao tác<\/th>/);
+  assert.match(html, /<td data-label="Thao tác">/);
   assert.doesNotMatch(html, /<select/);
 });
 
@@ -84,7 +84,7 @@ test('Lễ tân chỉ chuyển lịch đã xem xong và chưa chuyển, dùng ID
     return [];
   });
   await ctx.napLich();
-  ctx.locLich('tong');
+  await ctx.locLich('tong');
   const html = get('ltab-lich').innerHTML;
   const handlers = [...html.matchAll(/onclick="(chuyenThue\([^\"]+\))"/g)].map(m => m[1]);
   assert.equal(handlers.length, 1);
@@ -111,7 +111,7 @@ test('Nhân viên thấy từng lịch được giao, kể cả nhiều lịch c
   assert.match(html, /Phụ trách kỹ thuật/);
   assert.match(html, /Khách riêng|0909999999|Đồng ý thuê|Đã xem phòng/);
   assert.doesNotMatch(html, /onclick="(?:nhanViec|hoanThanhViec)/);
-  assert.equal(get('cnt-viec').textContent, 2);
+  assert.equal(get('cnt-viec').textContent, '2');
 });
 
 test('Nhân viên ghi kết quả buổi xem, lễ tân không còn thao tác này', async () => {
@@ -136,8 +136,11 @@ test('Role shells enable shared icons and put the page heading before rental int
 test('Rental intake groups its title, description and refresh in the card header', async () => {
   const host = { dataset: { role: 'LeTan' }, innerHTML: '' };
   const ctx = { document: { getElementById: () => host, addEventListener() {} }, window: { bridge: { call: async () => [] } } };
+  const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
   runInNewContext(source('shared/js/rental-workflow.js'), ctx);
   await ctx.window.RentalWorkflow.load();
+    await ctx.window.AppTables.get(rentalBody)?.ready;
   assert.match(host.innerHTML, /class="card-header"><div><h2 class="card-title">/);
   assert.match(host.innerHTML, /class="page-subtitle"/);
   assert.match(host.innerHTML, /data-rental="refresh">[^<]*<\/button><\/div><div class="table-wrap">/);
@@ -167,11 +170,11 @@ test('History CSV sends the same room and event filters as the visible preview',
     URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} }, Blob: class {}, toast() {}, alertDialog() {},
   };
   runInNewContext(source('congan/js/history.js'), ctx);
-  await ctx.loadHistory();
+  const filters = ctx.historyFilters();
   await ctx.exportHistory();
-  assert.deepEqual(calls[1], calls[0]);
-  assert.equal(calls[1].soPhong, '101');
-  assert.equal(calls[1].loaiBienDong, 'TraPhong');
+  assert.deepEqual(calls[0], { action: 'LICH_SU_CU_TRU_LAY', ...filters });
+  assert.equal(calls[0].soPhong, '101');
+  assert.equal(calls[0].loaiBienDong, 'TraPhong');
 });
 
 test('Auto-refresh pauses for either modal family, including focus on a dialog button', async () => {

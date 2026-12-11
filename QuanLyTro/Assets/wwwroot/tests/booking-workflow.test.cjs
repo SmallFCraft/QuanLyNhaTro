@@ -9,13 +9,14 @@ const read = path => readFileSync(join(root, path), 'utf8');
 // DOM tối thiểu cho hộp thoại bàn giao mã: chỉ cần biết hộp thoại có mở và chứa gì.
 function codeDialogContext(role = 'ChuTro') {
   let dialog = null;
+  const host = { dataset: { role }, innerHTML: '' };
   return {
     dialog: () => dialog,
     ctx: {
       getModalRoot: () => ({ appendChild: node => { dialog = node; } }),
       document: {
         addEventListener() {}, removeEventListener() {}, activeElement: null,
-        getElementById: id => id === 'rental-workflow' ? { dataset: { role } } : null,
+        getElementById: id => id === 'rental-workflow' ? host : null,
         createElement: () => ({ className: '', _html: '', set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; },
           querySelector: () => ({ addEventListener() {}, focus() {} }), remove() {} }),
       },
@@ -37,6 +38,8 @@ test('Bảng thuê gửi đúng lịch đã xác nhận vào hợp đồng chờ
     return [];
   } };
   ctx.qrcode = () => ({ addData() {}, make() {}, createDataURL: () => 'data:image/gif;base64,TESTQR' });
+  const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
   runInNewContext(read('shared/js/rental-workflow.js'), ctx);
   await ctx.window.RentalWorkflow.create(12);
   assert.ok(form);
@@ -55,7 +58,9 @@ test('Quản lý chưa ủy quyền và lễ tân không được mở form hợ
     const { ctx } = codeDialogContext(role);
     const calls = [];
     ctx.window = { bridge: { call: async action => { calls.push(action); return []; } } };
-    runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+    const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
+  runInNewContext(read('shared/js/rental-workflow.js'), ctx);
     await assert.rejects(ctx.window.RentalWorkflow.create(12), /Chủ trọ/);
     assert.deepEqual(calls, role === 'QuanLy' ? ['KHU_TRO_UY_QUYEN_CUA_TOI'] : []);
   }
@@ -72,6 +77,8 @@ test('Số người trong hợp đồng không vượt sức chứa phòng', asy
     if (action === 'PHONG_LAY_TAT_CA') return [{ id: 5, giaThue: 1000000, soNguoiToiDa: 2 }];
     return [];
   } };
+  const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
   runInNewContext(read('shared/js/rental-workflow.js'), ctx);
   await ctx.window.RentalWorkflow.create(12);
   await assert.rejects(
@@ -157,7 +164,9 @@ test('Cấp lại mã cho khách hiển thị QR quét được và PIN, không 
       openModal() {}, toast() {}, alertDialog() {}, confirmDialog: async () => false, esc: s => String(s ?? ''), fmtDate: String,
     };
     if (withLib) ctx.qrcode = () => ({ addData() {}, make() {}, createDataURL: () => 'data:image/gif;base64,TESTQR' });
-    runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+    const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
+  runInNewContext(read('shared/js/rental-workflow.js'), ctx);
     await handler({ target: { closest: () => button } });
     assert.ok(dialog, 'Hộp thoại bàn giao phải mở');
     assert.ok(dialog.innerHTML.includes('12345678'));
@@ -175,6 +184,8 @@ test('Cấp lại mã cho khách hiển thị QR quét được và PIN, không 
 test('Giai đoạn hiển thị thống nhất: từ chối và chấm dứt không còn báo chờ duyệt', () => {
   const ctx = { document: { addEventListener() {}, getElementById: () => null }, window: {},
     esc: String, fmtDate: String, toast() {}, alertDialog() {}, openModal() {} };
+  const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
   runInNewContext(read('shared/js/rental-workflow.js'), ctx);
   const stage = ctx.window.RentalWorkflow.stage;
   assert.equal(stage({ trangThai: 'TuChoi', daChuyenThue: true, daXacNhan: true }), 'Lịch bị từ chối');
@@ -261,14 +272,17 @@ for (const role of ['ChuTro', 'QuanLy', 'LeTan']) {
       document: { getElementById: id => id === 'rental-workflow' ? host : null, addEventListener(type, fn) { if (type === 'click') handler = fn; } },
       window: { bridge: { call: async (action, data) => {
         calls.push({ action, data });
-        if (action === 'DAT_LICH_LAY') return [{ datLichId: 12, hopDongId: 7, hopDongTrangThai: 'ChoNhanPhong', soPhong: '101', tenKhu: 'B', trangThai: 'HoanThanh' }];
+        if (action === 'DAT_LICH_LAY') return [{ datLichId: 12, hopDongId: 7, hopDongTrangThai: 'ChoNhanPhong', soPhong: '101', tenKhu: 'B', trangThai: 'HoanThanh', tienCoc: 2000000, cocDaThu: false, phienBanDieuKhoan: 1, tinhTrangDongThuan: 'ChoXacNhanCoc' }];
         if (action === 'HOP_DONG_LAY_TAT_CA') return [{ id: 7, trangThai: 'ChoNhanPhong', tienCoc: 2000000, cocDaThu: false, phienBanDieuKhoan: 1, tinhTrangDongThuan: 'ChoXacNhanCoc' }];
         return {};
       } } },
       openModal: value => { form = value; }, esc: s => String(s ?? ''), fmtDate: String, fmtMoney: String, toast() {}
     };
-    runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+    const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
+  runInNewContext(read('shared/js/rental-workflow.js'), ctx);
     await ctx.window.RentalWorkflow.load();
+    await ctx.window.AppTables.get(rentalBody)?.ready;
     if (role !== 'ChuTro') {
       assert.doesNotMatch(host.innerHTML, /data-rental="(?:create|deposit|terms|code)"|Chờ xác nhận tiền cọc/);
       assert.equal(calls.some(c => c.action === 'HOP_DONG_LAY_TAT_CA'), false);
@@ -310,8 +324,11 @@ test('Ghi nhận khách đồng ý thuê dùng đúng nhãn và hộp xác nhậ
       esc: String, fmtDate: String, toast() {},
       confirmDialog: async (message, title) => { dialog = { message, title }; return false; }
     };
-    runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+    const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
+  runInNewContext(read('shared/js/rental-workflow.js'), ctx);
     await ctx.window.RentalWorkflow.load();
+    await ctx.window.AppTables.get(rentalBody)?.ready;
     assert.doesNotMatch(host.innerHTML, /data-rental="forward" data-id="8"/, role);
     assert.match(host.innerHTML, new RegExp(`data-rental="forward"[^>]*>${label}<`), role);
     await handler({ target: { closest: () => ({ dataset: { rental: 'forward', id: '9' }, disabled: false }) } });
@@ -350,8 +367,11 @@ for (const role of ['ChuTro']) {
       openModal: value => { form = value; }, esc: s => String(s ?? ''), fmtDate: String,
       toast(message, kind) { if (kind === 'err') throw new Error(message); }
     };
-    runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+    const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
+  runInNewContext(read('shared/js/rental-workflow.js'), ctx);
     await ctx.window.RentalWorkflow.load();
+    await ctx.window.AppTables.get(rentalBody)?.ready;
     assert.match(host.innerHTML, /data-rental="start" data-id="112"/);
     assert.match(host.innerHTML, /data-rental="complete" data-id="113"/);
     assert.equal((host.innerHTML.match(/data-rental="(?:start|complete)"/g) || []).length, 2);

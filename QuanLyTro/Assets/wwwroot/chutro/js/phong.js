@@ -1,43 +1,25 @@
 // Tab Phòng: danh sách + thêm/sửa/xóa. BR-12: chỉ xóa phòng trống.
 let _roomsCache = [];
-let _activeContractsByRoom = new Set();
-let _contractStateByRoom = new Map();
-let _khuNames = new Map();
-
 async function loadRooms() {
-  try {
-    const [rooms, contracts, sites] = await Promise.all([
-      window.bridge.call('PHONG_LAY_TAT_CA', {}) || [],
-      window.bridge.call('HOP_DONG_LAY_TAT_CA', {}).catch(() => []) || [],
-      window.bridge.call('KHU_TRO_LAY_TAT_CA', {}).catch(() => []) || []
-    ]);
-    _khuNames = new Map((sites || []).map(s => [Number(s.id), s.tenKhuTro]));
-    // Một sự thật dùng chung với tab Người thuê (ui.js:contractStatusByRoom):
-    // HĐ HieuLuc/ChoNhanPhong đều giữ phòng nên phòng không bao giờ hiện "Trống".
-    _contractStateByRoom = contractStatusByRoom(contracts);
-    _activeContractsByRoom = new Set(
-      (contracts || [])
-        .map(x => x.contract || x.hopDong || x)
-        .filter(c => (c.trangThai ?? c.trang_thai) === 'HieuLuc')
-        .map(c => Number(c.phongId ?? c.phong_id))
-    );
-    // Cột trang_thai có thể lệch thực tế (dữ liệu cũ / seed ghi đè): phòng đang có người
-    // hoặc đang có hợp đồng không bao giờ là "Trống". Chuẩn hoá tại một chỗ để bộ lọc,
-    // tag trạng thái và modal sửa cùng đọc một sự thật.
-    _roomsCache = (rooms || []).map(r => {
-      const st = r.trangThai ?? r.trang_thai;
-      const held = ['HieuLuc', 'ChoNhanPhong'].includes(_contractStateByRoom.get(Number(r.id)));
-      return st === 'Trong' && ((r.soNguoiHienTai ?? 0) > 0 || held)
-        ? { ...r, trangThai: 'DaThue' }
-        : r;
-    });
-    renderRooms(_roomsCache);
-    // Tab "Phòng" đếm động từ danh sách vừa tải — thay số tĩnh "24" trong index.html.
-    const badge = document.getElementById('cnt-phong');
-    if (badge) badge.textContent = _roomsCache.length;
-  } catch (err) {
-    toast(err.message, 'err');
-  }
+  const body = document.querySelector('#tab-phong tbody');
+  if (!body) return;
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.reload();
+  const canAct = document.body?.dataset.role !== 'ChuTro';
+  const handle = window.AppTables.rows(body, {
+    action: 'PHONG_LAY_TAT_CA', topics: ['rooms', 'contracts', 'tenants'], search: false,
+    keys: ['tenKhuTro', 'soPhong', 'giaThue', 'soNguoiToiDa', 'soNguoiHienTai', 'trangThai', 'moTa', ...(canAct ? [''] : [])],
+    filters: () => ({ search: (document.getElementById('room-search')?.value || '').toLowerCase().trim(),
+      trangThai: document.getElementById('room-trang_thai')?.value || '' }),
+    row: r => roomRow(r, canAct),
+    onData: result => {
+      _roomsCache = result.data;
+      const badge = document.getElementById('cnt-phong');
+      if (badge) badge.textContent = result.recordsTotal;
+    },
+    onDraw: refreshRoomToolbar
+  });
+  window.AppTables.bind(handle, ['#room-search', '#room-trang_thai']);
 }
 
 function selectedRoomId() {
@@ -60,27 +42,15 @@ function refreshRoomToolbar() {
   }
 }
 
-function renderRooms(rows) {
-  const body = document.querySelector('#tab-phong tbody');
-  if (!body) return;
-  const canAct = document.body?.dataset.role !== 'ChuTro';
-  const keep = selectedRoomId();
-  const q = (document.getElementById('room-search')?.value || '').toLowerCase().trim();
-  const trangThaiFilter = document.getElementById('room-trang_thai')?.value || '';
-  const khuName = r => _khuNames.get(Number(r.khuTroId ?? r.khu_tro_id)) || '';
-  const list = (rows || []).filter(r => {
-    const st = r.trangThai ?? r.trang_thai;
-    // Số phòng lặp giữa các khu nên tìm cả theo tên khu và mô tả.
-    const hay = `${r.soPhong} ${khuName(r)} ${r.moTa ?? r.mo_ta ?? ''}`.toLowerCase();
-    return (!q || hay.includes(q)) &&
-           (!trangThaiFilter || st === trangThaiFilter);
-  });
+function renderRooms() {
+  return window.AppTables.get('#phong-body')?.reload();
+}
 
-  body.innerHTML = list.map(r => {
+function roomRow(r, canAct = document.body?.dataset.role !== 'ChuTro') {
     const count = r.soNguoiHienTai ?? 0;
     const full = count > 0;
-    const hasActiveContract = _activeContractsByRoom.has(Number(r.id));
-    const hd = _contractStateByRoom.get(Number(r.id));
+    const hasActiveContract = r.hopDongTrangThai === 'HieuLuc';
+    const hd = r.hopDongTrangThai;
     // ChoNhanPhong = QR chưa quét, khách chưa vào ở: tag riêng, không gộp vào "Đang thuê".
     const choNhanPhong = hd === 'ChoNhanPhong';
     // Cảnh báo: phòng có người ở nhưng không còn hợp đồng hiệu lực (vừa bị chấm dứt hoặc chưa ký)
@@ -96,8 +66,8 @@ function renderRooms(rows) {
         : `<span class="tag ${st === 'DaThue' ? 'rent' : st === 'BaoTri' ? 'warn' : 'avail'}">
           ${st === 'DaThue' ? 'Đang thuê' : st === 'BaoTri' ? 'Bảo trì' : 'Phòng trống'}</span>`;
 
-    return `<tr data-id="${r.id}"${r.id === keep ? ' class="sel"' : ''} onclick="this.parentNode.querySelectorAll('tr').forEach(x=>x.classList.remove('sel'));this.classList.add('sel');refreshRoomToolbar()">
-      <td>${esc(khuName(r))}</td>
+    return `<tr data-id="${r.id}" onclick="this.parentNode.querySelectorAll('tr').forEach(x=>x.classList.remove('sel'));this.classList.add('sel');refreshRoomToolbar()">
+      <td>${esc(r.tenKhuTro || '')}</td>
       <td><b>${esc(r.soPhong)}</b></td>
       <td class="num">${fmtMoney(gia)}</td>
       <td class="num">${r.soNguoiToiDa}</td>
@@ -107,11 +77,6 @@ function renderRooms(rows) {
       ${canAct ? `<td>
         <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();editRoom(${r.id})"><i class="fas fa-edit"></i></button>
         <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteRoom(${r.id})"${full ? ' disabled title="Chỉ có thể xóa phòng trống."' : ''}><i class="fas fa-trash"></i></button></td>` : ''}</tr>`;
-  }).join('') || `<tr><td colspan="${canAct ? 8 : 7}" style="color:var(--dim)">Chưa có phòng nào.</td></tr>`;
-
-  const foot = document.querySelector('#tab-phong .tblfoot span');
-  if (foot) foot.textContent = `Tổng: ${list.length} bản ghi`;
-  refreshRoomToolbar();
 }
 
 function editSelectedRoom() {

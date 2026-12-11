@@ -10,6 +10,7 @@ body:has(> .screen-view) { height: 100vh; overflow: hidden; }
 .manager-pane .page-header .btn { min-height: 44px; }
 #manager-proposals .table-wrap { border: 1px solid var(--border); border-radius: var(--radius-sm); }
 #manager-proposals td { overflow-wrap: anywhere; }
+#manager-proposals td:nth-child(2) { min-width: 240px; }
 
 /* Hỗ trợ các legacy pane mà base.css chưa gắn style khi thiếu class glass-role-compat trên body. */
 body.glass-role-compat .shell-main > .legacy-panes {

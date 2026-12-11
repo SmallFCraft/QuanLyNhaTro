@@ -1,8 +1,9 @@
 // ponytail: shell khách thuê — server tự suy ra phòng từ token. Phân trang phía server (page/soLuongMoiTrang).
 let currentTenantInvoices = [];
+let tenantHistoryRows = [];
 let tenantLatestInvoice = null;
 let tenantHistoryPage = 1;
-let tenantHistoryPageSize = 10;
+let tenantHistoryPageSize = 25;
 let tenantHistoryTotal = 0;
 let tenantRoomId = null;
 let tenantRoomName = null;
@@ -571,21 +572,25 @@ function isPaidInvoice(i) {
   return i.isPaid === true || st === 'DaThu' || st === 'paid' || st === 1;
 }
 
-function renderTenantHistory(rows) {
-  const list = rows || [];
+function renderTenantHistory() {
   const body = document.getElementById('tenant-history-body');
-  if (body) {
-    body.innerHTML = list.map(i => `
+  if (!body) return;
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.refresh();
+  return window.AppTables.rows(body, {
+    action: 'HOA_DON_CUA_TOI', topics: ['invoices', 'rooms', 'tenants'],
+    keys: ['kyCuoc', 'tongTien', 'ngayDong', 'trangThai'],
+    onData: result => { tenantHistoryRows = result.data; },
+    language: { emptyTable: 'Chưa phát sinh kỳ cước nào' },
+    row: i => `
       <tr class="clickable-row" onclick="showInvoiceDetail(${Number(i.id)})" title="Bấm để xem chi tiết kỳ ${esc(fmtKyCuoc(i.kyCuoc))}" aria-label="Kỳ ${esc(fmtKyCuoc(i.kyCuoc))}">
         <td data-label="Kỳ cước"><button type="button" class="tenant-invoice-link" onclick="event.stopPropagation(); showInvoiceDetail(${Number(i.id)})" aria-label="Xem chi tiết kỳ ${esc(fmtKyCuoc(i.kyCuoc))}">${esc(fmtKyCuoc(i.kyCuoc))}</button></td>
         <td class="num amount" data-label="Tổng tiền">${fmtMoney(i.tongTien)}</td>
         <td class="mono" data-label="Ngày đóng">${isPaidInvoice(i) ? fmtDate(i.ngayDong) : '—'}</td>
         <td class="num" data-label="Trạng thái"><span class="tag ${isPaidInvoice(i) ? 'paid' : 'unpaid'}">
           ${isPaidInvoice(i) ? 'Đã thanh toán' : 'Chưa thanh toán'}</span></td>
-      </tr>`).join('') || `<tr class="empty"><td colspan="4" data-label="Kỳ cước">Chưa phát sinh kỳ cước nào</td></tr>`;
-  }
-  const info = document.getElementById('tenant-page-info');
-  if (info) info.textContent = `Tổng: ${tenantHistoryTotal} kỳ cước`;
+      </tr>`
+  });
 }
 
 function renderTenantPagination() {
@@ -605,7 +610,7 @@ function renderTenantPagination() {
 
 function renderTenantLoading() {
   const body = document.getElementById('tenant-history-body');
-  if (body) {
+  if (body && !window.AppTables?.get(body)) {
     const skel = `<div class="skel"></div>`;
     body.innerHTML = `<tr><td colspan="4">${skel}${skel}${skel}</td></tr>`;
   }
@@ -613,7 +618,7 @@ function renderTenantLoading() {
 
 function renderTenantEmpty() {
   const body = document.getElementById('tenant-history-body');
-  if (body) {
+  if (body && !window.AppTables?.get(body)) {
     body.innerHTML = `<tr class="empty"><td colspan="4">
       <div class="empty-state">Không tải được dữ liệu
         <div><button type="button" class="btn btn-outline btn-sm" onclick="loadTenantInvoices()">Thử lại</button></div>
@@ -780,7 +785,7 @@ function setTag(id, ok, okText, badText) {
 }
 
 function showInvoiceDetail(id) {
-  const target = (currentTenantInvoices || []).find(i => Number(i.id) === Number(id));
+  const target = [...tenantHistoryRows, ...currentTenantInvoices].find(i => Number(i.id) === Number(id));
   if (!target) return;
   const paid = isPaidInvoice(target);
   if (typeof openModal === 'function') {
@@ -812,21 +817,25 @@ function switchTenantTab(name) {
 async function loadTenantIncidents() {
   const body = document.getElementById('tenant-incidents-body');
   if (!body) return;
-  try {
-    const rows = await window.bridge.call('SU_CO_LAY_THEO_KHU', {}) || [];
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.reload();
+  window.AppTables.rows(body, {
+    action: 'SU_CO_LAY_THEO_KHU', topics: ['incidents'],
+    keys: ['soPhong', 'moTa', 'mucDo', 'trangThai', 'taoLuc', ''], row: tenantIncidentRow
+  });
+}
+
+function tenantIncidentRow(row) {
     const statuses = { Moi: 'Mới', DangXuLy: 'Đang xử lý', DaXuLy: 'Đã xử lý' };
     const priorities = { Thap: 'Thấp', TrungBinh: 'Trung bình', Cao: 'Cao', KhanCap: 'Khẩn cấp' };
-    body.innerHTML = rows.map(row => `<tr>
+    return `<tr>
       <td data-label="Phòng">${esc(row.soPhong)}</td>
       <td data-label="Mô tả" class="tenant-incident-copy">${esc(row.moTa)}</td>
       <td data-label="Mức độ">${esc(priorities[row.mucDo] || row.mucDo)}</td>
       <td data-label="Trạng thái"><span class="tag ${row.trangThai === 'DaXuLy' ? 'done' : 'warn'}">${esc(statuses[row.trangThai] || row.trangThai)}</span></td>
       <td data-label="Thời gian gửi">${esc(row.taoLuc)}</td>
       <td data-label="Kết quả xử lý" class="tenant-incident-copy">${esc(row.ketQua || 'Chưa có kết quả')}${row.xuLyXongLuc ? `<p class="tenant-muted">Hoàn tất: ${esc(row.xuLyXongLuc)}</p>` : ''}</td>
-    </tr>`).join('') || '<tr><td colspan="6">Bạn chưa gửi báo cáo sự cố nào.</td></tr>';
-  } catch (error) {
-    body.innerHTML = `<tr><td colspan="6" role="status">Không tải được báo cáo: ${esc(error.message)}. Vui lòng thử lại. <button type="button" class="btn btn-secondary" onclick="loadTenantIncidents()">Thử lại</button></td></tr>`;
-  }
+    </tr>`;
 }
 
 /**

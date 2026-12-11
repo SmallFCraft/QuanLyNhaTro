@@ -49,12 +49,14 @@ public sealed class NhatKyService
             if (hide.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new ValidationException("Bộ lọc đọc nền không hợp lệ.");
             hideReads = hide.GetBoolean();
         }
-        var pageSize = AccountService.GetOptionalInt(data, "pageSize") ?? 50;
-        var offset = AccountService.GetOptionalInt(data, "offset") ?? 0;
+        var table = TableQuery.IsTable(data) ? TableQuery.Parse(data) : null;
+        var pageSize = table?.Length ?? AccountService.GetOptionalInt(data, "pageSize") ?? 50;
+        var offset = table?.Start ?? AccountService.GetOptionalInt(data, "offset") ?? 0;
         if (pageSize is < 1 or > 100) throw new ValidationException("Số dòng mỗi trang phải từ 1 đến 100.");
         if (offset < 0) throw new ValidationException("Vị trí trang không hợp lệ.");
-        var keyword = Filter(data, "tuKhoa");
-        var all = ReadAll(from, to).Where(e =>
+        var keyword = table?.Search ?? Filter(data, "tuKhoa");
+        var entries = ReadAll(from, to);
+        var all = entries.Where(e =>
             (category is null || e.Loai == category) &&
             (outcome is null || e.KetQua == outcome) &&
             (action is null || e.HanhDong.Equals(action, StringComparison.OrdinalIgnoreCase)) &&
@@ -62,11 +64,35 @@ public sealed class NhatKyService
             (!hideReads || e.MucDo != "INFO" || e.KetQua != "OK" ||
                 e.HanhDong is not ("PHONG_LAY_TRONG_PUBLIC" or "NHAT_KY_LAY"))).ToList();
         var rows = all.Where(e => (level is null || e.MucDo == level) &&
-            (keyword is null || e.NoiDung.Contains(keyword, StringComparison.OrdinalIgnoreCase))).ToList();
+            (keyword is null || e.NoiDung.Contains(keyword, StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (table is { } query)
+        {
+            Func<NhatKyEntry, object?> key = query.SortKey switch
+            {
+                "" or "taoLuc" => e => e.TaoLuc,
+                "mucDo" => e => e.MucDo,
+                "loai" => e => e.Loai,
+                "clientIp" => e => e.ClientIp,
+                "hanhDong" => e => e.HanhDong,
+                "ketQua" => e => e.KetQua,
+                "thoiGianMs" => e => e.ThoiGianMs,
+                "noiDung" => e => e.NoiDung,
+                _ => throw new ValidationException("Cột sắp xếp không hợp lệ.")
+            };
+            var ordered = query.SortKey.Length == 0 || query.SortDir == "desc" ? rows.OrderByDescending(key) : rows.OrderBy(key);
+            var start = Math.Min(query.Start, Math.Max(0, (rows.Length - 1) / pageSize * pageSize));
+            return new
+            {
+                draw = query.Draw, recordsTotal = entries.Count, recordsFiltered = rows.Length, start,
+                data = ordered.ThenByDescending(e => e.TaoLuc).Skip(start).Take(pageSize).ToArray(), total = rows.Length,
+                soInfo = all.Count(e => e.MucDo == "INFO"), soWarn = all.Count(e => e.MucDo == "WARN"),
+                soError = all.Count(e => e.MucDo == "ERROR"), soMuc = level is null ? 0 : all.Count(e => e.MucDo == level), mayChu = snapshot
+            };
+        }
         return new
         {
             rows = rows.Skip(offset).Take(pageSize).ToArray(),
-            total = rows.Count,
+            total = rows.Length,
             soInfo = all.Count(e => e.MucDo == "INFO"),
             soWarn = all.Count(e => e.MucDo == "WARN"),
             soError = all.Count(e => e.MucDo == "ERROR"),

@@ -25,6 +25,21 @@ public sealed partial class Form1 : Form
 
         _web = new Microsoft.Web.WebView2.WinForms.WebView2 { Dock = DockStyle.Fill };
         Controls.Add(_web);
+        _transport.DataChanged += json =>
+        {
+            var token = Volatile.Read(ref _token);
+            if (token is null || IsDisposed || !IsHandleCreated) return;
+            try
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    if (IsDisposed || token != _token || _vaiTro is null || _web.CoreWebView2 is null ||
+                        _web.Source is not { } source || !source.AbsoluteUri.StartsWith("https://app.quanlytro.local/", StringComparison.OrdinalIgnoreCase)) return;
+                    _web.CoreWebView2.PostWebMessageAsJson(json);
+                }));
+            }
+            catch (InvalidOperationException) { }
+        };
         _transport.SessionReplaced += token =>
         {
             if (IsDisposed || !IsHandleCreated) return;

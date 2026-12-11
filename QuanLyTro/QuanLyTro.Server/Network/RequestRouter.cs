@@ -13,6 +13,48 @@ namespace QuanLyTro.Server.Network;
 /// </summary>
 public sealed class RequestRouter
 {
+    public sealed record TableChange(string[] Topics, int? SiteId, long Revision, int? RoomId = null, int? AccountId = null);
+    public event Action<TableChange>? DataChanged;
+    private long _tableRevision;
+    public async Task<string?> ChangeForAsync(string token, TableChange change, bool serverConsole)
+    {
+        var session = await _sessions.GetAsync(token);
+        if (session is null || (session.VaiTro == VaiTroNguoiDung.Administrator) != serverConsole) return null;
+        var account = (await _db.QueryAsync("SELECT vai_tro,khu_tro_id,bi_khoa FROM tai_khoan WHERE id=@id", new { id = session.TaiKhoanId })).SingleOrDefault();
+        int? site = account?["khu_tro_id"] is null or DBNull ? null : Convert.ToInt32(account["khu_tro_id"]);
+        if (account is null || Convert.ToInt32(account["bi_khoa"]) != 0 ||
+            (string)account["vai_tro"]! != session.VaiTro.ToString() || site != session.KhuTroId) return null;
+        if (session.VaiTro == VaiTroNguoiDung.QuanLy && (site is null || change.SiteId != site)) return null;
+        if (session.VaiTro == VaiTroNguoiDung.KhachThue)
+        {
+            var room = await _db.ScalarT<int?>("SELECT phong_id FROM ho_so_khach_thue WHERE tai_khoan_id=@id", new { id = session.TaiKhoanId });
+            if (change.AccountId != session.TaiKhoanId && (room is null || change.RoomId != room)) return null;
+        }
+        if (session.VaiTro == VaiTroNguoiDung.NhanVien)
+        {
+            if (change.AccountId != session.TaiKhoanId && (change.RoomId is null ||
+                await _db.ScalarT<int>("SELECT COUNT(*) FROM lich_kiem_tra WHERE phong_id=@room AND nhan_vien_id=@id AND trang_thai IN ('DaDuyet','DangLam','HoanThanh')", new { room = change.RoomId, id = session.TaiKhoanId }) == 0)) return null;
+        }
+        var actions = await AccountService.EffectiveActionsAsync(_db, session.VaiTro);
+        var topics = change.Topics.Where(topic => topic switch
+        {
+            "rooms" => actions.Contains(ActionNames.PHONG_LAY_TAT_CA),
+            "tenants" => actions.Contains(ActionNames.KHACH_THUE_LAY_THEO_PHONG),
+            "sites" => actions.Contains(ActionNames.KHU_TRO_LAY_TAT_CA),
+            "accounts" => actions.Contains(ActionNames.TAI_KHOAN_LAY_TAT_CA),
+            "contracts" => actions.Contains(ActionNames.HopDongLayTatCa) || actions.Contains(ActionNames.HopDongCuaToi),
+            "proposals" => actions.Contains(ActionNames.DeXuatLayTatCa),
+            "incidents" => actions.Contains(ActionNames.SuCoLayTheoKhu),
+            "invoices" => actions.Contains(ActionNames.HOA_DON_LAY_TAT_CA) || actions.Contains(ActionNames.HOA_DON_CUA_TOI),
+            "bookings" => actions.Contains(ActionNames.DatLichLay),
+            "tasks" => actions.Contains(ActionNames.LichKiemTraLay) || actions.Contains(ActionNames.LichKiemTraCuaToi),
+            "residence" => actions.Contains(ActionNames.XuatHoSoTamTru),
+            "permissions" => true,
+            _ => false
+        }).Distinct().ToArray();
+        if (topics.Length == 0 || await _sessions.GetAsync(token) != session) return null;
+        return JsonDefaults.Serialize(new { requestId = "", eventType = "dataChanged", topics, revision = change.Revision });
+    }
     private readonly Database _db;
     private readonly SessionStore _sessions;
     private readonly AccountService _accounts;
@@ -131,6 +173,19 @@ public sealed class RequestRouter
                 !await RoleAllowsAsync(session.VaiTro, ActionNames.DIEN_NUOC_GHI_SO))
                 return Deny(packet.RequestId);
 
+            if (TableQuery.IsTable(packet.Data) && packet.Action != ActionNames.NhatKyLay)
+            {
+                if (session is null || !TableListService.Supports(packet.Action)) throw new NotFoundOrDeniedException();
+                return ResponsePacket.Ok(packet.RequestId, await new TableListService(_db).ListAsync(packet.Action, session, packet.Data));
+            }
+
+            int? changedSite = null;
+            var roomWrite = packet.Action is ActionNames.PHONG_THEM or ActionNames.PHONG_CAP_NHAT or ActionNames.PHONG_XOA;
+            if (roomWrite)
+                changedSite = packet.Action == ActionNames.PHONG_THEM
+                    ? AccountService.GetInt(packet.Data, "khuTroId")
+                    : await _db.ScalarT<int?>("SELECT khu_tro_id FROM phong WHERE id=@id", new { id = AccountService.GetInt(packet.Data, "phongId") });
+
             // 4. Dispatch
             var data = packet.Action switch
             {
@@ -247,6 +302,30 @@ public sealed class RequestRouter
                 ActionNames.NhatKyLay => await _nhatKy.ListAsync(packet.Data, MonitorSnapshot is null ? null : await MonitorSnapshot()),
                 _ => throw new NotFoundOrDeniedException(),
             };
+            var topics = TableChangeTopics.For(packet.Action);
+            if (topics.Length > 0)
+            {
+                try
+                {
+                    var result = System.Text.Json.JsonSerializer.SerializeToElement(data, JsonDefaults.Options);
+                    int? roomId = packet.Action == ActionNames.PHONG_THEM
+                        ? AccountService.GetOptionalInt(result, "phongId")
+                        : AccountService.GetOptionalInt(packet.Data, "phongId");
+                    if (packet.Action == ActionNames.KHACH_THUE_CAP_NHAT_LIEN_HE && session is not null)
+                    {
+                        var target = session.VaiTro == VaiTroNguoiDung.KhachThue ? session.TaiKhoanId : AccountService.GetInt(packet.Data, "taiKhoanId");
+                        roomId = await _db.ScalarT<int?>("SELECT phong_id FROM ho_so_khach_thue WHERE tai_khoan_id=@target", new { target });
+                    }
+                    if (changedSite is null && roomId is not null)
+                        changedSite = await _db.ScalarT<int?>("SELECT khu_tro_id FROM phong WHERE id=@roomId", new { roomId });
+                    var change = new TableChange(topics, changedSite ?? session?.KhuTroId, Interlocked.Increment(ref _tableRevision), roomId, session?.TaiKhoanId);
+                    if (DataChanged is { } handlers)
+                        foreach (Action<TableChange> handler in handlers.GetInvocationList())
+                            try { handler(change); }
+                            catch { ServerLog.Write("WARN", "Không phát được thông báo cập nhật bảng; client sẽ đồng bộ định kỳ."); }
+                }
+                catch { ServerLog.Write("WARN", "Không tạo được thông báo cập nhật bảng; thao tác đã hoàn tất."); }
+            }
             return ResponsePacket.Ok(packet.RequestId, data);
         }
         catch (NotFoundOrDeniedException ex)

@@ -15,7 +15,7 @@ function makeElement(id) {
   return {
     id, innerHTML: '', textContent: '', value: '', disabled: false, hidden: false,
     classList: { add() {}, remove() {}, toggle() {} },
-    addEventListener() {}, querySelectorAll: () => [], querySelector: () => null,
+    addEventListener() {}, closest: () => null, querySelectorAll: () => [], querySelector() { return this; },
   };
 }
 
@@ -59,6 +59,7 @@ async function staffContext(taskRows) {
   const utilities = { window: {} };
   runInNewContext(readFileSync(join(root, 'shared/js/ui.js'), 'utf8'), utilities);
   ctx.esc = utilities.esc;
+  ctx.window.AppTables = require('./incident-table-harness.cjs')(ctx);
   runInNewContext(staffJs, ctx);
   return { ctx, document, modals, calls, toasts };
 }
@@ -132,6 +133,7 @@ test('Lễ tân phân biệt phòng cùng số; lỗi tải thay bảng cũ và 
     tenKhuTro, soPhong: '101', mucDo: 'KhanCap', trangThai: 'Moi', moTa: 'Dữ liệu cũ', taoLuc: '2026-12-08 15:00',
   }));
   const body = document.els['incident-body'];
+  ctx.window.AppTables = require('./incident-table-harness.cjs')(ctx);
   ctx.window.bridge = { call: async () => rows };
   await ctx.napSuCo();
   const first = body.innerHTML;
@@ -217,9 +219,20 @@ test('Điều hướng Quản lý chỉ hiện màn được chọn, kể cả k
   }
 });
 
+test('Quản lý tải bảng đề xuất qua adapter theo trang 25 dòng', async () => {
+  const { document, calls } = await managerContext(undefined, document => {
+    document.els.managerProposalsBody = makeElement('managerProposalsBody');
+  });
+  const request = calls.find(call => call.action === 'DE_XUAT_LAY_TAT_CA');
+  assert.equal(request.data.table, true);
+  assert.equal(request.data.length, 25);
+  assert.match(document.els.managerProposalsBody.innerHTML, /Kiểm tra mái nhà/);
+  assert.match(document.els.managerProposalsBody.innerHTML, /Chờ duyệt/);
+});
+
 test('Mở Sự cố của Quản lý tải báo cáo mới thay vì giữ danh sách lúc đăng nhập', async () => {
   let button;
-  const { ctx, document } = await managerContext(undefined, document => {
+  const { ctx, document, calls } = await managerContext(undefined, document => {
     document.els.managerIncidentsList = makeElement('managerIncidentsList');
     document.els['manager-incidents'] = { id: 'manager-incidents', parentElement: { scrollTop: 0 }, querySelector: () => null };
     button = { getAttribute: () => 'manager-incidents', classList: { toggle() {} }, setAttribute() {},
@@ -227,19 +240,22 @@ test('Mở Sự cố của Quản lý tải báo cáo mới thay vì giữ danh 
     const query = document.querySelectorAll;
     document.querySelectorAll = selector => selector === '.nav-btn[data-manager-pane]' ? [button] : query(selector);
   });
-  assert.match(document.els.managerIncidentsList.innerHTML, /Không có sự cố/);
-  ctx.window.bridge.call = async action => action === 'SU_CO_LAY_THEO_KHU'
-    ? [{ id: 91, soPhong: 'A5', mucDo: 'Cao', trangThai: 'Moi', moTa: 'Báo cáo mới từ khách thuê' }]
+  assert.match(document.els.managerIncidentsList.innerHTML, /Không có bản ghi/);
+  ctx.window.bridge.call = async (action, data) => action === 'SU_CO_LAY_THEO_KHU'
+    ? managerPage([{ id: 91, soPhong: 'A5', mucDo: 'Cao', trangThai: 'Moi', moTa: 'Báo cáo mới từ khách thuê' }], data)
     : action === 'KHU_TRO_LAY_TAT_CA' ? [{ id: 1, tenKhuTro: 'Khu A' }] : [];
   await button.click();
   assert.match(document.els.managerIncidentsList.innerHTML, /Báo cáo mới từ khách thuê/);
+  const incidentCalls = calls.filter(call => call.action === 'SU_CO_LAY_THEO_KHU');
+  assert.ok(incidentCalls.length);
+  assert.ok(incidentCalls.every(call => call.data?.table && call.data.length === 25));
   assert.match(managerHtml, /class="tblwrap"[^>]*aria-label="Danh sách sự cố"[\s\S]*?<table class="tbl">[\s\S]*?<tbody id="managerIncidentsList">/);
   assert.match(document.els.managerIncidentsList.innerHTML, /<tr>[\s\S]*?<td>/);
   assert.doesNotMatch(document.els.managerIncidentsList.innerHTML, /<article/);
   assert.match(document.els.managerIncidentsList.innerHTML, /data-update-sc="91"/);
   ctx.window.bridge.call = async () => { throw Error('Mất kết nối'); };
   await button.click();
-  assert.match(document.els.managerIncidentsList.innerHTML, /<tr><td colspan="9"[^>]*>.*role="alert"/);
+  assert.match(document.els.managerIncidentsList.innerHTML, /role="alert"/);
 });
 
 const rooms = [
@@ -251,6 +267,17 @@ const tenantsByRoom = {
   5: [{ id: 70, tenDangNhap: 'khach5', hoTen: 'Lê Văn Năm', cccd: '012345678901', ngaySinh: '1990-01-01', soDienThoai: '0900000005', queQuan: 'HN', phongId: 5, daDangKyTamTru: true }],
   6: [{ id: 71, tenDangNhap: 'khach6', hoTen: 'Trần Thị Sáu', cccd: '012345678902', ngaySinh: '1995-02-02', soDienThoai: '0900000006', queQuan: 'HP', phongId: 6, daDangKyTamTru: false }],
 };
+
+function managerPage(rows, params = {}) {
+  if (!params.table) return rows;
+  const search = String(params.search || '').toLocaleLowerCase('vi');
+  const filtered = rows.filter(row => (!search || [row.soPhong, row.hoTen, row.cccd, row.soDienThoai].some(value => String(value || '').toLocaleLowerCase('vi').includes(search))) &&
+    (!params.phongId || Number(row.phongId) === Number(params.phongId)) &&
+    (params.tamTru == null || row.daDangKyTamTru === params.tamTru) &&
+    (!params.trangThai || row.trangThai === params.trangThai));
+  return { draw: params.draw, recordsTotal: rows.length, recordsFiltered: filtered.length, data: filtered.slice(params.start || 0, (params.start || 0) + 25) };
+}
+const managerTenantRows = () => Object.entries(tenantsByRoom).flatMap(([id, rows]) => rows.map(row => ({ ...row, soPhong: rooms.find(room => room.id === Number(id)).soPhong })));
 
 async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure = () => {}, permissions = {
   vaiTro: 'QuanLy', khuTroId: 1, hoTro: ['PHONG_THEM', 'PHONG_CAP_NHAT', 'PHONG_XOA', 'KHACH_THUE_CAP_NHAT',
@@ -276,9 +303,11 @@ async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure 
         if (permissions instanceof Error) throw permissions;
         return permissions;
       }
-      if (action === 'PHONG_LAY_TAT_CA') return rooms;
-      if (action === 'KHACH_THUE_LAY_THEO_PHONG') return tenantsByRoom[data.phongId] || [];
+      if (action === 'PHONG_LAY_TAT_CA') return managerPage(rooms, data);
+      if (action === 'KHACH_THUE_LAY_THEO_PHONG') return managerPage(managerTenantRows(), data);
       if (action === 'KHU_TRO_LAY_TAT_CA') return khus;
+      if (action === 'SU_CO_LAY_THEO_KHU') return managerPage([], data);
+      if (action === 'DE_XUAT_LAY_TAT_CA') return managerPage([{ id: 4, loai: 'Khac', noiDung: 'Kiểm tra mái nhà', trangThai: 'ChoDuyet', phanHoi: '' }], data);
       return [];
     } } },
     openModal: options => { modals.push(options); return () => {}; },
@@ -288,6 +317,40 @@ async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure 
     setInterval: () => 0,
     setTimeout,
     console,
+  };
+  // The role tests exercise templates/actions; tables.browser.js exercises the real DataTables lifecycle.
+  const handles = new Map();
+  ctx.window.AppTables = {
+    get: body => handles.get(body), bind() {},
+    rows(body, options) {
+      let revision = 0;
+      const hidden = new Set();
+      const handle = { api: { column: index => ({ visible: value => {
+        if (value) hidden.delete(index); else hidden.add(index);
+        const header = body.closest?.('table')?.querySelector?.('thead th:last-child');
+        if (header) header.hidden = !value;
+      } }) }, refresh: async () => {
+        const current = ++revision;
+        try {
+          const params = { table: true, draw: current, start: 0, length: 25, ...options.filters() };
+          const result = await (options.load ? options.load(params) : ctx.window.bridge.call(options.action, params));
+          if (current !== revision) return;
+          assert.ok(!Array.isArray(result) && Array.isArray(result.data), 'table action must return a paged envelope');
+          options.onData?.(result);
+          body.innerHTML = result.data.map(options.row).map(html => html.replace(/<td\b[^]*?<\/td>/g,
+            (() => { let index = 0; return cell => hidden.has(index++) ? '' : cell; })())).join('') ||
+            '<tr><td>Không có bản ghi phù hợp với bộ lọc.</td></tr>';
+          options.onDraw?.();
+        } catch (error) {
+          if (current !== revision) return;
+          await options.onError?.(error);
+          body.innerHTML = `<tr><td role="alert">Không tải được dữ liệu. ${error.message} Tải lại</td></tr>`;
+        }
+      } };
+      handles.set(body, handle);
+      handle.refresh();
+      return handle;
+    }
   };
   const utilities = { window: {} };
   runInNewContext(readFileSync(join(root, 'shared/js/ui.js'), 'utf8'), utilities);
@@ -300,6 +363,10 @@ async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure 
   runInNewContext(managerJs, ctx);
   await ready();
   await new Promise(resolve => setImmediate(resolve));
+  for (const name of ['renderManagerRooms', 'renderManagerTenants']) {
+    const render = ctx.window[name];
+    ctx.window[name] = async (...args) => { await render(...args); await new Promise(resolve => setImmediate(resolve)); };
+  }
   return { ctx, document, modals, calls, toasts, scopeEls, refresh };
 }
 
@@ -399,6 +466,8 @@ test('Tiếp nhận thuê phòng phân biệt thiếu phân công với lỗi t�
     window: { bridge: {} },
     esc: String,
   };
+  const rentalHost = ctx.document.getElementById('rental-workflow');
+  const rentalBody = rentalHost ? require('./rental-table-harness.cjs')(ctx, rentalHost) : null;
   runInNewContext(readFileSync(join(root, 'shared/js/rental-workflow.js'), 'utf8'), ctx);
   for (const sites of [[], [{ id: 1 }], null]) {
     ctx.window.bridge.call = async action => {
@@ -406,25 +475,30 @@ test('Tiếp nhận thuê phòng phân biệt thiếu phân công với lỗi t�
       throw new Error('Khong tim thay du lieu hoac khong co quyen truy cap.');
     };
     await ctx.window.RentalWorkflow.load();
-    assert.match(host.innerHTML, sites?.length === 0 ? /chưa được phân công khu trọ/i : /Không tải được yêu cầu thuê phòng/);
+    await ctx.window.AppTables.get(rentalBody)?.ready;
+    assert.match(rentalBody.tableError, sites?.length === 0 ? /chưa được phân công khu trọ/i : /Không tải được yêu cầu thuê phòng/);
     assert.match(host.innerHTML, /data-rental="refresh"/);
     assert.doesNotMatch(host.innerHTML, /Khong tim thay/);
   }
   ctx.window.bridge.call = async () => [];
   await ctx.window.RentalWorkflow.load();
+    await ctx.window.AppTables.get(rentalBody)?.ready;
   assert.match(host.innerHTML, /Chưa có yêu cầu thuê/);
 });
 
-test('Quản lý tải người thuê của từng phòng trong khu, không hỏi danh sách chưa gán phòng toàn hệ thống', async () => {
+test('Quản lý tải người thuê bằng một truy vấn phân trang, không gọi từng phòng', async () => {
   const { ctx, document, calls } = await managerContext();
   await ctx.window.renderManagerTenants();
   const tenantCalls = calls.filter(c => c.action === 'KHACH_THUE_LAY_THEO_PHONG');
-  assert.deepEqual(tenantCalls.map(c => c.data.phongId).sort(), [5, 6]);
+  assert.equal(tenantCalls.length, 1);
+  assert.equal(tenantCalls[0].data.table, true);
+  assert.equal(tenantCalls[0].data.length, 25);
+  assert.equal(tenantCalls[0].data.phongId, null);
   assert.ok(!tenantCalls.some(c => c.data.phongId === 0), 'không được gọi phongId=0 vì server trả khách chưa gán của mọi khu');
   assert.match(document.els['khach_thue-body'].innerHTML, /Lê Văn Năm/);
   assert.match(document.els['khach_thue-body'].innerHTML, /Trần Thị Sáu/);
   assert.match(document.els['khach_thue-body'].innerHTML, /A5/);
-  assert.equal(document.els['tenant-count'].textContent, 'Tổng: 2 bản ghi');
+  assert.equal(document.els['tenant-count'].textContent, 'Tổng: 2 / 2 bản ghi');
 });
 
 test('Đặt lại mật khẩu người thuê gửi tenDangNhap lấy từ dữ liệu đã tải, không gửi taiKhoanId', async () => {
@@ -450,9 +524,9 @@ test('Quản lý chưa được gán khu có hướng dẫn khôi phục thay v�
     await ctx.window[load]();
     assert.match(document.els[body].innerHTML, /chưa được phân công khu trọ/i);
     assert.match(document.els[body].innerHTML, /Chủ trọ/);
-    assert.match(document.els[body].innerHTML, new RegExp(`onclick="${load}\\(\\)"`));
+    if (load === 'renderManagerTenants') assert.match(document.els[body].innerHTML, new RegExp(`onclick="${load}\\(\\)"`));
     assert.doesNotMatch(document.els[body].innerHTML, /Khong tim thay/);
-    assert.notEqual(document.els[count].textContent, 'Tổng: 0 bản ghi');
+    assert.notEqual(document.els[count].textContent, 'Tổng: 0 / 2 bản ghi');
   }
 });
 
@@ -487,12 +561,12 @@ test('Lỗi tải cũ không ghi đè danh sách phòng đã tải lại thành 
   const first = ctx.window.renderManagerRooms();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(typeof resolveScope, 'function');
-  ctx.window.bridge.call = async () => rooms;
+  ctx.window.bridge.call = async (_, data) => managerPage(rooms, data);
   await ctx.window.renderManagerRooms();
   resolveScope([]);
   await first;
   assert.match(document.els['phong-body'].innerHTML, /A5/);
-  assert.equal(document.els['phong-count'].textContent, 'Tổng: 2 bản ghi');
+  assert.equal(document.els['phong-count'].textContent, 'Tổng: 2 / 2 bản ghi');
 });
 
 test('Bộ lọc phòng không khớp không bị trình bày như khu chưa có phòng', async () => {
@@ -500,7 +574,7 @@ test('Bộ lọc phòng không khớp không bị trình bày như khu chưa có
   document.els['room-search'].value = 'không tồn tại';
   await ctx.window.renderManagerRooms();
   assert.match(document.els['phong-body'].innerHTML, /phù hợp.*bộ lọc/);
-  assert.equal(document.els['phong-count'].textContent, 'Tổng: 0 bản ghi');
+  assert.equal(document.els['phong-count'].textContent, 'Tổng: 0 / 2 bản ghi');
 });
 
 test('Nút sửa trong dòng sửa đúng phòng vừa bấm, không phụ thuộc dòng đang chọn trước đó', async () => {
@@ -538,7 +612,7 @@ test('Bộ lọc tạm trú kết hợp phòng và tìm kiếm; tài khoản kh�
     for (const id of ['tenant-room', 'tenant-tam-tru']) document.els[id] = makeElement(id);
   });
   ctx.window.bridge.call = async (action, data) => action === 'PHONG_LAY_TAT_CA' ? rooms
-    : action === 'KHACH_THUE_LAY_THEO_PHONG' ? (tenantsByRoom[data.phongId] || []).map(t => ({ ...t, biKhoa: t.id === 70, lyDoKhoa: '<b>Nợ</b>' })) : [];
+    : action === 'KHACH_THUE_LAY_THEO_PHONG' ? managerPage(managerTenantRows().map(t => ({ ...t, biKhoa: t.id === 70, lyDoKhoa: '<b>Nợ</b>' })), data) : [];
   document.els['tenant-tam-tru'].value = 'true';
   document.els['tenant-search'].value = 'Năm';
   document.els['tenant-room'].value = '5';
@@ -550,7 +624,7 @@ test('Bộ lọc tạm trú kết hợp phòng và tìm kiếm; tài khoản kh�
   assert.doesNotMatch(html, /<b>Nợ<\/b>/);
   document.els['tenant-tam-tru'].value = 'false';
   await ctx.window.renderManagerTenants();
-  assert.equal(document.els['tenant-count'].textContent, 'Tổng: 0 bản ghi');
+  assert.equal(document.els['tenant-count'].textContent, 'Tổng: 0 / 2 bản ghi');
   assert.match(document.els['khach_thue-body'].innerHTML, /bộ lọc/);
   document.els['tenant-room'].value = '';
   document.els['tenant-search'].value = '';
@@ -777,7 +851,7 @@ test('Quyền thao tác được làm mới khi mở lại tab: cấp, thu hồi
   ctx.window.bridge.call = async (action, data) => {
     calls.push({ action, data });
     if (action === 'PHAN_QUYEN_CUA_TOI') { if (response instanceof Error) throw response; return response; }
-    return action === 'PHONG_LAY_TAT_CA' ? rooms : [];
+    return action === 'PHONG_LAY_TAT_CA' ? managerPage(rooms, data) : [];
   };
   await visit();
   assert.equal(document.els['btn-del-room'].hidden, false);
@@ -816,9 +890,9 @@ test('Thao tác xóa/trả phòng chỉ gửi một lần khi đang chờ; lỗi
     ctx.window[select](id);
     let resolve, writes = 0;
     ctx.confirmDialog = async () => true;
-    ctx.window.bridge.call = async requested => {
+    ctx.window.bridge.call = async (requested, data) => {
       if (requested === bridgeAction) { writes++; return new Promise(done => { resolve = done; }); }
-      return requested === 'PHONG_LAY_TAT_CA' ? rooms : [];
+      return requested === 'PHONG_LAY_TAT_CA' ? managerPage(rooms, data) : managerPage([], data);
     };
     const first = button ? ctx.window[action]() : ctx.window[action](id);
     await new Promise(done => setImmediate(done));

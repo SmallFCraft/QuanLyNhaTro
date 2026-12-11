@@ -15,10 +15,11 @@ function journal(rows = []) {
     getElementById: get, addEventListener: (_, fn) => fn(),
     querySelectorAll: selector => selector === '#nhatKyBody tr' ? (get('nhatKyBody').innerHTML?.match(/<tr>/g) ?? []) : []
   };
-  const window = { addEventListener() {}, bridge: { call: async (_, { offset, pageSize }) => ({
+  const window = { addEventListener() {}, bridge: { call: async (_, { start: offset, length: pageSize }) => ({
     rows: rows.slice(offset, offset + pageSize), total: rows.length, soInfo: rows.length
   }) } };
   const ctx = { window, document, esc: String, fmtDate: String, setTimeout, clearTimeout, setInterval, clearInterval };
+  window.AppTables = require('./account-table-harness.cjs')(ctx);
   runInNewContext(source, ctx);
   return { ctx, get };
 }
@@ -30,6 +31,8 @@ test('Bộ lọc tới server; tạm dừng không mất bộ lọc và không p
   for (const [key, val] of Object.entries({ tuNgay: '2026-12-01', denNgay: '2026-12-10', loai: 'request', clientIp: '::1', hanhDong: 'PHONG_LAY_TRONG_PUBLIC', ketQua: 'Thất bại' })) get(key).value = val;
   get('anDocNen').checked = true;
   await ctx.loadNhatKy(true);
+  assert.equal(calls[0].table, true);
+  assert.equal(calls[0].length, 25);
   assert.equal(calls[0].loai, 'request');
   assert.equal(calls[0].tuNgay, '2026-12-01');
   assert.equal(calls[0].denNgay, '2026-12-10');
@@ -130,46 +133,36 @@ test('Chi tiết chỉ giữ dữ liệu chưa tách cột, kể cả khi log kh
   assert.equal(row({ noiDung: 'Lỗi kết nối | 127.0.0.1:3306' }), 'Lỗi kết nối | 127.0.0.1:3306');
 });
 
-test('130 log chia 50/50/30; trang đầu vẫn cập nhật khi đã đủ 50 dòng', async () => {
+test('130 log chia trang 25 dòng; nền giữ trang và tải lại trang đầu', async () => {
   const rows = Array.from({ length: 130 }, (_, i) => ({ noiDung: `log-${i}` }));
   const { ctx, get } = journal(rows);
-  const actions = id => get(id).click();
-  const settle = () => new Promise(resolve => setImmediate(resolve));
-  const page = (n, count, first) => {
-    assert.equal(get('nhatKyPageInfo').textContent, `Trang ${n}/3`);
+  await ctx.loadNhatKy(true);
+  const table = ctx.window.AppTables.get(get('nhatKyBody'));
+  const page = (count, first) => {
     const visible = [...get('nhatKyBody').innerHTML.matchAll(/class="nhat-ky-content">([^<]*)</g)];
     assert.equal(visible.length, count);
     assert.equal(visible[0][1], first);
   };
-  await ctx.loadNhatKy(true);
-  page(1, 50, 'log-0');
-  actions('nhatKyNext'); await settle(); page(2, 50, 'log-50');
-  await ctx.refreshNhatKyLive(); page(2, 50, 'log-50');
-  actions('nhatKyNext'); await settle(); page(3, 30, 'log-100');
-  assert.equal(get('nhatKyNext').disabled, true);
-  actions('nhatKyPrev'); await settle(); page(2, 50, 'log-50');
+  page(25, 'log-0');
+  await table.api.page(1).draw(); page(25, 'log-25');
+  await ctx.refreshNhatKyLive(); page(25, 'log-25');
+  await table.api.page(5).draw(); page(5, 'log-125');
   await ctx.loadNhatKy(true);
   rows.unshift({ noiDung: 'log-mới' });
-  await ctx.refreshNhatKyLive(); page(1, 50, 'log-mới');
-  assert.equal(get('nhatKyFoot').textContent, '1–50 / 131 sự kiện');
+  await ctx.refreshNhatKyLive(); page(25, 'log-mới');
+  assert.equal(get('nhatKyFoot').textContent, '131 sự kiện');
 });
 
-test('Tải trang lỗi vẫn giữ điều hướng và cho thử lại đúng trang', async () => {
+test('Tải trang lỗi giữ dòng cũ và thử lại đúng trang', async () => {
   const rows = Array.from({ length: 130 }, (_, i) => ({ noiDung: `log-${i}` }));
   const { ctx, get } = journal(rows);
   await ctx.loadNhatKy(true);
-  const call = ctx.window.bridge.call;
+  const call = ctx.window.bridge.call, table = ctx.window.AppTables.get(get('nhatKyBody'));
   ctx.window.bridge.call = async () => { throw new Error('Mất kết nối'); };
-  get('nhatKyNext').click();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.match(get('nhatKyBody').innerHTML, /Mất kết nối/);
-  assert.equal(get('nhatKyPager').hidden, false);
-  assert.equal(get('nhatKyPageInfo').textContent, 'Trang 2/3');
-  assert.equal(get('nhatKyPrev').disabled, false);
-  const retry = get('nhatKyBody').innerHTML.match(/<button[^>]+onclick="([^"]+)"/);
-  assert.ok(retry, 'Trang lỗi cần nút thử lại');
+  await table.api.page(1).draw();
+  assert.equal(get('nhatKyBody').tableError, 'Mất kết nối');
+  assert.match(get('nhatKyBody').innerHTML, /log-0/);
   ctx.window.bridge.call = call;
-  await runInNewContext(retry[1], ctx);
-  assert.match(get('nhatKyBody').innerHTML, /class="nhat-ky-content">log-50</);
-  assert.equal(get('nhatKyFoot').textContent, '51–100 / 130 sự kiện');
+  await ctx.loadNhatKy(false);
+  assert.match(get('nhatKyBody').innerHTML, /class="nhat-ky-content">log-25</);
 });

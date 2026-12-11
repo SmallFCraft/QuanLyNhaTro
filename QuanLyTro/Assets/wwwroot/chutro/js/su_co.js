@@ -3,16 +3,14 @@ function escapeHtml(value) {
 }
 
 // Sự cố: xem theo khu + cập nhật trạng thái (SU_CO_LAY_THEO_KHU / SU_CO_CAP_NHAT_TRANG_THAI).
-let _incidents = [];
 let _incidentSites = [];
 
 async function loadIncidents() {
-  const [incidents, sites] = await Promise.all([
-    window.bridge.call('SU_CO_LAY_THEO_KHU', {}),
-    window.bridge.call('KHU_TRO_LAY_TAT_CA', {})
-  ]);
-  _incidents = incidents || [];
-  _incidentSites = sites || [];
+  const body = document.getElementById('incident-body');
+  if (!body) return;
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.refresh(true);
+  _incidentSites = await window.bridge.call('KHU_TRO_LAY_TAT_CA', {}) || [];
   const khuSel = document.getElementById('incident-khu');
   if (khuSel) {
     const current = khuSel.value;
@@ -20,7 +18,28 @@ async function loadIncidents() {
       _incidentSites.map(s => `<option value="${s.id}">${escapeHtml(s.tenKhuTro)}</option>`).join('');
     khuSel.value = current;
   }
-  renderIncidents();
+  const canAct = document.body?.dataset.role !== 'ChuTro';
+  const handle = window.AppTables.rows(body, {
+    action: 'SU_CO_LAY_THEO_KHU', topics: ['incidents', 'rooms'], search: false,
+    keys: ['tenKhuTro', 'soPhong', 'mucDo', 'moTa', 'tenNguoiBao', 'taoLuc', 'trangThai', ...(canAct ? [''] : [])],
+    filters: () => ({ khuTroId: document.getElementById('incident-khu')?.value || null,
+      trangThai: document.getElementById('incident-trangthai')?.value || null,
+      search: document.getElementById('incident-search')?.value.trim() || '' }),
+    row: i => incidentRow(i, canAct)
+  });
+  window.AppTables.bind(handle, ['#incident-khu', '#incident-trangthai', '#incident-search']);
+}
+
+function incidentRow(i, canAct) {
+  const mucDoTag = { KhanCap: 'bad', Cao: 'warn', TrungBinh: '', Thap: '' };
+  return `<tr data-id="${Number(i.id)}">
+    <td>${escapeHtml(i.tenKhuTro || '—')}</td><td>${escapeHtml(i.soPhong || i.phongId || '')}</td>
+    <td><span class="tag ${mucDoTag[i.mucDo] || ''}">${incidentMucDoLabel(i.mucDo)}</span></td>
+    <td>${escapeHtml(i.moTa)}</td><td>${escapeHtml(i.tenNguoiBao || '')}</td>
+    <td class="mono">${escapeHtml(fmtDate(i.taoLuc))}</td>
+    <td>${incidentStatusLabel(i.trangThai)}${i.ketQua ? `<div class="muted">${escapeHtml(i.ketQua)}</div>` : ''}</td>
+    ${canAct ? `<td>${i.trangThai !== 'DaXuLy' ? `<button class="btn btn-outline btn-sm" onclick="updateIncident(${Number(i.id)}, '${escapeHtml(i.trangThai)}')">${i.trangThai === 'Moi' ? 'Tiếp nhận' : 'Hoàn tất'}</button>` : ''}</td>` : ''}
+  </tr>`;
 }
 
 function incidentStatusLabel(t) {
@@ -31,30 +50,7 @@ function incidentMucDoLabel(m) {
 }
 
 function renderIncidents() {
-  const body = document.getElementById('incident-body');
-  if (!body) return;
-  const canAct = document.body?.dataset.role !== 'ChuTro';
-  const khu = document.getElementById('incident-khu')?.value || '';
-  const tt = document.getElementById('incident-trangthai')?.value || '';
-  const q = (document.getElementById('incident-search')?.value || '').trim().toLowerCase();
-  const rows = _incidents.filter(i => {
-    const hay = `${i.tenKhuTro || ''} ${i.soPhong || i.phongId || ''} ${i.moTa || ''} ${i.tenNguoiBao || ''}`.toLowerCase();
-    return (!khu || String(i.khuTroId) === khu) &&
-      (!tt || i.trangThai === tt) &&
-      (!q || hay.includes(q));
-  });
-  if (!rows.length) { body.innerHTML = `<tr><td colspan="${canAct ? 8 : 7}">Không có sự cố.</td></tr>`; return; }
-  const mucDoTag = { KhanCap: 'bad', Cao: 'warn', TrungBinh: '', Thap: '' };
-  body.innerHTML = rows.map(i => `<tr>
-    <td>${escapeHtml(i.tenKhuTro || '—')}</td>
-    <td>${escapeHtml(i.soPhong || i.phongId || '')}</td>
-    <td><span class="tag ${mucDoTag[i.mucDo] || ''}">${incidentMucDoLabel(i.mucDo)}</span></td>
-    <td>${escapeHtml(i.moTa)}</td>
-    <td>${escapeHtml(i.tenNguoiBao || '')}</td>
-    <td class="mono">${escapeHtml(fmtDate(i.taoLuc))}</td>
-    <td>${incidentStatusLabel(i.trangThai)}${i.ketQua ? `<div class="muted">${escapeHtml(i.ketQua)}</div>` : ''}</td>
-    ${canAct ? `<td>${i.trangThai !== 'DaXuLy' ? `<button class="btn btn-outline btn-sm" onclick="updateIncident(${i.id}, '${i.trangThai}')">${i.trangThai === 'Moi' ? 'Tiếp nhận' : 'Hoàn tất'}</button>` : ''}</td>` : ''}
-  </tr>`).join('');
+  window.AppTables.get(document.getElementById("incident-body"))?.reload();
 }
 
 function updateIncident(id, current) {
@@ -91,9 +87,4 @@ async function sendIncidentStatus(id, next, ketQua) {
   } catch (e) { toast('Lỗi: ' + e.message, 'err'); }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('incident-search')?.addEventListener('input', renderIncidents);
-  document.getElementById('incident-khu')?.addEventListener('change', renderIncidents);
-  document.getElementById('incident-trangthai')?.addEventListener('change', renderIncidents);
-});
 window.loadIncidents = loadIncidents;

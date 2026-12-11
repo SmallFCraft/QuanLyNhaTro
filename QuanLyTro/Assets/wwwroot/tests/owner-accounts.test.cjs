@@ -19,9 +19,9 @@ const staff = [
 function staffPage(rows, data) {
   let matched = data === undefined ? rows : rows.filter(a => a.vaiTro !== 'KhachThue');
   const unfilteredTotal = matched.length;
-  const kw = (data?.keyword || '').toLowerCase();
+  const kw = (data?.search || data?.keyword || '').toLowerCase();
   if (kw) matched = matched.filter(a => `${a.tenDangNhap} ${a.hoTen} ${ROLE_LABELS[a.vaiTro] || ''}`.toLowerCase().includes(kw));
-  const page = data?.page || 1, pageSize = data?.pageSize || 100;
+  const page = data?.table ? data.start / 25 + 1 : data?.page || 1, pageSize = data?.length || data?.pageSize || 100;
   return { page, pageSize, total: matched.length, unfilteredTotal,
     rows: matched.slice((page - 1) * pageSize, page * pageSize) };
 }
@@ -33,41 +33,49 @@ function screen(rows = staff) {
       : [{ id: 7, tenKhuTro: 'Khu A' }] } },
     escapeHtml: v => String(v ?? '').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
     UIChrome: { openModal() {}, closeModal() {}, showToast() {} } };
+  ctx.window.AppTables = require('./account-table-harness.cjs')(ctx);
   runInNewContext(source, ctx);
   return { ctx, els };
 }
 
 test('Bảng Staff không lặp tài khoản khách thuê và tìm được nhãn vai trò tiếng Việt', async () => {
   const { ctx, els } = screen();
+  const calls = [];
+  const call = ctx.window.bridge.call;
+  ctx.window.bridge.call = (action, data) => { calls.push({ action, data }); return call(action, data); };
   await ctx.loadAccounts();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.find(c => c.action === 'TAI_KHOAN_LAY_TAT_CA').data.table, true);
   assert.doesNotMatch(els['account-body'].innerHTML, /Khách thuê không lặp/);
   assert.match(els['account-body'].innerHTML, /Chủ &lt;A&gt;/);
   assert.match(els['account-body'].innerHTML, /Công an D/);
   assert.equal(els['account-count'].textContent, '4');
   els['account-search'].value = 'quản lý';
-  await ctx.loadStaffPage(); // tìm kiếm chạy ở máy chủ theo nhãn vai trò
+  await ctx.loadStaffPage(); await new Promise(resolve => setImmediate(resolve)); // tìm kiếm chạy ở máy chủ theo nhãn vai trò
   assert.match(els['account-body'].innerHTML, /Quản lý B/);
   assert.doesNotMatch(els['account-body'].innerHTML, /Nhân viên C/);
   assert.equal(els['account-count'].textContent, '1/4');
 });
 
-test('Mục đóng thì không dựng dòng; mở ra phân trang 100 dòng và chuyển trang được', async () => {
+test('Mục đóng thì không dựng dòng; mở ra phân trang 25 dòng và chuyển trang được', async () => {
   const accounts = Array.from({ length: 250 }, (_, i) => ({ id: i + 1, vaiTro: 'NhanVien', hoTen: 'NV ' + i, tenDangNhap: 'u' + i }));
   const els = { 'account-body': { innerHTML: '' }, 'account-count': {}, 'account-search': { value: '' },
     'group-staff': { open: false, addEventListener() {} } };
   const ctx = { document: { addEventListener() {}, getElementById: id => els[id] ?? null },
     window: { bridge: { call: async (action, data) => action === 'TAI_KHOAN_LAY_TAT_CA' ? staffPage(accounts, data) : [] } },
     escapeHtml: v => String(v ?? ''), UIChrome: { openModal() {}, closeModal() {}, showToast() {} } };
+  ctx.window.AppTables = require('./account-table-harness.cjs')(ctx);
   runInNewContext(source, ctx);
   await ctx.loadAccounts();
   assert.match(els['account-body'].innerHTML, /Nhấn để mở danh sách/);
   els['group-staff'].open = true;
   ctx.renderAccounts();
-  assert.equal((els['account-body'].innerHTML.match(/<tr/g) || []).length, 101, '100 dòng + hàng phân trang');
-  assert.match(els['account-body'].innerHTML, /Trang 1\/3/);
-  await ctx.goAccountPage(3);
-  assert.equal((els['account-body'].innerHTML.match(/<tr/g) || []).length, 51, 'trang cuối 50 dòng + phân trang');
-  assert.match(els['account-body'].innerHTML, /Trang 3\/3/);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((els['account-body'].innerHTML.match(/<tr/g) || []).length, 25, '25 dòng, bộ phân trang nằm ngoài tbody');
+  assert.doesNotMatch(els['account-body'].innerHTML, /class="pager"/);
+  await ctx.window.AppTables.get(els['account-body']).api.page(9).draw('page');
+  assert.equal((els['account-body'].innerHTML.match(/<tr/g) || []).length, 25);
+  assert.match(els['account-body'].innerHTML, /NV 249/);
 });
 
 test('Tìm kiếm ngay khi mở trang vẫn giữ khu trọ để sửa quản lý không gỡ nhầm', async () => {
@@ -80,6 +88,7 @@ test('Tìm kiếm ngay khi mở trang vẫn giữ khu trọ để sửa quản l
       : new Promise(resolve => siteCalls.push(() => resolve([{ id: 7, tenKhuTro: 'Khu A' }]))) } },
     escapeHtml: v => String(v ?? ''),
     UIChrome: { openModal: (title, html) => { modalHtml = html; }, closeModal() {}, showToast() {} } };
+  ctx.window.AppTables = require('./account-table-harness.cjs')(ctx);
   runInNewContext(source, ctx);
   const initial = ctx.loadAccounts();
   els['account-search'].value = 'manager';

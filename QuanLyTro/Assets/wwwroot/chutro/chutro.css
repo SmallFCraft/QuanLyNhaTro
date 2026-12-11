@@ -609,6 +609,7 @@ body:has(> .screen-view) {
   background: var(--surface-card); border: 1px solid var(--border-strong); border-radius: 999px; padding: 1px 8px;
   color: var(--text-secondary); white-space: nowrap;
 }
+#tab-tai_khoan .tenant-profile { min-width: 200px; }
 #tab-tai_khoan .tenant-profile b { display: block; }
 #tab-tai_khoan .tenant-meta { margin-top: 2px; font-size: 12px; color: var(--dim); }
 #tab-tai_khoan .tenant-room-status { display: flex; flex-wrap: wrap; gap: 4px; }

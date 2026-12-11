@@ -144,6 +144,7 @@ public sealed class ClientConnection : IDisposable
     private readonly Func<RequestPacket, ClientContext, Task<ResponsePacket>> _handler;
     private readonly ClientContext _ctx;
     private readonly SessionStore? _sessions;
+    private readonly RequestRouter? _router;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly string _remoteAddress;
     private readonly string _remoteEndpoint;
@@ -159,12 +160,40 @@ public sealed class ClientConnection : IDisposable
         _handler = handler;
         _ctx = new ClientContext($"conn-{connId}");
         _sessions = sessions;
+        _router = handler.Target as RequestRouter;
+        if (_router is not null) _router.DataChanged += OnDataChanged;
         _stream = tcp.GetStream();
         _remoteAddress = SafeAddress(tcp.Client.RemoteEndPoint);
         _remoteEndpoint = SafeEndpoint(tcp.Client.RemoteEndPoint);
         _listenerEndpoint = SafeEndpoint(tcp.Client.LocalEndPoint);
         if (sessions is not null) sessions.SessionReplaced += OnSessionReplaced;
         ServerLog.Write("INFO", $"{_ctx.ConnectionId} | Client kết nối | {_remoteAddress}");
+    }
+
+    private void OnDataChanged(RequestRouter.TableChange change)
+    {
+        var token = Volatile.Read(ref _sessionToken);
+        if (token is not null && _router is not null && _stream is { } stream)
+            _ = SendDataChangedAsync(stream, token, change);
+    }
+
+    private async Task SendDataChangedAsync(NetworkStream stream, string token, RequestRouter.TableChange change)
+    {
+        try
+        {
+            var payload = await _router!.ChangeForAsync(token, change, false);
+            if (payload is null) return;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await _writeLock.WaitAsync(timeout.Token);
+            try
+            {
+                if (!ReferenceEquals(stream, _stream) || token != Volatile.Read(ref _sessionToken) ||
+                    _sessions is null || await _sessions.GetAsync(token) is null) return;
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(payload + "\n"), timeout.Token);
+            }
+            finally { _writeLock.Release(); }
+        }
+        catch (Exception) { /* The visible-table fallback retries after disconnect or database failure. */ }
     }
 
     private void OnSessionReplaced(SessionInfo session)
@@ -350,6 +379,7 @@ public sealed class ClientConnection : IDisposable
     public void Dispose()
     {
         if (_sessions is not null) _sessions.SessionReplaced -= OnSessionReplaced;
+        if (_router is not null) _router.DataChanged -= OnDataChanged;
         _stream = null;
         try { _tcp.Close(); } catch { }
     }

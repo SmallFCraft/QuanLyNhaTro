@@ -371,7 +371,9 @@ public class UiContractTests
         StringAssert.Contains(html, "id=\"citizens-body\"");
         StringAssert.Contains(html, "onclick=\"exportCitizens()\"");
         StringAssert.Contains(js, "async function loadPoliceTab");
-        StringAssert.Contains(js, "renderCitizens(policeCache)");
+        StringAssert.Contains(js, "renderCitizens()");
+        StringAssert.Contains(citizens, "window.AppTables.rows");
+        StringAssert.Contains(citizens, "action: 'XUAT_HO_SO_TAM_TRU'");
         StringAssert.Contains(citizens, "function renderCitizens");
         StringAssert.Contains(citizens, "function exportCitizens");
         Assert.IsFalse(html.Contains("class=\"kpi warn\""), "không để lại KPI legacy nền đen cạnh giao diện tra cứu mới");
@@ -492,7 +494,8 @@ public class UiContractTests
         StringAssert.Contains(tenants, "'KHACH_THUE_XOA', { taiKhoanId: t.id }");
         StringAssert.Contains(tenants, "'KHACH_THUE_TRA_PHONG', { taiKhoanId: t.id }");
         StringAssert.Contains(tenants, "'KHACH_THUE_LAY_TRANG'");
-        StringAssert.Contains(tenants, "pageSize: ACCOUNT_PAGE");
+        StringAssert.Contains(tenants, "window.AppTables.rows(body");
+        StringAssert.Contains(tenants, "filters: () => tenantPageQuery(key)");
         StringAssert.Contains(tenants, "tenDangNhap: v.tenDangNhap");
         StringAssert.Contains(tenants, "replace(/\\D/g, '')");
         StringAssert.Contains(tenants, "taiKhoanId: t.id");

@@ -161,6 +161,28 @@ public class NhatKyTests
     }
 
     [TestMethod]
+    public void Table_PagesAreBoundedAndSearchAndSortRunBeforePaging()
+    {
+        var dir = NewLogDir();
+        try
+        {
+            WriteLog(dir, "2026-12-11", Enumerable.Range(0, 57).Select(i => $"2026-12-11 08:00:{i:D2}.000 INFO  event-{i:D2}").ToArray());
+            var service = new NhatKyService(dir);
+            var page = Doc(service.List(Doc(new { table = true, draw = 3, start = 25, length = 100, sortKey = "noiDung", sortDir = "asc" })));
+            Assert.IsTrue(page.TryGetProperty("recordsTotal", out var total), "Table request must return a bounded table envelope.");
+            Assert.AreEqual(57, total.GetInt32());
+            Assert.AreEqual(25, page.GetProperty("data").GetArrayLength());
+            Assert.AreEqual("event-25", page.GetProperty("data")[0].GetProperty("noiDung").GetString());
+            var filtered = Doc(service.List(Doc(new { table = true, search = "event-56", sortKey = "taoLuc", sortDir = "desc" })));
+            Assert.AreEqual(1, filtered.GetProperty("recordsFiltered").GetInt32());
+            Assert.AreEqual(57, filtered.GetProperty("soInfo").GetInt32());
+            Assert.AreEqual("event-56", filtered.GetProperty("data")[0].GetProperty("noiDung").GetString());
+            Assert.ThrowsException<ValidationException>(() => service.List(Doc(new { table = true, sortKey = "bad" })));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [TestMethod]
     public void List_KhongCoThuMucLog_TraDanhSachRong()
     {
         var log = Doc(new NhatKyService(NewLogDir()).List(Doc(new { })));
@@ -223,6 +245,13 @@ public class NhatKyTests
         Assert.IsFalse((await router.HandleAsync(RequestPacket.Create(ActionNames.NhatKyLay, chuTro.Token), new ClientContext("t1"))).Success);
         Assert.IsTrue(ok.Success, ok.Message);
         Assert.IsTrue(Doc(ok.Data!).TryGetProperty("total", out _));
+        var tableRequest = RequestPacket.Create(ActionNames.NhatKyLay, admin.Token, new { table = true, length = 25 });
+        var table = await router.HandleConsoleAsync(tableRequest);
+        Assert.IsTrue(table.Success, table.Message);
+        Assert.IsTrue(Doc(table.Data!).TryGetProperty("recordsFiltered", out _));
+        Assert.IsTrue(Doc(table.Data!).GetProperty("data").GetArrayLength() <= 25);
+        Assert.IsFalse((await router.HandleAsync(tableRequest, new ClientContext("socket-admin"))).Success);
+        Assert.IsFalse((await router.HandleConsoleAsync(RequestPacket.Create(ActionNames.NhatKyLay, chuTro.Token, new { table = true }))).Success);
 
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.NhatKyLay));
         Assert.IsFalse((await router.HandleAsync(RequestPacket.Create(ActionNames.NhatKyLay, quanLy.Token), new ClientContext("t2"))).Success);

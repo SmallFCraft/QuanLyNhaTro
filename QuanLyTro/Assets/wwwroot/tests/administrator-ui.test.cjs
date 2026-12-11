@@ -19,7 +19,10 @@ function admin() {
     window: { bridge: { call: async (action, data) => { calls.push({ action, data }); return { rows: [{ id: 9, tenDangNhap: 'staff', hoTen: '<Staff>', vaiTro: 'NhanVien', chuyenMon: 'KyThuat' }], page: 1, total: 1 }; } } },
     esc: s => String(s ?? '').replaceAll('<', '&lt;'), openModal: value => { modal = value; }, confirmDialog: async () => true,
     stopNhatKyAutoRefresh() {}, startNhatKyAutoRefresh() {}, loadNhatKy: async () => {}, loadPerms: async () => {}, loadCaiDat: async () => {} };
+  ctx.window.AppTables = require('./account-table-harness.cjs')(ctx);
   runInNewContext(read('administrator/admin.js'), ctx);
+  const load = ctx.loadAdminAccounts;
+  ctx.loadAdminAccounts = async () => { await load(); await ctx.window.AppTables.get(get('admin-accounts'))?.ready; };
   return { ctx, get, calls, modal: () => modal, start: () => ready() };
 }
 
@@ -35,9 +38,20 @@ test('Administrator loads real bridge adapter and modal helpers before business 
   assert.match(html, /class="legacy-panes"/);
   assert.doesNotMatch(read('administrator/admin.css'), /--admin-(?:bg|surface|text|accent)/);
   const ctx = { window: {}, MutationObserver: class { observe() {} }, document: { addEventListener() {}, querySelectorAll: () => [] } };
-  for (const path of scripts.filter(s => s.includes('/shared/'))) runInNewContext(read('administrator/' + path), ctx);
+  for (const path of scripts.filter(s => s.includes('/shared/') && !s.includes('/vendor/'))) runInNewContext(read('administrator/' + path), ctx);
   assert.equal(typeof ctx.window.bridge.call, 'function');
   assert.equal(typeof ctx.openModal, 'function');
+});
+
+test('Administrator destroys the account table and clears cached accounts on logout', async () => {
+  const view = admin();
+  await view.start();
+  await view.ctx.loadAdminAccounts();
+  assert.ok(view.ctx.window.AppTables.get(view.get('admin-accounts')));
+  await view.get('logout').listeners.click();
+  assert.equal(view.ctx.window.AppTables.get(view.get('admin-accounts')), undefined);
+  assert.equal(runInNewContext('adminAccounts.length', view.ctx), 0);
+  assert.equal(view.get('admin-accounts').innerHTML, '');
 });
 
 test('Administrator startup distinguishes first account, login and unavailable server', async () => {
@@ -187,6 +201,7 @@ test('Admin account form preserves specialty and permits creation of the owner',
   view.ctx.adminAccountForm();
   assert.ok(view.modal().fields.find(f => f.name === 'vaiTro').options.some(o => o.value === 'ChuTro'));
   await view.ctx.loadAdminAccounts();
+  assert.equal(view.calls.find(c => c.action === 'TAI_KHOAN_LAY_TAT_CA').data.table, true);
   assert.match(view.get('admin-accounts').innerHTML, /&lt;Staff>/);
   view.ctx.adminAccountForm({ id: 9, vaiTro: 'NhanVien', chuyenMon: 'KyThuat' });
   assert.equal(view.modal().fields.find(f => f.name === 'chuyenMon')?.value, 'KyThuat');

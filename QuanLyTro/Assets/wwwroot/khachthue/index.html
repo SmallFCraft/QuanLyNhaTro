@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sổ phòng của tôi — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=23" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=24" />
   <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=6" />
+  <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css" />
+  <link rel="stylesheet" href="../shared/css/tables.css?v=2" />
   <link rel="stylesheet" href="khachthue.css?v=18" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
   <link rel="stylesheet" href="../shared/css/contract-documents.css?v=2" />
@@ -113,11 +115,10 @@
           <div class="tenant-section-heading"><div><h2>Lịch sử kỳ cước</h2><p class="tenant-muted">Chọn kỳ cước để xem chi tiết từng khoản và trạng thái thanh toán.</p></div></div>
           <div class="card tenant-history">
             <div class="tblwrap"><table class="tbl"><caption class="tenant-sr-only">Danh sách kỳ cước của phòng thuê</caption><thead><tr><th scope="col">Kỳ cước</th><th scope="col" class="num">Tổng tiền</th><th scope="col">Thời điểm đóng</th><th scope="col" class="num">Trạng thái</th></tr></thead><tbody id="tenant-history-body"><tr class="empty"><td colspan="4">Đang tải lịch sử…</td></tr></tbody></table></div>
-            <div class="tblfoot"><span id="tenant-page-info">Đang tải số kỳ…</span><div class="pagination-controls" id="tenant-pagination"><button type="button" class="btn btn-secondary" id="btn-prev-page" onclick="changeTenantPage(-1)" disabled>Trước</button><span class="page-indicator" id="tenant-page-indicator">Trang 1 / 1</span><button type="button" class="btn btn-secondary" id="btn-next-page" onclick="changeTenantPage(1)" disabled>Sau</button></div></div>
           </div>
         </section>
         <section id="tab-utilities" class="tab-pane" role="tabpanel" aria-labelledby="tenant-tab-utilities" tabindex="0">
-          <div class="tenant-section-heading"><div><h2>Theo dõi điện &amp; nước</h2><p class="tenant-muted">Số liệu được tổng hợp từ các hóa đơn trên trang lịch sử hiện tại, không phải toàn bộ thời gian thuê.</p></div></div>
+          <div class="tenant-section-heading"><div><h2>Theo dõi điện &amp; nước</h2><p class="tenant-muted">Số liệu được tổng hợp từ tối đa 25 kỳ gần nhất, không phải toàn bộ thời gian thuê.</p></div></div>
           <div class="kpis" id="util-kpis"><p class="empty-state">Đang tải dữ liệu cước…</p></div>
           <article class="card tenant-trend"><h3>Sản lượng ước tính theo kỳ</h3><p class="tenant-chart-note">Sản lượng ước tính theo đơn giá hiện tại, có thể chênh lệch khi đơn giá thay đổi. Điện và nước dùng thang riêng.</p><div id="util-charts"><p class="chart-empty">Biểu đồ sẽ hiển thị khi tải được dữ liệu.</p></div><div class="tenant-chart-legend"><span><i class="legend-electric"></i>Điện (kWh)</span><span><i class="legend-water"></i><span data-water-unit>Nước</span></span></div></article>
           <p class="tenant-muted tenant-footnote">Số liệu chi tiết của từng kỳ nằm trong <button type="button" class="tenant-text-link" onclick="switchTenantTab('history')">Lịch sử kỳ cước</button>.</p>
@@ -172,12 +173,14 @@
   <div id="tenant-live" class="tenant-sr-only" aria-live="polite" aria-atomic="true"></div>
   <div class="modal-backdrop" id="appModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-box"><div class="tenant-card-heading"><h2 id="modalTitle">Thông báo</h2><button type="button" class="icon-btn" id="closeModalBtn" aria-label="Đóng"><svg class="tenant-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><div id="modalBody"></div></div></div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  <script src="../shared/js/vendor/datatables-3.1.8.min.js"></script>
+  <script src="../shared/js/tables.js?v=4"></script>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
   <script src="../shared/js/app-shell.js?v=17"></script>
   <script src="../shared/js/vendor/jsqr.min.js?v=2"></script>
-  <script src="js/khach_thue.js?v=20"></script>
+  <script src="js/khach_thue.js?v=22"></script>
   <script src="../shared/js/contract-documents.js?v=2"></script>
 </body>
 </html>

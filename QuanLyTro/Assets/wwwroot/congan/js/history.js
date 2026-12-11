@@ -15,36 +15,32 @@ function historyRange() {
   };
 }
 
-async function loadHistory() {
-  const { from, to } = historyRange();
-  const soPhong = document.getElementById('p-hist-room')?.value || null;
-  const loaiBienDong = document.getElementById('p-hist-type')?.value || null;
-  const rows = await window.bridge.call('LICH_SU_CU_TRU_LAY', { from, to, soPhong, loaiBienDong });
-  const body = document.querySelector('#ptab-history tbody');
-  if (!body) return;
-  const filtered = loaiBienDong
-    ? (rows || []).filter(h => (h.loaiBienDong ?? h.LoaiBienDong ?? h.eventType) === loaiBienDong)
-    : (rows || []);
-  body.innerHTML = filtered.map(h => {
-    const loai = h.loaiBienDong ?? h.LoaiBienDong ?? h.eventType ?? 'Đang ở';
-    const ngay = h.ngayBienDong ?? h.eventDate;
-    const ghiChu = h.ghiChu ?? h.ghi_chu ?? '—';
-    const label = { NhanPhong: 'Nhận phòng', ChuyenDen: 'Chuyển đến', ChuyenDi: 'Chuyển đi', TraPhong: 'Trả phòng' }[loai] || loai;
-    const tagClass = loai === 'TraPhong' ? 'warn' : (loai === 'ChuyenDen' || loai === 'ChuyenDi' ? 'avail' : 'rent');
-    return `
-      <tr>
-        <td><b>${esc(h.hoTen)}</b></td>
-        <td><b>${esc(h.soPhong)}</b></td>
-        <td><span class="tag ${tagClass}">${esc(label)}</span></td>
-        <td class="mono">${fmtDateOnly(ngay)}</td>
-        <td class="mono">—</td>
-        <td>${esc(ghiChu)}</td>
-      </tr>`;
-  }).join('') || `<tr class="empty"><td colspan="6">Không có biến động nào</td></tr>`;
+function historyFilters() {
+  return { ...historyRange(), soPhong: document.getElementById("p-hist-room")?.value || null,
+    loaiBienDong: document.getElementById("p-hist-type")?.value || null };
+}
 
-  const count = filtered.length;
-  const foot = document.querySelector('#ptab-history .tblfoot span');
-  if (foot) foot.textContent = `Tổng: ${count} bản ghi`;
+async function loadHistory() {
+  const body = document.querySelector("#ptab-history tbody");
+  if (!body) return;
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.reload();
+  const handle = window.AppTables.rows(body, {
+    action: "LICH_SU_CU_TRU_LAY", topics: ["residence", "tenants", "contracts"], search: false,
+    keys: ["hoTen", "soPhong", "loaiBienDong", "thoiDiem", "", "ghiChu"],
+    filters: historyFilters, row: historyRow
+  });
+  window.AppTables.bind(handle, ["#p-from", "#p-to", "#p-hist-room", "#p-hist-type"]);
+}
+
+function historyRow(h) {
+  const loai = h.loaiBienDong ?? h.LoaiBienDong ?? h.eventType ?? "Đang ở";
+  const ngay = h.ngayBienDong ?? h.eventDate;
+  const label = { NhanPhong: "Nhận phòng", ChuyenDen: "Chuyển đến", ChuyenDi: "Chuyển đi", TraPhong: "Trả phòng" }[loai] || loai;
+  const tagClass = loai === "TraPhong" ? "warn" : (loai === "ChuyenDen" || loai === "ChuyenDi" ? "avail" : "rent");
+  return `<tr><td><b>${esc(h.hoTen)}</b></td><td><b>${esc(h.soPhong)}</b></td>
+    <td><span class="tag ${tagClass}">${esc(label)}</span></td><td class="mono">${fmtDateOnly(ngay)}</td>
+    <td class="mono">—</td><td>${esc(h.ghiChu ?? h.ghi_chu ?? "—")}</td></tr>`;
 }
 
 async function exportHistory() {

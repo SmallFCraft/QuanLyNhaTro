@@ -8,7 +8,8 @@ let _nhatKyRequest = 0;
 let _nhatKyLifecycle = 0;
 let _nhatKyLoading = false;
 let _nhatKyPaused = false;
-const NHAT_KY_PAGE_SIZE = 50;
+let _nhatKyQuiet = false;
+const NHAT_KY_PAGE_SIZE = 25;
 const NHAT_KY_REFRESH_MS = 5000;
 const NHAT_KY_LEVEL = { WARN: 'CẢNH BÁO', ERROR: 'LỖI' };
 const NHAT_KY_TYPES = { server: 'Máy chủ', connection: 'Kết nối', request: 'Request', auth: 'Xác thực', database: 'Cơ sở dữ liệu', error: 'Lỗi hệ thống' };
@@ -59,12 +60,12 @@ function nhatKyRow(e) {
   </tr>`;
 }
 
-function nhatKyQuery(offset) {
+function nhatKyQuery(params) {
   const filters = Object.fromEntries(NHAT_KY_FILTERS.map(id => [id, document.getElementById(id)?.value?.trim() || undefined]));
   return window.bridge.call('NHAT_KY_LAY', {
     ...filters, anDocNen: document.getElementById('anDocNen')?.checked || false,
     mucDo: _nhatKyLevel || undefined, tuKhoa: _nhatKyKeyword || undefined,
-    pageSize: NHAT_KY_PAGE_SIZE, offset
+    ...params, search: _nhatKyKeyword
   });
 }
 
@@ -91,56 +92,45 @@ function nhatKyServerState(snapshot) {
   }
 }
 
-function setNhatKyFoot(total) {
-  const pages = Math.max(1, Math.ceil(total / NHAT_KY_PAGE_SIZE));
-  document.getElementById('nhatKyFoot').textContent = total
-    ? `${(_nhatKyPage - 1) * NHAT_KY_PAGE_SIZE + 1}–${Math.min(total, _nhatKyPage * NHAT_KY_PAGE_SIZE)} / ${total} sự kiện`
-    : '0 sự kiện';
-  document.getElementById('nhatKyPager').hidden = pages <= 1;
-  document.getElementById('nhatKyPageInfo').textContent = `Trang ${_nhatKyPage}/${pages}`;
-  document.getElementById('nhatKyPrev').disabled = _nhatKyPage <= 1;
-  document.getElementById('nhatKyNext').disabled = _nhatKyPage >= pages;
-}
-
-function nhatKyEmptyMarkup() {
-  return '<tr><td colspan="7" class="nhat-ky-empty">Không có sự kiện phù hợp. Thử bỏ bớt bộ lọc hoặc mở rộng khoảng ngày.</td></tr>';
-}
-
 async function loadNhatKy(reset = true, quiet = false) {
   const body = document.getElementById('nhatKyBody');
   if (!body) return;
-  if (reset) _nhatKyPage = 1;
-  const request = ++_nhatKyRequest;
-  _nhatKyLoading = true;
-  const status = document.getElementById('nhatKyLive');
-  if (status && !quiet) status.textContent = 'Đang tải nhật ký…';
-  try {
-    const data = await nhatKyQuery((_nhatKyPage - 1) * NHAT_KY_PAGE_SIZE);
-    if (request !== _nhatKyRequest || (quiet && document.querySelector?.('#nhatKyBody details[open]'))) return;
-    const total = Number(data.total ?? 0);
-    const lastPage = Math.max(1, Math.ceil(total / NHAT_KY_PAGE_SIZE));
-    if (_nhatKyPage > lastPage) {
-      _nhatKyPage = lastPage;
-      return loadNhatKy(false, quiet);
+  _nhatKyQuiet = quiet;
+  const existing = window.AppTables.get(body);
+  if (existing) return reset ? existing.reload() : existing.refresh(!quiet);
+  const handle = window.AppTables.rows(body, {
+    keys: ['taoLuc', 'mucDo', 'clientIp', 'hanhDong', 'ketQua', 'thoiGianMs', 'noiDung'],
+    search: false, poll: false, topics: [],
+    row: nhatKyRow,
+    language: { emptyTable: 'Không có sự kiện phù hợp. Thử bỏ bớt bộ lọc hoặc mở rộng khoảng ngày.',
+      zeroRecords: 'Không có sự kiện phù hợp. Thử bỏ bớt bộ lọc hoặc mở rộng khoảng ngày.' },
+    load: async params => {
+      const request = ++_nhatKyRequest;
+      _nhatKyLoading = true;
+      try {
+        const background = _nhatKyQuiet;
+        const data = await nhatKyQuery(params);
+        if (request !== _nhatKyRequest || (background && document.querySelector?.('#nhatKyBody details[open]'))) return;
+        return data;
+      } finally { if (request === _nhatKyRequest) _nhatKyLoading = false; }
+    },
+    onData: data => {
+      applyNhatKyCounts(data);
+      nhatKyServerState(data.mayChu);
+      _nhatKyTotal = data.recordsFiltered;
+      document.getElementById('nhatKyLive').textContent = `${_nhatKyPaused ? 'Đã tạm dừng' : 'Đã cập nhật'} · ${new Date().toLocaleTimeString('vi-VN')}`;
+    },
+    onDraw: api => {
+      const page = api.page.info();
+      _nhatKyPage = page.page + 1;
+      document.getElementById('nhatKyFoot').textContent = `${page.recordsDisplay} sự kiện`;
+    },
+    onError: () => {
+      nhatKyServerState(null);
+      document.getElementById('nhatKyLive').textContent = 'Không làm mới được. Dữ liệu đang hiển thị có thể đã cũ.';
     }
-    const rows = Array.isArray(data.rows) ? data.rows.slice(0, NHAT_KY_PAGE_SIZE) : [];
-    body.innerHTML = rows.length ? rows.map(nhatKyRow).join('') : nhatKyEmptyMarkup();
-    applyNhatKyCounts(data);
-    nhatKyServerState(data.mayChu);
-    _nhatKyTotal = total;
-    setNhatKyFoot(total);
-    if (status) status.textContent = `${_nhatKyPaused ? 'Đã tạm dừng' : 'Đã cập nhật'} · ${new Date().toLocaleTimeString('vi-VN')}`;
-  } catch (err) {
-    if (request !== _nhatKyRequest) return;
-    nhatKyServerState(null);
-    if (status) status.textContent = 'Không làm mới được. Dữ liệu đang hiển thị có thể đã cũ.';
-    if (quiet) return;
-    body.innerHTML = `<tr><td colspan="7" class="nhat-ky-empty">Không tải được nhật ký: ${esc(err.message)} <button type="button" class="btn btn-outline btn-sm" onclick="loadNhatKy(false)">Thử lại</button></td></tr>`;
-    setNhatKyFoot(_nhatKyTotal);
-    document.getElementById('nhatKyFoot').textContent = `Không tải được trang ${_nhatKyPage}`;
-  } finally {
-    if (request === _nhatKyRequest) _nhatKyLoading = false;
-  }
+  });
+  return handle.ready;
 }
 
 function refreshNhatKyLive() {
@@ -160,6 +150,8 @@ function stopNhatKyAutoRefresh() {
   ++_nhatKyLifecycle;
   ++_nhatKyRequest;
   _nhatKyLoading = false;
+  const body = document.getElementById('nhatKyBody');
+  window.AppTables.get(body)?.destroy();
 }
 
 function applyNhatKyFilter(level) {
@@ -215,13 +207,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!_nhatKyPaused) loadNhatKy(false);
   });
   document.getElementById('nhatKyRefresh')?.addEventListener('click', () => loadNhatKy(false));
-  const goPage = delta => {
-    if (delta < 0 ? _nhatKyPage <= 1 : _nhatKyPage * NHAT_KY_PAGE_SIZE >= _nhatKyTotal) return;
-    _nhatKyPage += delta;
-    loadNhatKy(false);
-  };
-  document.getElementById('nhatKyPrev')?.addEventListener('click', () => goPage(-1));
-  document.getElementById('nhatKyNext')?.addEventListener('click', () => goPage(1));
   window.addEventListener('focus', () => { if (_currentTab === 'nhat_ky') refreshNhatKyLive(); });
 });
 

@@ -37,38 +37,46 @@ async function refreshInvoiceRoomOptions() {
   }
 }
 
+function invoiceFilters() {
+  const payload = { kyCuoc: toBillingMonth(invEl('inv-month')?.value) };
+  if (invEl('inv-room')?.value) payload.phongId = Number(invEl('inv-room').value);
+  return payload;
+}
+
 async function loadInvoices() {
   const body = invEl('hoa_don-body');
   if (!body) return;
   await initInvoiceRole();
   await refreshInvoiceRoomOptions();
-  const payload = { kyCuoc: toBillingMonth(invEl('inv-month')?.value) };
-  if (invEl('inv-room')?.value) payload.phongId = Number(invEl('inv-room').value);
-  try {
-    const rows = await window.bridge.call('HOA_DON_LAY_TAT_CA', payload) || [];
-    const payable = canPayInvoice();
-    body.innerHTML = rows.map(i => {
-      const paid = (i.trangThai ?? i.trang_thai) === 'DaThu';
-      const method = i.phuongThucThu ?? i.phuong_thuc_thu;
-      return `<tr>
-        <td><b>${esc(i.soPhong ?? `#${i.phongId}`)}</b></td>
-        <td class="num">${fmtMoney(i.tienPhong)}</td>
-        <td class="num">${fmtMoney(i.tienDien)}</td>
-        <td class="num">${fmtMoney(i.tienNuoc)}</td>
-        <td class="num">${fmtMoney(i.phiKhac)}</td>
-        <td class="num amount">${fmtMoney(i.tongTien)}</td>
-        <td><span class="tag ${paid ? 'paid' : 'unpaid'}">${paid ? 'Đã thu' : 'Chưa thu'}</span></td>
-        <td>${paid ? `<span class="tag paid">${paymentMethodLabel(method)}</span>` : (payable
-            ? `<button class="btn btn-primary btn-sm" onclick="payInvoice(${i.id})"><i class="fas fa-hand-holding-usd"></i> Thu tiền mặt</button><button class="btn btn-outline btn-sm" onclick="showInvoiceTransfer(${i.id}).catch(error => toast(error.message, 'err'))">QR chuyển khoản</button>`
-            : '—')}</td>
-      </tr>`;
-    }).join('') || `<tr><td colspan="8">Chưa có hóa đơn nào</td></tr>`;
+  const existing = window.AppTables.get(body);
+  if (existing) return existing.reload();
+  const handle = window.AppTables.rows(body, {
+    action: 'HOA_DON_LAY_TAT_CA', topics: ['invoices', 'permissions'],
+    keys: ['soPhong', 'tienPhong', 'tienDien', 'tienNuoc', 'phiKhac', 'tongTien', 'trangThai', ''],
+    filters: invoiceFilters, row: invoiceRow,
+    load: async params => {
+      await initInvoiceRole();
+      return window.bridge.call('HOA_DON_LAY_TAT_CA', params);
+    }
+  });
+  window.AppTables.bind(handle, ['#inv-month', '#inv-room']);
+}
 
-    const foot = document.querySelector('#tab-hoa_don .tblfoot span');
-    if (foot) foot.textContent = `Tổng: ${rows.length} bản ghi`;
-  } catch (err) {
-    toast(err.message, 'err');
-  }
+function invoiceRow(i) {
+  const paid = (i.trangThai ?? i.trang_thai) === 'DaThu';
+  const method = i.phuongThucThu ?? i.phuong_thuc_thu;
+  return `<tr>
+    <td><b>${esc(i.soPhong ?? `#${i.phongId}`)}</b></td>
+    <td class="num">${fmtMoney(i.tienPhong)}</td>
+    <td class="num">${fmtMoney(i.tienDien)}</td>
+    <td class="num">${fmtMoney(i.tienNuoc)}</td>
+    <td class="num">${fmtMoney(i.phiKhac)}</td>
+    <td class="num amount">${fmtMoney(i.tongTien)}</td>
+    <td><span class="tag ${paid ? 'paid' : 'unpaid'}">${paid ? 'Đã thu' : 'Chưa thu'}</span></td>
+    <td>${paid ? `<span class="tag paid">${esc(paymentMethodLabel(method))}</span>` : (canPayInvoice()
+      ? `<button class="btn btn-primary btn-sm" onclick="payInvoice(${Number(i.id)})"><i class="fas fa-hand-holding-usd"></i> Thu tiền mặt</button><button class="btn btn-outline btn-sm" onclick="showInvoiceTransfer(${Number(i.id)}).catch(error => toast(error.message, 'err'))">QR chuyển khoản</button>`
+      : '—')}</td>
+  </tr>`;
 }
 
 async function showInvoiceTransfer(id) {
