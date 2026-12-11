@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sổ phòng của tôi — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=9" />
-  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=5" />
-  <link rel="stylesheet" href="khachthue.css?v=16" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=23" />
+  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=6" />
+  <link rel="stylesheet" href="khachthue.css?v=18" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
+  <link rel="stylesheet" href="../shared/css/contract-documents.css?v=2" />
 </head>
 <body class="glass-role-compat tenant-page">
   <svg class="tenant-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -44,6 +45,7 @@
           <div class="tenant-headline-row">
             <div><h1 id="thead-title">Sổ phòng của tôi</h1><p class="tenant-intro" id="thead-badge">Xem hóa đơn, theo dõi điện nước và thông tin phòng thuê.</p></div>
             <div class="tenant-actions">
+              <button type="button" class="btn btn-secondary" data-contract-workspace>Tài liệu hợp đồng</button>
               <button type="button" class="btn btn-secondary" id="btnTenantDocs" onclick="TamTruFiles.open({ canEdit: true })">Hồ sơ tạm trú</button>
               <button type="button" class="btn btn-secondary" id="btnTenantReportIssue"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-alert"/></svg>Báo sự cố</button>
               <button type="button" class="btn btn-secondary" id="btnShowCheckin"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-qr"/></svg>Nhận phòng QR/PIN</button>
@@ -171,10 +173,11 @@
   <div class="modal-backdrop" id="appModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-box"><div class="tenant-card-heading"><h2 id="modalTitle">Thông báo</h2><button type="button" class="icon-btn" id="closeModalBtn" aria-label="Đóng"><svg class="tenant-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><div id="modalBody"></div></div></div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
-  <script src="../shared/js/ui.js?v=9"></script>
+  <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
-  <script src="../shared/js/chrome.js?v=11"></script>
+  <script src="../shared/js/app-shell.js?v=17"></script>
   <script src="../shared/js/vendor/jsqr.min.js?v=2"></script>
   <script src="js/khach_thue.js?v=20"></script>
+  <script src="../shared/js/contract-documents.js?v=2"></script>
 </body>
 </html>

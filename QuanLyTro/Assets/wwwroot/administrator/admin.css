@@ -93,6 +93,33 @@
   box-shadow: var(--glass-shadow);
 }
 
+#tab-perms .page-header { flex-wrap: wrap; align-items: center; gap: 16px; }
+#tab-perms .perms-hanh_dong { margin-left: auto; flex-shrink: 0; }
+#tab-perms .perms-bar { display: block; margin-bottom: 24px; }
+#tab-perms .perms-vai_tro {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  grid-auto-rows: 1fr;
+  gap: 12px;
+}
+#tab-perms .perms-vai_tro-btn { min-width: 0; padding: 16px; text-align: left; }
+#tab-perms .vai_tro-title { font-size: 14px; }
+#tab-perms .vai_tro-desc { font-size: 12px; line-height: 1.5; }
+#tab-perms .perms-vai_tro-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#tab-perms .perm-group-card { overflow: visible; border-radius: var(--radius-md); }
+#tab-perms .perm-group-header {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) 36px 150px;
+  padding: 12px 16px;
+  border-radius: inherit;
+}
+#tab-perms .perm-group-count { margin-left: 0; text-align: right; }
+@media (max-width: 640px) {
+  #tab-perms .perm-group-header { grid-template-columns: 8px minmax(0, 1fr) 36px; }
+  #tab-perms .perm-group-count { grid-column: 2; grid-row: 2; text-align: left; }
+  #tab-perms .perm-group-header > button { grid-column: 3; grid-row: 1 / 3; }
+}
+
 #tab-accounts .toolbar {
   margin-bottom: 14px;
 }

@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quản lý khu trọ — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
-  <link rel="stylesheet" href="../chutro/chutro.css?v=17" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=12" />
-  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=5" />
-  <link rel="stylesheet" href="quanly.css?v=13" />
+  <link rel="stylesheet" href="../chutro/chutro.css?v=19" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=23" />
+  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=6" />
+  <link rel="stylesheet" href="quanly.css?v=14" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
+  <link rel="stylesheet" href="../shared/css/contract-documents.css?v=2" />
 </head>
 <body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -31,6 +32,7 @@
               <li><button type="button" class="nav-btn" data-manager-pane="tab-phong" data-nav-icon="meeting_room"><span>Phòng khu tôi</span></button></li>
               <li><button type="button" class="nav-btn" data-manager-pane="tab-khach_thue" data-nav-icon="group"><span>Người thuê</span></button></li>
               <li><button type="button" class="nav-btn" data-manager-pane="manager-billing" data-nav-icon="receipt_long"><span>Điện nước &amp; hóa đơn</span></button></li>
+              <li><button type="button" class="nav-btn" data-contract-workspace="true" data-nav-icon="description"><span>Tài liệu hợp đồng</span></button></li>
               <li class="nav-group-label">Phối hợp</li>
               <li><button type="button" class="nav-btn" data-manager-pane="manager-proposals" data-nav-icon="assignment"><span>Đề xuất đã gửi</span></button></li>
               <li><button type="button" class="nav-btn" data-manager-pane="manager-incidents" data-nav-icon="warning"><span>Sự cố</span></button></li>
@@ -137,7 +139,7 @@
                 </div>
               </div>
 
-              <div class="manager-pane" id="manager-incidents" hidden>
+              <div class="manager-pane legacy-panes" id="manager-incidents" hidden>
                 <div class="page-header"><div><h1 class="page-title" tabindex="-1">Sự cố</h1><p class="page-subtitle">Báo và theo dõi sự cố tại các phòng trong khu được phân công.</p></div>
                   <button type="button" class="btn btn-primary" id="btnManagerReportIssue">+ Báo sự cố</button></div>
                 <div class="toolbar" aria-label="Lọc danh sách sự cố">
@@ -157,7 +159,12 @@
                     <option value="DaXuLy">Đã xử lý</option>
                   </select>
                 </div>
-                <div class="card"><div id="managerIncidentsList"><p class="helper-text">Đang tải sự cố…</p></div></div>
+                <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách sự cố">
+                  <table class="tbl">
+                    <thead><tr><th scope="col">Khu</th><th scope="col">Phòng</th><th scope="col">Mức độ</th><th scope="col">Nội dung</th><th scope="col">Người báo</th><th scope="col">Tạo lúc</th><th scope="col">Trạng thái</th><th scope="col">Kết quả / hoàn thành</th><th scope="col">Thao tác</th></tr></thead>
+                    <tbody id="managerIncidentsList"><tr><td colspan="9"><p role="status">Đang tải sự cố…</p></td></tr></tbody>
+                  </table>
+                </div>
               </div>
             <section id="manager-billing" class="manager-pane" hidden>
  <div class="page-header"><div><h1 class="page-title" tabindex="-1">Điện nước &amp; hóa đơn</h1><p class="page-subtitle">Ghi chỉ số và xem hóa đơn trong khu phụ trách. Lễ tân thu tiền mặt; chuyển khoản do đối soát ngân hàng xác nhận.</p></div></div>
@@ -237,13 +244,14 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
-  <script src="../shared/js/ui.js?v=10"></script>
+  <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
-  <script src="../shared/js/chrome.js?v=11"></script>
+  <script src="../shared/js/app-shell.js?v=17"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script src="../chutro/js/utils.js?v=4"></script>
   <script src="../chutro/js/hoa_don.js?v=6"></script>
-  <script src="main.js?v=20"></script>
+  <script src="main.js?v=22"></script>
   <script src="../shared/js/rental-workflow.js?v=10"></script>
+  <script src="../shared/js/contract-documents.js?v=2"></script>
 </body>
 </html>

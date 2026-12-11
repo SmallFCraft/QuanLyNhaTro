@@ -375,7 +375,7 @@ function vietQrImageUrl(cfg, amount, des) {
 
 function boDauMemo(text) {
   return String(text || '')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd').replace(/Đ/g, 'D')
     .replace(/[^A-Za-z0-9 ]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -388,3 +388,101 @@ async function logout() {
   try { await window.bridge.call('DANG_XUAT', {}); } catch { /* phien da het han */ }
   window.location.href = '../auth/index.html';
 }
+
+function observeSelectSearch() {
+  if (typeof MutationObserver === 'undefined') return;
+  const controls = new WeakMap();
+  const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+  const scan = () => document.querySelectorAll('select').forEach(select => {
+    if (select.matches('[multiple], [size], [data-no-search]')) return;
+    let control = controls.get(select);
+    if (!control && select.options.length < 8) return;
+    if (!control) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'select-search';
+      const popup = document.createElement('div');
+      popup.className = 'select-search-popup';
+      popup.setAttribute('popover', 'auto');
+      const input = document.createElement('input');
+      input.type = 'search'; input.className = 'inp'; input.autocomplete = 'off';
+      input.placeholder = 'Tìm trong danh sách…';
+      const label = select.labels?.[0]?.textContent || select.getAttribute('aria-label') || 'danh sách';
+      input.setAttribute('aria-label', `Tìm ${label.trim()}`);
+      const list = document.createElement('div');
+      list.className = 'select-search-options';
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', label.trim());
+      const status = document.createElement('span');
+      status.className = 'helper-text'; status.setAttribute('role', 'status');
+      popup.append(input, list, status);
+      select.before(wrapper);
+      wrapper.append(select, popup);
+      const close = () => { popup.hidePopover(); select.focus(); };
+      const render = () => {
+        const query = normalize(input.value);
+        const options = [...select.options].map((option, index) => ({ option, index }))
+          .filter(({ option }) => !option.hidden && !option.parentElement?.hidden && normalize(option.textContent).includes(query));
+        list.replaceChildren(...options.map(({ option, index }) => {
+          const button = document.createElement('button');
+          button.type = 'button'; button.textContent = option.textContent;
+          button.disabled = option.disabled || option.parentElement?.disabled;
+          button.setAttribute('aria-pressed', String(index === select.selectedIndex));
+          button.addEventListener('click', () => {
+            select.selectedIndex = index;
+            select.dispatchEvent(new Event('input', { bubbles: true }));
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            close();
+          });
+          return button;
+        }));
+        const message = options.length ? '' : 'Không tìm thấy lựa chọn phù hợp.';
+        if (status.textContent !== message) status.textContent = message;
+      };
+      const open = event => {
+        if (select.disabled || typeof popup.showPopover !== 'function') return;
+        event.preventDefault();
+        const rect = select.getBoundingClientRect();
+        const below = window.innerHeight - rect.bottom - 8;
+        const height = Math.min(320, Math.max(below, rect.top - 8));
+        popup.style.width = `${Math.min(rect.width, window.innerWidth - 16)}px`;
+        popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8))}px`;
+        popup.style.top = `${below >= height ? rect.bottom + 4 : Math.max(8, rect.top - height - 4)}px`;
+        popup.style.maxHeight = `${height}px`;
+        input.value = '';
+        render();
+        popup.showPopover();
+        input.focus();
+      };
+      select.addEventListener('pointerdown', event => {
+        if (event.button === 0 && !select.disabled && typeof popup.showPopover === 'function') event.preventDefault();
+      });
+      select.addEventListener('click', open);
+      select.addEventListener('keydown', event => {
+        if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) open(event);
+      });
+      input.addEventListener('input', render);
+      popup.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { event.preventDefault(); close(); }
+        if (event.key === 'Tab') popup.hidePopover();
+        if (event.key === 'Enter' && event.target === input) {
+          event.preventDefault();
+          list.querySelector('button:not(:disabled)')?.click();
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          const buttons = [...list.querySelectorAll('button:not(:disabled)')];
+          const index = buttons.indexOf(document.activeElement);
+          buttons[(index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+        }
+      });
+      input.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
+      control = { wrapper, popup };
+      controls.set(select, control);
+    }
+    if (control.wrapper.hidden !== select.hidden) control.wrapper.hidden = select.hidden;
+    if (select.disabled || select.hidden) control.popup.hidePopover();
+  });
+  new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'hidden'] });
+  scan();
+}
+if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', observeSelectSearch);

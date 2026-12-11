@@ -33,6 +33,7 @@ function incidentMucDoLabel(m) {
 function renderIncidents() {
   const body = document.getElementById('incident-body');
   if (!body) return;
+  const canAct = document.body?.dataset.role !== 'ChuTro';
   const khu = document.getElementById('incident-khu')?.value || '';
   const tt = document.getElementById('incident-trangthai')?.value || '';
   const q = (document.getElementById('incident-search')?.value || '').trim().toLowerCase();
@@ -42,7 +43,7 @@ function renderIncidents() {
       (!tt || i.trangThai === tt) &&
       (!q || hay.includes(q));
   });
-  if (!rows.length) { body.innerHTML = '<tr><td colspan="8">Không có sự cố.</td></tr>'; return; }
+  if (!rows.length) { body.innerHTML = `<tr><td colspan="${canAct ? 8 : 7}">Không có sự cố.</td></tr>`; return; }
   const mucDoTag = { KhanCap: 'bad', Cao: 'warn', TrungBinh: '', Thap: '' };
   body.innerHTML = rows.map(i => `<tr>
     <td>${escapeHtml(i.tenKhuTro || '—')}</td>
@@ -52,7 +53,7 @@ function renderIncidents() {
     <td>${escapeHtml(i.tenNguoiBao || '')}</td>
     <td class="mono">${escapeHtml(fmtDate(i.taoLuc))}</td>
     <td>${incidentStatusLabel(i.trangThai)}${i.ketQua ? `<div class="muted">${escapeHtml(i.ketQua)}</div>` : ''}</td>
-    <td>${document.body?.dataset.role !== 'ChuTro' && i.trangThai !== 'DaXuLy' ? `<button class="btn btn-outline btn-sm" onclick="updateIncident(${i.id}, '${i.trangThai}')">${i.trangThai === 'Moi' ? 'Tiếp nhận' : 'Hoàn tất'}</button>` : ''}</td>
+    ${canAct ? `<td>${i.trangThai !== 'DaXuLy' ? `<button class="btn btn-outline btn-sm" onclick="updateIncident(${i.id}, '${i.trangThai}')">${i.trangThai === 'Moi' ? 'Tiếp nhận' : 'Hoàn tất'}</button>` : ''}</td>` : ''}
   </tr>`).join('');
 }
 

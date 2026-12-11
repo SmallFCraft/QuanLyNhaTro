@@ -303,10 +303,10 @@ function editSiteDelegation(id) {
   }
   openModal({
     title: 'Ủy quyền hợp đồng — ' + site.tenKhuTro,
-    description: 'Quản lý được phép lập/sửa điều khoản, ghi nhận cọc và cấp mã nhận phòng trong khu này khi được ủy quyền.',
+    description: 'Cấp quyền trong ứng dụng cho quản lý lập/sửa điều khoản, ghi nhận cọc và cấp mã nhận phòng tại khu này trong thời hạn đã chọn. Số tham chiếu phải lấy từ thỏa thuận ủy quyền đã có giữa chủ trọ và quản lý. Ứng dụng hiện chỉ lưu số tham chiếu và thời hạn; chưa tạo, đính kèm hoặc xác minh văn bản đã ký. Việc bấm xác nhận không thay thế thỏa thuận ủy quyền.',
     submitLabel: 'Xác nhận ủy quyền',
     fields: [
-      { name: 'soVanBan', label: 'Số văn bản ủy quyền', required: true, maxlength: 100 },
+      { name: 'soVanBan', label: 'Số tham chiếu thỏa thuận ủy quyền đã có', required: true, maxlength: 100 },
       { name: 'ngayBatDau', label: 'Ngày bắt đầu', type: 'date', required: true },
       { name: 'ngayKetThuc', label: 'Ngày kết thúc', type: 'date', required: true }
     ],
@@ -411,7 +411,7 @@ async function reloadTenantTables() {
     _tenantLoadFailed = true;
     for (const id of ['tenant-active-body', 'tenant-pending-body']) {
       const body = document.getElementById(id);
-      if (body) body.innerHTML = '<tr><td colspan="5" role="status">Không tải được người thuê. Hãy chọn Tải lại.</td></tr>';
+      if (body) body.innerHTML = `<tr><td colspan="${document.body?.dataset.role === 'ChuTro' ? 4 : 5}" role="status">Không tải được người thuê. Hãy chọn Tải lại.</td></tr>`;
     }
     toast(err.message, 'err');
   }
@@ -467,24 +467,25 @@ function tenantRow(t) {
         <td class="tenant-profile"><b>${esc(t.hoTen)}</b>${meta ? `<div class="tenant-meta">${meta}</div>` : ''}</td>
         <td>${lockTag}<div class="tenant-meta">${esc(t.tenDangNhap)}</div></td>
         <td><div class="tenant-residence">${residenceTag}${tenantActionButton('openTenantDocs', t.id, 'Xem hồ sơ tạm trú', 'fa-folder-open')}</div></td>
-        <td class="tenant-actions">${actions}</td>
+        ${document.body?.dataset.role === 'ChuTro' ? '' : `<td class="tenant-actions">${actions}</td>`}
       </tr>`;
 }
 
 function renderTenantRows() {
   if (_tenantLoadFailed) return;
+  const columns = document.body?.dataset.role === 'ChuTro' ? 4 : 5;
   for (const key of ['active', 'pending']) {
     const body = document.getElementById(`tenant-${key}-body`);
     if (!body) continue;
     const count = document.getElementById(`tenant-${key}-count`);
     if (count) count.textContent = String(_tenantTotal[key]);
     if (!groupIsOpen(`group-${key}`)) {
-      body.innerHTML = '<tr><td colspan="5">Nhấn để mở danh sách người thuê.</td></tr>';
+      body.innerHTML = `<tr><td colspan="${columns}">Nhấn để mở danh sách người thuê.</td></tr>`;
       continue;
     }
     const pages = Math.max(1, Math.ceil(_tenantTotal[key] / ACCOUNT_PAGE));
-    const pager = pagerRow(5, _tenantPage[key], pages, _tenantTotal[key], n => `goTenantPage('${key}', ${n})`);
-    body.innerHTML = (_tenantRows[key].map(tenantRow).join('') || '<tr><td colspan="5">Không có người thuê phù hợp.</td></tr>') + pager;
+    const pager = pagerRow(columns, _tenantPage[key], pages, _tenantTotal[key], n => `goTenantPage('${key}', ${n})`);
+    body.innerHTML = (_tenantRows[key].map(tenantRow).join('') || `<tr><td colspan="${columns}">Không có người thuê phù hợp.</td></tr>`) + pager;
   }
 }
 

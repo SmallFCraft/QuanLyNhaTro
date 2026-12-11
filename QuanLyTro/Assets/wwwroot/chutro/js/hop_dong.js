@@ -4,7 +4,7 @@ const CONTRACT_STATUS = {
   ChoNhanPhong: { label: 'Chờ nhận phòng', tag: 'warn' },
   HieuLuc: { label: 'Đang hiệu lực', tag: 'rent' },
   HetHan: { label: 'Hết hạn', tag: 'bad' },
-  ChamDut: { label: 'Đã thanh lý', tag: 'bad' }
+  ChamDut: { label: 'Đã chấm dứt', tag: 'bad' }
 };
 const EXPIRING_DAYS = 30;
 
@@ -72,7 +72,7 @@ function buildContractFilter() {
     ['ChoNhanPhong', `Chờ nhận phòng (${count.ChoNhanPhong})`],
     ['HieuLuc', `Đang hiệu lực (${count.HieuLuc})`],
     ['Expiring', `Sắp hết hạn ≤ ${EXPIRING_DAYS} ngày (${count.Expiring})`],
-    ['Closed', `Đã thanh lý (${count.Closed})`]
+    ['Closed', `Đã chấm dứt (${count.Closed})`]
   ].map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');
   contractFilter = 'All';
   sel.value = 'All';

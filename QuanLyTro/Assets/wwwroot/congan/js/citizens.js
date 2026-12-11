@@ -29,7 +29,7 @@ function renderCitizens(rows) {
       <td>${esc(t.queQuan ?? t.que_quan)}</td>
       <td><b>${esc(t.soPhong)}</b></td>
       <td class="num"><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">
-        ${t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'}</span></td>
+        ${t.daDangKyTamTru ? 'Đã nộp hồ sơ' : 'Chưa nộp hồ sơ'}</span></td>
       <td class="num">${t.soNguoiHopDong ?? '—'}</td>
       <td>${esc(policeContractLabel(t.trangThaiHopDong))}</td>
     </tr>`).join('') || `<tr class="empty"><td colspan="8">Không có công dân nào</td></tr>`;
@@ -46,14 +46,14 @@ async function exportCitizens() {
     return;
   }
 
-  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Trạng thái', 'Số người hợp đồng', 'Tình trạng hợp đồng'];
+  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Trạng thái nộp hồ sơ (nội bộ)', 'Số người hợp đồng', 'Tình trạng hợp đồng'];
   const rows = list.map(t => [
     t.hoTen || '',
     fmtDateOnly(t.ngaySinh),
     t.cccd || '',
     t.queQuan ?? t.que_quan ?? '',
     t.soPhong || '',
-    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký',
+    t.daDangKyTamTru ? 'Đã nộp hồ sơ' : 'Chưa nộp hồ sơ',
     t.soNguoiHopDong ?? '',
     policeContractLabel(t.trangThaiHopDong)
   ]);

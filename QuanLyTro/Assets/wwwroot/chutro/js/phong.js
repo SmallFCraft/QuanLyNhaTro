@@ -63,6 +63,7 @@ function refreshRoomToolbar() {
 function renderRooms(rows) {
   const body = document.querySelector('#tab-phong tbody');
   if (!body) return;
+  const canAct = document.body?.dataset.role !== 'ChuTro';
   const keep = selectedRoomId();
   const q = (document.getElementById('room-search')?.value || '').toLowerCase().trim();
   const trangThaiFilter = document.getElementById('room-trang_thai')?.value || '';
@@ -103,11 +104,10 @@ function renderRooms(rows) {
       <td class="num ${full ? 'due-red' : ''}">${count}/${r.soNguoiToiDa}</td>
       <td>${stTag}</td>
       <td>${esc(moTa)}</td>
-      <td>${document.body?.dataset.role === 'ChuTro' ? '' : `
+      ${canAct ? `<td>
         <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();editRoom(${r.id})"><i class="fas fa-edit"></i></button>
-        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteRoom(${r.id})"${full ? ' disabled title="Chỉ có thể xóa phòng trống."' : ''}><i class="fas fa-trash"></i></button>`}
-      </td></tr>`;
-  }).join('') || '<tr><td colspan="8" style="color:var(--dim)">Chưa có phòng nào.</td></tr>';
+        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteRoom(${r.id})"${full ? ' disabled title="Chỉ có thể xóa phòng trống."' : ''}><i class="fas fa-trash"></i></button></td>` : ''}</tr>`;
+  }).join('') || `<tr><td colspan="${canAct ? 8 : 7}" style="color:var(--dim)">Chưa có phòng nào.</td></tr>`;
 
   const foot = document.querySelector('#tab-phong .tblfoot span');
   if (foot) foot.textContent = `Tổng: ${list.length} bản ghi`;

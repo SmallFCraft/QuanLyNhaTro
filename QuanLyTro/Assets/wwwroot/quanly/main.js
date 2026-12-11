@@ -118,7 +118,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       (!status || (sc.trangThai ?? sc.trang_thai) === status));
 
     if (!rows.length) {
-      incidentEl.innerHTML = '<p class="helper-text">Không có sự cố phù hợp với bộ lọc.</p>';
+      incidentEl.innerHTML = '<tr><td colspan="9"><p class="helper-text" role="status">Không có sự cố phù hợp với bộ lọc.</p></td></tr>';
       return;
     }
 
@@ -136,19 +136,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       const actionBtn = trangThai !== 'DaXuLy'
         ? `<button type="button" class="btn btn-secondary btn-sm" data-update-sc="${id}" data-sc-status="${esc(trangThai)}">Cập nhật</button>`
         : '';
-      return `
-        <article class="incident-row" style="padding:12px 0;border-bottom:1px solid rgba(15,23,42,0.08);">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            ${mucDoPill(mucDo)} ${suCoStatusPill(trangThai)}
-            <strong>Phòng ${esc(soPhong)}</strong>
-            <span class="helper-text">${esc(tenKhu)}</span>
-          </div>
-          <p style="margin:8px 0 4px;">${esc(moTa)}</p>
-          <div class="helper-text">Người báo: ${esc(nguoiBao)} · Tạo lúc: ${esc(taoLuc || '—')}</div>
-          ${ketQua ? `<div class="helper-text">Kết quả xử lý: ${esc(ketQua)}</div>` : ''}
-          ${xuLyXongLuc ? `<div class="helper-text">Hoàn thành lúc: ${esc(xuLyXongLuc)}</div>` : ''}
-          <div style="margin-top:8px;">${actionBtn}</div>
-        </article>`;
+      return `<tr>
+        <td>${esc(tenKhu)}</td>
+        <td>${esc(soPhong)}</td>
+        <td>${mucDoPill(mucDo)}</td>
+        <td>${esc(moTa)}</td>
+        <td>${esc(nguoiBao)}</td>
+        <td>${esc(taoLuc || '—')}</td>
+        <td>${suCoStatusPill(trangThai)}</td>
+        <td>${esc(ketQua || '—')}${xuLyXongLuc ? `<div class="helper-text">Hoàn thành lúc: ${esc(xuLyXongLuc)}</div>` : ''}</td>
+        <td>${actionBtn}</td>
+      </tr>`;
     }).join('');
 
     incidentEl.querySelectorAll('[data-update-sc]').forEach(btn => {
@@ -219,12 +217,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function renderManagerRooms() {
     const body = document.getElementById('phong-body');
     if (!body) return;
+    const canAct = managerCan('PHONG_CAP_NHAT');
+    const columns = canAct ? 6 : 5;
+    const actionHeader = body.closest?.('table')?.querySelector('thead th:last-child');
+    if (actionHeader) actionHeader.hidden = !canAct;
     const request = ++roomsRequest;
     const selection = selectedRoomId;
     managerRooms = [];
     selectManagerRoom(null);
     set('phong-count', 'Đang tải…');
-    body.innerHTML = managerTableState(6, 'Đang tải phòng…');
+    body.innerHTML = managerTableState(columns, 'Đang tải phòng…');
     try {
       const result = await window.bridge.call('PHONG_LAY_TAT_CA', {}) || [];
       if (request !== roomsRequest) return;
@@ -248,9 +250,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td class="num">${esc(r.soNguoiHienTai ?? 0)}/${esc(r.soNguoiToiDa ?? '')}</td>
           <td><span class="tag ${cls}">${label}</span></td>
           <td>${esc(r.moTa ?? r.mo_ta ?? '')}</td>
-          <td>${managerCan('PHONG_CAP_NHAT') ? `<button type="button" class="btn btn-outline btn-sm" aria-label="Sửa phòng ${esc(r.soPhong ?? r.so_phong ?? '')}" onclick="event.stopPropagation();editSelectedManagerRoom(${id})">${editIcon}</button>` : '—'}</td>
+          ${canAct ? `<td><button type="button" class="btn btn-outline btn-sm" aria-label="Sửa phòng ${esc(r.soPhong ?? r.so_phong ?? '')}" onclick="event.stopPropagation();editSelectedManagerRoom(${id})">${editIcon}</button></td>` : ''}
         </tr>`;
-      }).join('') || managerTableState(6, q || filter
+      }).join('') || managerTableState(columns, q || filter
         ? 'Không có phòng phù hợp với bộ lọc. Hãy đổi từ khóa hoặc trạng thái.'
         : 'Chưa có phòng nào trong khu được gán.');
       const count = document.getElementById('phong-count');
@@ -261,7 +263,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       managerRooms = [];
       selectedRoomId = null;
       selectManagerRoom(null);
-      await showManagerLoadError(e, body, 6, 'phong-count', 'renderManagerRooms', () => request === roomsRequest);
+      await showManagerLoadError(e, body, columns, 'phong-count', 'renderManagerRooms', () => request === roomsRequest);
     }
   }
 
@@ -352,13 +354,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function renderManagerTenants() {
     const body = document.getElementById('khach_thue-body');
     if (!body) return;
+    const canAct = ['KHACH_THUE_CAP_NHAT', 'KHACH_THUE_CHUYEN_PHONG', 'KHACH_THUE_TRA_PHONG', 'TAI_KHOAN_DAT_LAI_MAT_KHAU'].some(managerCan);
+    const columns = canAct ? 5 : 4;
+    const actionHeader = body.closest?.('table')?.querySelector('thead th:last-child');
+    if (actionHeader) actionHeader.hidden = !canAct;
     const request = ++tenantsRequest;
     const selection = selectedManagerTenantId;
     managerTenants = [];
     managerTenantRooms = [];
     selectManagerTenant(null);
     set('tenant-count', 'Đang tải…');
-    body.innerHTML = managerTableState(5,'Đang tải người thuê…');
+    body.innerHTML = managerTableState(columns,'Đang tải người thuê…');
     try {
       const rooms = roomsInManagerScope(await window.bridge.call('PHONG_LAY_TAT_CA', {}) || []);
       if (request !== tenantsRequest) return;
@@ -404,9 +410,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         <td class="tenant-profile"><button type="button" class="manager-row-choice" aria-pressed="${selectedManagerTenantId === id}" onclick="event.stopPropagation();selectManagerTenant(${id})">${name}</button>${meta ? `<div class="tenant-meta">${meta}</div>` : ''}</td>
         <td>${typeof t.biKhoa === 'boolean' ? `<span class="tag ${t.biKhoa ? 'bad' : 'done'}" title="${esc(t.biKhoa ? t.lyDoKhoa ?? '' : '')}">${t.biKhoa ? 'Đã khóa' : 'Hoạt động'}</span>` : '—'}</td>
         <td><div class="tenant-residence"><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp' : 'Chưa nộp'}</span>${residence}</div></td>
-        <td class="tenant-actions">${actions || '—'}</td>
+        ${canAct ? `<td class="tenant-actions">${actions}</td>` : ''}
       </tr>`;
-      }).join('') || managerTableState(5,q || roomFilter?.value || tamTru
+      }).join('') || managerTableState(columns,q || roomFilter?.value || tamTru
         ? 'Không có người thuê phù hợp với bộ lọc. Hãy đổi phòng, tạm trú hoặc từ khóa.'
         : 'Chưa có người thuê trong khu.');
       syncManagerButtons();
@@ -415,7 +421,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (e) {
       if (request !== tenantsRequest) return;
       managerTenants = [];
-      await showManagerLoadError(e, body, 5, 'tenant-count', 'renderManagerTenants', () => request === tenantsRequest);
+      await showManagerLoadError(e, body, columns, 'tenant-count', 'renderManagerTenants', () => request === tenantsRequest);
     }
   }
 
@@ -597,7 +603,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       renderManagerIncidents();
     } catch (e) {
       const incidentEl = document.getElementById('managerIncidentsList');
-      if (incidentEl) incidentEl.innerHTML = '<p class="helper-text" role="alert">Không tải được danh sách sự cố. Hãy thử tải lại trang hoặc liên hệ Chủ trọ.</p>';
+      if (incidentEl) incidentEl.innerHTML = '<tr><td colspan="9"><p class="helper-text" role="alert">Không tải được danh sách sự cố. Hãy thử tải lại trang hoặc liên hệ Chủ trọ.</p></td></tr>';
     }
 
     // 4. Đề xuất của tôi / khu tôi

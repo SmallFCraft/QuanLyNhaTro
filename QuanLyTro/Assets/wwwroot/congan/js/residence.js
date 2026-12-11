@@ -19,7 +19,7 @@ function renderResidence(rows) {
       <td>${esc(t.queQuan ?? t.que_quan)}</td>
       <td><b>${esc(t.soPhong)}</b></td>
       <td class="mono">${fmtDateOnly(t.ngayBatDauTamTru)}</td>
-      <td><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký'}</span></td>
+      <td><span class="tag ${t.daDangKyTamTru ? 'done' : 'warn'}">${t.daDangKyTamTru ? 'Đã nộp hồ sơ' : 'Chưa nộp hồ sơ'}</span></td>
       <td class="num">${t.soNguoiHopDong ?? '—'}</td>
       <td>${esc(policeContractLabel(t.trangThaiHopDong))}</td>
     </tr>`).join('') || `<tr class="empty"><td colspan="9">Không có bản ghi nào</td></tr>`;
@@ -35,7 +35,7 @@ async function exportResidence() {
     toast('Không có bản ghi phù hợp bộ lọc để xuất.', 'info');
     return;
   }
-  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Ngày vào', 'Trạng thái', 'Số người hợp đồng', 'Tình trạng hợp đồng'];
+  const header = ['Họ tên', 'Ngày sinh', 'CCCD', 'Quê quán', 'Mã số phòng', 'Ngày vào', 'Trạng thái nộp hồ sơ (nội bộ)', 'Số người hợp đồng', 'Tình trạng hợp đồng'];
   const rows = pending.map(t => [
     t.hoTen || '',
     fmtDateOnly(t.ngaySinh),
@@ -43,7 +43,7 @@ async function exportResidence() {
     t.queQuan ?? t.que_quan ?? '',
     t.soPhong || '',
     t.ngayBatDauTamTru || '',
-    t.daDangKyTamTru ? 'Đã đăng ký' : 'Chưa đăng ký',
+    t.daDangKyTamTru ? 'Đã nộp hồ sơ' : 'Chưa nộp hồ sơ',
     t.soNguoiHopDong ?? '',
     policeContractLabel(t.trangThaiHopDong)
   ]);
@@ -53,10 +53,10 @@ async function exportResidence() {
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${status === 'all' ? 'TamTru' : status === 'registered' ? 'DaDangKyTamTru' : 'ChuaDangKyTamTru'}_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `${status === 'all' ? 'TamTru' : status === 'registered' ? 'DaNopHoSoTamTru' : 'ChuaNopHoSoTamTru'}_${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(a.href);
-  toast(`Đã xuất ${pending.length} công dân${status === 'all' ? '' : status === 'registered' ? ' đã đăng ký' : ' chưa đăng ký'} ra file CSV`, 'ok');
+  toast(`Đã xuất ${pending.length} công dân${status === 'all' ? '' : status === 'registered' ? ' đã nộp hồ sơ' : ' chưa nộp hồ sơ'} ra file CSV`, 'ok');
 }

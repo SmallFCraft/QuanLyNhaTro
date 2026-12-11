@@ -14,7 +14,7 @@ test('chart chờ vào viewport, chạy một lần và bắt được dữ li�
     querySelectorAll: () => charts, documentElement: {}
   }, IntersectionObserver: class { constructor(fn) { intersect = fn; } observe(e) { observed.push(e); } unobserve(e) { removed.push(e); } },
   MutationObserver: class { constructor(fn) { mutate = fn; } observe() {} } };
-  runInNewContext(readFileSync(join(__dirname, '../shared/js/chrome.js'), 'utf8'), ctx);
+  runInNewContext(readFileSync(join(__dirname, '../shared/js/app-shell.js'), 'utf8'), ctx);
   assert.ok(ready, 'thiếu observer chart');
   ready();
   assert.equal(observed.length, 1);

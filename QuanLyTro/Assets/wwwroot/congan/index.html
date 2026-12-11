@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tra cứu cư trú — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=12" />
-  <link rel="stylesheet" href="congan.css?v=4" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=23" />
+  <link rel="stylesheet" href="congan.css?v=5" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
 </head>
 <body class="glass-role-compat">
@@ -42,16 +42,17 @@
 </div>
 
 <div id="ptab-citizens">
+        <p class="helper-text">Trạng thái nộp hồ sơ do đơn vị quản lý ghi nhận nội bộ, không phải kết quả xác nhận đăng ký tạm trú của cơ quan có thẩm quyền.</p>
         <div class="police-kpi-grid">
           <div class="police-kpi kpi-card"><div class="kpi-top"><span class="kpi-label">Tổng số phòng</span><span class="kpi-icon-badge gold" data-ui-icon="meeting_room" aria-hidden="true"></span></div><div class="val kpi-value" id="kpi-rooms">0</div><div class="sub">Khu Ngũ Hành Sơn</div></div>
           <div class="police-kpi kpi-card"><div class="kpi-top"><span class="kpi-label">Người đang lưu trú</span><span class="kpi-icon-badge gold" data-ui-icon="group" aria-hidden="true"></span></div><div class="val kpi-value" id="kpi-tenants">0</div><div class="sub" id="kpi-tenants-sub">Đang ở</div></div>
-          <div class="police-kpi kpi-card"><div class="kpi-top"><span class="kpi-label">Đã đăng ký tạm trú</span><span class="kpi-icon-badge gold" data-ui-icon="check" aria-hidden="true"></span></div><div class="val kpi-value" id="kpi-registered">0</div><div class="sub" id="kpi-registered-sub">0%</div></div>
-          <div class="police-kpi kpi-card"><div class="kpi-top"><span class="kpi-label">Chưa đăng ký</span><span class="kpi-icon-badge gold" data-ui-icon="warning" aria-hidden="true"></span></div><div class="val kpi-value" id="kpi-unregistered">0</div><div class="sub">Cần kiểm tra</div></div>
+          <div class="police-kpi kpi-card"><div class="kpi-top"><span class="kpi-label">Đã nộp hồ sơ tạm trú</span><span class="kpi-icon-badge gold" data-ui-icon="check" aria-hidden="true"></span></div><div class="val kpi-value" id="kpi-registered">0</div><div class="sub" id="kpi-registered-sub">0%</div></div>
+          <div class="police-kpi kpi-card"><div class="kpi-top"><span class="kpi-label">Chưa nộp hồ sơ</span><span class="kpi-icon-badge gold" data-ui-icon="warning" aria-hidden="true"></span></div><div class="val kpi-value" id="kpi-unregistered">0</div><div class="sub">Cần kiểm tra</div></div>
         </div>
         <div class="toolbar">
           <input class="inp" id="p-search" placeholder="Tìm theo CCCD, họ tên hoặc SĐT..." style="width:300px" oninput="loadPoliceTab('citizens')">
           <select class="inp" id="p-room-filter" style="width:160px" onchange="loadPoliceTab('citizens')"><option value="">Tất cả phòng</option></select>
-          <select class="inp" id="p-status-filter" style="width:170px" onchange="loadPoliceTab('citizens')"><option value="">Tất cả tạm trú</option><option value="registered">Đã đăng ký</option><option value="unregistered">Chưa đăng ký</option></select>
+          <select class="inp" id="p-status-filter" style="width:170px" onchange="loadPoliceTab('citizens')"><option value="">Tất cả tạm trú</option><option value="registered">Đã nộp hồ sơ</option><option value="unregistered">Chưa nộp hồ sơ</option></select>
           <span class="spacer"></span>
           <button class="btn btn-primary btn-sm" onclick="loadPoliceTab('citizens')"><i class="fas fa-search"></i> Tra cứu</button>
           <button class="btn btn-outline btn-sm" onclick="exportCitizens()"><i class="fas fa-file-export"></i> Xuất danh sách</button>
@@ -69,9 +70,10 @@
 
       <!-- PM-04: BÁO CÁO TẠM TRÚ -->
 <div id="ptab-residence" hidden>
+        <p class="helper-text">Báo cáo hồ sơ nội bộ; đã nộp hồ sơ không đồng nghĩa đã hoàn tất đăng ký tạm trú.</p>
         <div class="toolbar">
           <select class="inp" id="p-res-room-filter" style="width:170px" onchange="loadPoliceTab('residence')"><option value="">Tất cả phòng</option></select>
-          <select class="inp" id="p-res-status-filter" aria-label="Trạng thái tạm trú" style="width:180px" onchange="loadPoliceTab('residence')"><option value="all">Tất cả</option><option value="registered">Đã đăng ký</option><option value="unregistered">Chưa đăng ký</option></select>
+          <select class="inp" id="p-res-status-filter" aria-label="Trạng thái tạm trú" style="width:180px" onchange="loadPoliceTab('residence')"><option value="all">Tất cả</option><option value="registered">Đã nộp hồ sơ</option><option value="unregistered">Chưa nộp hồ sơ</option></select>
           <span class="spacer"></span>
           <button class="btn btn-outline btn-sm" onclick="exportResidence()"><i class="fas fa-file-export"></i> Xuất danh sách</button>
         </div>
@@ -120,11 +122,11 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
-  <script src="../shared/js/ui.js?v=9"></script>
-  <script src="../shared/js/chrome.js?v=11"></script>
+  <script src="../shared/js/ui.js?v=13"></script>
+  <script src="../shared/js/app-shell.js?v=17"></script>
   <script src="js/main.js?v=5"></script>
-  <script src="js/citizens.js?v=3"></script>
-  <script src="js/residence.js?v=4"></script>
+  <script src="js/citizens.js?v=4"></script>
+  <script src="js/residence.js?v=5"></script>
   <script src="js/history.js?v=2"></script>
 </body>
 </html>

@@ -66,8 +66,8 @@ public class UiContractTests
         StringAssert.Contains(js, "requestId");
         StringAssert.Contains(js, "postMessage");
         // shim tương thích cho JS nghiệp vụ gọi window.bridge.call
-        var chrome = File.ReadAllText(Path.Combine(FindWwwroot(), "shared", "js", "chrome.js"));
-        StringAssert.Contains(chrome, "window.bridge");
+        var appShell = File.ReadAllText(Path.Combine(FindWwwroot(), "shared", "js", "app-shell.js"));
+        StringAssert.Contains(appShell, "window.bridge");
     }
 
     [TestMethod]
@@ -80,7 +80,7 @@ public class UiContractTests
             Assert.IsTrue(File.Exists(path), $"thiếu shell {shell}");
             var html = File.ReadAllText(path);
             StringAssert.Contains(html, "shared/js/bridge.js", $"{shell} phải nạp bridge.js");
-            StringAssert.Contains(html, "shared/js/chrome.js", $"{shell} phải nạp chrome.js (chrome + shim đăng xuất)");
+            StringAssert.Contains(html, "shared/js/app-shell.js", $"{shell} phải nạp app-shell.js (shared shell + bridge shim)");
         }
     }
 
@@ -111,7 +111,8 @@ public class UiContractTests
     [TestMethod]
     public void ChuTro_Shell_UsesGlassHeaderAndScrollablePane()
     {
-        var css = File.ReadAllText(Path.Combine(FindWwwroot(), "chutro", "chutro.css"));
+        var root = FindWwwroot();
+        var css = File.ReadAllText(Path.Combine(root, "chutro", "chutro.css"));
         StringAssert.Contains(css, ".shell-main > .userbar");
         StringAssert.Contains(css, ".shell-main > .legacy-panes");
         StringAssert.Contains(css, ".legacy-panes {");
@@ -119,7 +120,8 @@ public class UiContractTests
         StringAssert.Contains(css, ".legacy-panes .card");
         StringAssert.Contains(css, ".legacy-panes .calc");
         StringAssert.Contains(css, ".legacy-panes .tbl");
-        StringAssert.Contains(css, ".legacy-panes .tag");
+        var sharedCss = File.ReadAllText(Path.Combine(root, "shared", "css", "base.css"));
+        StringAssert.Matches(sharedCss, new Regex(@"\.pill,\s*\.tag\s*\{[^}]*background: var\(--surface-card\);[^}]*border: 1px solid var\(--border-strong\);"));
         StringAssert.Contains(css, ".legacy-panes .btn-outline");
         StringAssert.Contains(css, ".legacy-panes .btn-danger");
         StringAssert.Contains(css, ".legacy-panes .inp");
@@ -303,10 +305,10 @@ public class UiContractTests
     public void SharedChrome_LogoutAndTabNavigation_AreWired()
     {
         var root = FindWwwroot();
-        var chrome = File.ReadAllText(Path.Combine(root, "shared", "js", "chrome.js"));
-        StringAssert.Contains(chrome, "../auth/index.html");
-        StringAssert.Contains(chrome, "data-tab");
-        StringAssert.Contains(chrome, "loadLandlordTab");
+        var appShell = File.ReadAllText(Path.Combine(root, "shared", "js", "app-shell.js"));
+        StringAssert.Contains(appShell, "../auth/index.html");
+        StringAssert.Contains(appShell, "data-tab");
+        StringAssert.Contains(appShell, "loadLandlordTab");
         var main = File.ReadAllText(Path.Combine(root, "chutro", "js", "main.js"));
         StringAssert.Contains(main, "loadLandlordTab('dash')");
     }
@@ -507,9 +509,9 @@ public class UiContractTests
     public void Owner_SettingsAndPermissions_MapServerFieldNames()
     {
         var root = FindWwwroot();
-        var chrome = File.ReadAllText(Path.Combine(root, "shared", "js", "chrome.js"));
-        StringAssert.Contains(chrome, "ThuHoi: 'thuHoi'");
-        StringAssert.Contains(chrome, "CapQuyen: 'capQuyen'");
+        var appShell = File.ReadAllText(Path.Combine(root, "shared", "js", "app-shell.js"));
+        StringAssert.Contains(appShell, "ThuHoi: 'thuHoi'");
+        StringAssert.Contains(appShell, "CapQuyen: 'capQuyen'");
         var settings = File.ReadAllText(Path.Combine(root, "chutro", "js", "cai_dat.js"));
         StringAssert.Contains(settings, "tenNganHang:");
         StringAssert.Contains(settings, "mauQr:");
@@ -518,8 +520,8 @@ public class UiContractTests
         StringAssert.Contains(settings, "tenNganHang: form.nganHang");
         StringAssert.Contains(settings, "mauQr: form.templateQr");
         StringAssert.Contains(settings, "apiToken");
-        StringAssert.Contains(chrome, "ThuHoi: 'thuHoi'");
-        StringAssert.Contains(chrome, "CapQuyen: 'capQuyen'");
+        StringAssert.Contains(appShell, "ThuHoi: 'thuHoi'");
+        StringAssert.Contains(appShell, "CapQuyen: 'capQuyen'");
     }
 
     [TestMethod]
@@ -586,8 +588,8 @@ public class UiContractTests
             ("chutro", "data-tab|data-goto",
                 new[] { "dashboard", "assignment", "warning", "apartment", "meeting_room", "description", "group", "bar_chart" },
                 new[] { "Giám sát", "Vận hành", "Tài chính" }),
-            ("quanly", "data-manager-pane",
-                new[] { "dashboard", "meeting_room", "group", "receipt_long", "assignment", "warning" },
+            ("quanly", "data-manager-pane|data-contract-workspace",
+                new[] { "dashboard", "meeting_room", "group", "receipt_long", "description", "assignment", "warning" },
                 new[] { "Tổng quan", "Vận hành", "Phối hợp" }),
             ("letan", "data-tab",
                 new[] { "event", "receipt_long", "warning" },

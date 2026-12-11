@@ -27,7 +27,7 @@ test('Administrator loads real bridge adapter and modal helpers before business 
   const html = read('administrator/index.html');
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1].split("?")[0]);
   for (const script of scripts) assert.ok(existsSync(join(root, 'administrator', script)), script);
-  assert.ok(scripts.indexOf('../shared/js/chrome.js') > scripts.indexOf('../shared/js/bridge.js'));
+  assert.ok(scripts.indexOf('../shared/js/app-shell.js') > scripts.indexOf('../shared/js/bridge.js'));
   assert.ok(scripts.indexOf('../shared/js/ui.js') < scripts.indexOf('admin.js'));
   assert.match(html, /class="app-shell"/);
   assert.match(html, /class="sidebar"/);

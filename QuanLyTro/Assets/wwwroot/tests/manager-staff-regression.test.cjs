@@ -233,6 +233,13 @@ test('Mở Sự cố của Quản lý tải báo cáo mới thay vì giữ danh 
     : action === 'KHU_TRO_LAY_TAT_CA' ? [{ id: 1, tenKhuTro: 'Khu A' }] : [];
   await button.click();
   assert.match(document.els.managerIncidentsList.innerHTML, /Báo cáo mới từ khách thuê/);
+  assert.match(managerHtml, /class="tblwrap"[^>]*aria-label="Danh sách sự cố"[\s\S]*?<table class="tbl">[\s\S]*?<tbody id="managerIncidentsList">/);
+  assert.match(document.els.managerIncidentsList.innerHTML, /<tr>[\s\S]*?<td>/);
+  assert.doesNotMatch(document.els.managerIncidentsList.innerHTML, /<article/);
+  assert.match(document.els.managerIncidentsList.innerHTML, /data-update-sc="91"/);
+  ctx.window.bridge.call = async () => { throw Error('Mất kết nối'); };
+  await button.click();
+  assert.match(document.els.managerIncidentsList.innerHTML, /<tr><td colspan="9"[^>]*>.*role="alert"/);
 });
 
 const rooms = [
@@ -295,6 +302,23 @@ async function managerContext(khus = [{ id: 1, tenKhuTro: 'Khu A' }], configure 
   await new Promise(resolve => setImmediate(resolve));
   return { ctx, document, modals, calls, toasts, scopeEls, refresh };
 }
+
+test('Quản lý bỏ ô thao tác khi không được cấp quyền tương ứng', async () => {
+  const { ctx, document } = await managerContext(undefined, () => {}, { ...managerPermissions, quyen: [] });
+  const headers = {};
+  for (const id of ['phong-body', 'khach_thue-body']) {
+    headers[id] = { hidden: false };
+    document.els[id].closest = () => ({ querySelector: () => headers[id] });
+  }
+  await ctx.window.renderManagerRooms();
+  await ctx.window.renderManagerTenants();
+  for (const [id, columns] of [['phong-body', 5], ['khach_thue-body', 4]]) {
+    assert.equal(headers[id].hidden, true, id);
+    const row = document.els[id].innerHTML.match(/<tr data-id[^]*?<\/tr>/)?.[0];
+    assert.ok(row, id);
+    assert.equal((row.match(/<td\b/g) || []).length, columns, id);
+  }
+});
 
 test('Quản lý không hiển thị tên khu mẫu khi chưa tải dữ liệu', () => {
   assert.doesNotMatch(managerHtml, /Khu A|Scope:/);

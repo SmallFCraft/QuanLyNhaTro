@@ -41,7 +41,7 @@ function load(search, bar) {
     }
   };
   ctx.window.document = ctx.document;
-  runInNewContext(read('shared/js/chrome.js'), ctx);
+  runInNewContext(read('shared/js/app-shell.js'), ctx);
   return { chrome: ctx.window.UIChrome, ready: () => ready && ready() };
 }
 
@@ -84,13 +84,13 @@ test('decorateUserbar dùng tên đang hiển thị khi không có ?u= và bỏ 
   assert.doesNotThrow(() => load('', null).ready());
 });
 
-test('cả 6 trang vai trò có user-name trong header và tải chrome.js bản mới', () => {
+test('cả 6 trang vai trò có user-name trong header và tải app-shell.js bản mới', () => {
   for (const shell of SHELLS) {
     const html = read(shell + '/index.html');
     const right = html.match(/<div class="userbar-right">([\s\S]*?)<\/header>/);
     assert.ok(right, shell + ': thiếu userbar-right');
     assert.match(right[1], /class="user-name"/, shell + ': thiếu user-name');
-    assert.match(html, /shared\/js\/chrome\.js\?v=11"/, shell + ': chưa tăng phiên bản chrome.js');
+    assert.match(html, /shared\/js\/app-shell\.js\?v=17"/, shell + ': chưa tăng phiên bản app-shell.js');
   }
   assert.match(read('congan/index.html'), /class="user-name" id="pname"/);
   const css = read('shared/css/base.css');

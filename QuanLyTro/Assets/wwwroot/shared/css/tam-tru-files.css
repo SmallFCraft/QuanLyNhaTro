@@ -13,7 +13,7 @@ body:has(> .screen-view) #modal-root .modal.tam-tru-modal { width: min(100%, 640
 .tam-tru-documents, .tam-tru-upload { min-width: 0; }
 .tam-tru-section-title, .tam-tru-selection-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tam-tru-modal h3 { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.5; }
-.tam-tru-count { padding: 4px 9px; color: var(--text-secondary); background: #f1f5f9; border-radius: 999px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tam-tru-count { padding: 4px 9px; color: var(--text-secondary); background: var(--surface-card); border: 1px solid var(--border-strong); border-radius: 999px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tam-tru-status { margin: 10px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
 .tam-tru-empty { display: grid; justify-items: center; gap: 8px; padding: 22px 16px; color: var(--text-secondary); background: #f8fafc; border: 1px dashed var(--border-strong); border-radius: 12px; text-align: center; }
 .tam-tru-empty[hidden] { display: none; }
@@ -70,11 +70,6 @@ body:has(> .screen-view) #modal-root .modal.tam-tru-modal { width: min(100%, 640
 
 
 /* === PRAGMATIC TAM-TRU POLISH === */
-.tam-tru-count {
-  background: var(--surface-canvas);
-  border: 1px solid var(--border);
-}
-
 .tam-tru-empty,
 .tam-tru-upload,
 .tam-tru-footer {

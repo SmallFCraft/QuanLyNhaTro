@@ -35,7 +35,7 @@ test('Thông báo lỗi phân biệt thiếu quyền và không hỗ trợ, khô
   let message;
   const window = { QuanLyTroBridge: { invoke: async () => { throw Error(message); } } };
   const document = { addEventListener() {} };
-  runInNewContext(read('shared/js/chrome.js'), { window, document });
+  runInNewContext(read('shared/js/app-shell.js'), { window, document });
   for (const [error, expected] of [
     ['Không tìm thấy hành động', /chưa khả dụng/i],
     ['NotFoundOrDenied', /quyền|không khả dụng/i],

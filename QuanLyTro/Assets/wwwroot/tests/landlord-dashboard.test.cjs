@@ -164,7 +164,7 @@ test('nút data-tab ngoài sidebar vẫn highlight đúng mục sidebar', () => 
       getElementById: () => null, createElement: () => ({})
     }
   };
-  runInNewContext(read('shared/js/chrome.js'), ctx);
+  runInNewContext(read('shared/js/app-shell.js'), ctx);
   const button = { dataset: { tab: 'reports' } };
   click({ target: { closest: sel => (sel === '[data-tab]' ? button : null) } });
   assert.equal(ctx.clicked, 'reports');

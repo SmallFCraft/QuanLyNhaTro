@@ -43,17 +43,6 @@ body.glass-role-compat .legacy-panes .tbl .manager-table-state { padding: 24px; 
   body.glass-role-compat .legacy-panes .toolbar .inp { width: 100% !important; min-width: 0; }
   body.glass-role-compat .legacy-panes .toolbar .spacer { display: none; }
 }
-body.glass-role-compat .legacy-panes .tag {
-  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
-  font-size: 12px; font-weight: 600; white-space: nowrap;
-}
-body.glass-role-compat .legacy-panes .tag.avail,
-body.glass-role-compat .legacy-panes .tag.done,
-body.glass-role-compat .legacy-panes .tag.paid { background: var(--green-bg); color: var(--green-text); border: 1px solid var(--green-border); }
-body.glass-role-compat .legacy-panes .tag.rent { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
-body.glass-role-compat .legacy-panes .tag.warn,
-body.glass-role-compat .legacy-panes .tag.unpaid { background: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-border); }
-body.glass-role-compat .legacy-panes .tag.bad { background: var(--red-bg); color: var(--red-text); border: 1px solid var(--red-border); }
 body.glass-role-compat .legacy-panes .inp {
   min-height: 36px; padding: 7px 11px; border: 1px solid var(--glass-border); outline: 1px solid var(--border);
   border-radius: var(--radius-sm); color: var(--text); background: rgba(255,255,255,.72); font: inherit;

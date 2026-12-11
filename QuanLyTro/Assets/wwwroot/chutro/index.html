@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chủ trọ — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=12" />
-  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=5" />
-  <link rel="stylesheet" href="chutro.css?v=17" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=23" />
+  <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=6" />
+  <link rel="stylesheet" href="chutro.css?v=19" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
+  <link rel="stylesheet" href="../shared/css/contract-documents.css?v=2" />
 </head>
 <body class="glass-role-compat" data-role="ChuTro">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -121,7 +122,7 @@
         <div class="tblwrap">
         <table class="tbl">
           <thead>
-            <tr><th>Khu</th><th>Mã số phòng</th><th class="num">Giá/tháng</th><th class="num">Sức chứa</th><th class="num">Đang ở</th><th>Trạng thái</th><th>Mô tả</th><th></th></tr>
+            <tr><th>Khu</th><th>Mã số phòng</th><th class="num">Giá/tháng</th><th class="num">Sức chứa</th><th class="num">Đang ở</th><th>Trạng thái</th><th>Mô tả</th></tr>
           </thead>
           <tbody id="phong-body">
             <tr><td colspan="8" style="color:var(--dim)">Đang tải phòng…</td></tr>
@@ -140,6 +141,7 @@
           </div>
         </div>
         <section aria-labelledby="contract-list-title">
+        <button type="button" class="btn btn-secondary" data-contract-workspace>Mẫu &amp; kho hợp đồng</button>
         <h2 id="contract-list-title" class="card-title">Danh sách hợp đồng</h2>
         <div class="kpis">
           <div class="kpi green"><div class="lbl">Đang hiệu lực</div><div class="val">—</div></div>
@@ -180,28 +182,37 @@
 
       <!-- REPORTS -->
 <div id="tab-reports" hidden>
-        <div class="toolbar">
-          <label for="rep-month" style="color:var(--muted);font-size:11.5px">Kỳ</label>
-          <select class="inp" id="rep-month" style="width:112px" onchange="loadReports()"></select>
-          <button class="btn btn-outline btn-sm" onclick="loadReports()"><i class="fas fa-eye"></i> Xem</button>
+        <div class="page-header"><div><h1 class="page-title">Thống kê doanh thu</h1><p class="page-subtitle">Theo dõi khoản đã thu, công nợ và tình hình khai thác phòng.</p></div><span class="area-chip" id="rep-scope" role="status">Đang tải kỳ báo cáo…</span></div>
+        <div class="toolbar" aria-label="Bộ lọc báo cáo">
+          <label for="rep-mode">Thống kê theo</label>
+          <select class="inp" id="rep-mode" onchange="loadReports()"><option value="month">Tháng</option><option value="year">Năm</option></select>
+          <label for="rep-month" id="rep-month-label">Kỳ</label>
+          <select class="inp" id="rep-month" style="width:140px" onchange="loadReports()"></select>
+          <label for="rep-year" id="rep-year-label" hidden>Năm</label>
+          <input class="inp" id="rep-year" type="number" min="1000" max="9999" step="1" style="width:112px" onchange="loadReports()" hidden>
+          <button type="button" class="btn btn-outline btn-sm" onclick="loadReports()"><i class="fas fa-eye" aria-hidden="true"></i> Xem</button>
           <span class="spacer"></span>
-          <button class="btn btn-outline btn-sm" onclick="exportResidenceCsv()"><i class="fas fa-file-csv"></i> Xuất CSV tạm trú</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="exportResidenceCsv()"><i class="fas fa-file-csv" aria-hidden="true"></i> Xuất CSV tạm trú</button>
         </div>
-        <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
-          <div class="kpi green"><div class="lbl"><i class="fas fa-check-circle"></i> <span id="rep-paid-label">Đã thu</span></div><div class="val" id="rep-paid">—</div></div>
-          <div class="kpi warn"><div class="lbl"><i class="fas fa-exclamation-circle"></i> Còn nợ</div><div class="val" id="rep-unpaid">—</div></div>
-          <div class="kpi"><div class="lbl"><i class="fas fa-percent"></i> Lấp đầy</div><div class="val" id="rep-fill">—</div><div class="meter"><i style="width:0%"></i></div></div>
+        <div class="kpis report-kpis">
+          <div class="kpi"><div class="lbl">Tổng phải thu</div><div class="val" id="rep-total">—</div><p class="helper-text">Đã thu và còn nợ trong kỳ</p></div>
+          <div class="kpi green"><div class="lbl"><i class="fas fa-check-circle" aria-hidden="true"></i> <span id="rep-paid-label">Đã thu</span></div><div class="val" id="rep-paid">—</div><p class="helper-text" id="rep-rate">—</p></div>
+          <div class="kpi warn"><div class="lbl"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> Còn nợ</div><div class="val" id="rep-unpaid">—</div><p class="helper-text">Khoản chưa thanh toán trong kỳ</p></div>
+          <div class="kpi"><div class="lbl"><i class="fas fa-percent" aria-hidden="true"></i> Lấp đầy hiện tại</div><div class="val" id="rep-fill">—</div><div class="meter"><i style="width:0%"></i></div><p class="helper-text">Trạng thái phòng tại thời điểm xem</p></div>
         </div>
-        <div class="card barchart">
-          <div class="hdr"><i class="fas fa-chart-bar"></i> Đã thu theo tháng</div>
-          <div class="chartbar"></div>
-        </div>
-        <div class="tblwrap">
-        <table class="tbl">
-          <thead><tr><th>Tháng</th><th class="num">Đã thu</th><th class="num">Còn nợ</th><th class="num">Tổng phải thu</th></tr></thead>
-          <tbody id="rep-table-body"><tr><td colspan="4">Đang tải thống kê…</td></tr></tbody>
-        </table>
-        </div>
+        <section class="card barchart" aria-labelledby="rep-chart-title">
+          <div class="card-header"><div><h2 class="card-title" id="rep-chart-title">Đã thu theo tháng</h2><p class="helper-text" id="rep-chart-range">—</p></div><span class="helper-text">Đơn vị: đồng (VNĐ)</span></div>
+          <div class="report-plot"><div class="report-axis" aria-hidden="true"><span id="rep-axis-top">—</span><span>0</span></div><div class="chartbar" role="group" aria-label="Doanh thu đã thu từng tháng"></div></div>
+          <p class="helper-text report-chart-note">Di chuột hoặc dùng phím Tab trên cột để xem số tiền. Chi tiết từng kỳ ở bảng bên dưới.</p>
+        </section>
+        <section aria-labelledby="rep-detail-title">
+          <div class="card-header"><h2 class="card-title" id="rep-detail-title">Chi tiết theo tháng</h2><span class="helper-text">Đơn vị: VNĐ</span></div>
+          <div class="tblwrap" tabindex="0" role="region" aria-label="Bảng doanh thu theo tháng">
+            <table class="tbl"><thead><tr><th scope="col">Tháng</th><th scope="col" class="num">Đã thu</th><th scope="col" class="num">Còn nợ</th><th scope="col" class="num">Tổng phải thu</th></tr></thead>
+              <tbody id="rep-table-body"><tr><td colspan="4">Đang tải thống kê…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
       </div>
 
       <!-- INCIDENTS -->
@@ -215,8 +226,8 @@
     <span class="spacer"></span><button class="btn btn-outline btn-sm" onclick="loadIncidents()">Tải lại</button>
   </div>
   <div class="tblwrap"><table class="tbl">
-    <thead><tr><th>Khu trọ</th><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Người báo</th><th>Thời gian</th><th>Trạng thái / kết quả</th><th>Thao tác</th></tr></thead>
-    <tbody id="incident-body"><tr><td colspan="8">Đang tải sự cố…</td></tr></tbody>
+    <thead><tr><th>Khu trọ</th><th>Phòng</th><th>Mức độ</th><th>Mô tả</th><th>Người báo</th><th>Thời gian</th><th>Trạng thái / kết quả</th></tr></thead>
+    <tbody id="incident-body"><tr><td colspan="7">Đang tải sự cố…</td></tr></tbody>
   </table></div>
 </div>
 
@@ -289,8 +300,8 @@
           <h3 class="card-title" id="tenant-active-title">Đã thuê <span class="count-chip" id="tenant-active-count">–</span><small class="account-desc">Hồ sơ đã gán phòng</small></h3>
         </summary>
         <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách người thuê đã thuê"><table class="tbl">
-          <thead><tr><th>Phòng / Trạng thái</th><th>Hồ sơ</th><th>Tài khoản</th><th>Tạm trú</th><th>Thao tác</th></tr>
-          <tbody id="tenant-active-body"><tr><td colspan="5">Nhấn để mở danh sách người thuê.</td></tr></tbody>
+          <thead><tr><th>Phòng / Trạng thái</th><th>Hồ sơ</th><th>Tài khoản</th><th>Tạm trú</th></tr>
+          <tbody id="tenant-active-body"><tr><td colspan="4">Nhấn để mở danh sách người thuê.</td></tr></tbody>
         </table></div>
       </details>
     </section>
@@ -300,8 +311,8 @@
           <h3 class="card-title" id="tenant-pending-title">Chưa thuê <span class="count-chip" id="tenant-pending-count">–</span><small class="account-desc">Chưa có phòng hoặc đã trả phòng</small></h3>
         </summary>
         <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách người thuê chưa thuê"><table class="tbl">
-          <thead><tr><th>Phòng / Trạng thái</th><th>Hồ sơ</th><th>Tài khoản</th><th>Tạm trú</th><th>Thao tác</th></tr>
-          <tbody id="tenant-pending-body"><tr><td colspan="5">Nhấn để mở danh sách người thuê.</td></tr></tbody>
+          <thead><tr><th>Phòng / Trạng thái</th><th>Hồ sơ</th><th>Tài khoản</th><th>Tạm trú</th></tr>
+          <tbody id="tenant-pending-body"><tr><td colspan="4">Nhấn để mở danh sách người thuê.</td></tr></tbody>
         </table></div>
       </details>
     </section>
@@ -323,9 +334,9 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/bridge.js?v=3"></script>
-  <script src="../shared/js/ui.js?v=10"></script>
+  <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
-  <script src="../shared/js/chrome.js?v=11"></script>
+  <script src="../shared/js/app-shell.js?v=17"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script>
     // M4b: KPI từ BAO_CAO_TONG_QUAN + biểu đồ SVG (không cần CDN) + duyệt/từ chối đề xuất.
@@ -587,11 +598,12 @@
   </script>
   <script src="js/main.js?v=9"></script>
   <script src="js/dash.js?v=3"></script>
-  <script src="js/phong.js?v=8"></script>
-  <script src="js/hop_dong.js?v=7"></script>
+  <script src="js/phong.js?v=9"></script>
+  <script src="js/hop_dong.js?v=10"></script>
   <script src="js/utils.js?v=4"></script>
-  <script src="js/reports.js?v=5"></script>
-  <script src="js/su_co.js?v=5"></script>
-  <script src="js/tai_khoan.js?v=12"></script>
+  <script src="js/reports.js?v=7"></script>
+  <script src="js/su_co.js?v=6"></script>
+  <script src="js/tai_khoan.js?v=14"></script>
+  <script src="../shared/js/contract-documents.js?v=2"></script>
 </body>
 </html>

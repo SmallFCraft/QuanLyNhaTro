@@ -136,33 +136,73 @@
   function observeActionButtons() {
     if (typeof MutationObserver === 'undefined') return;
     const icons = [
+      ['reject', /^(Xác nhận từ chối|Từ chối)/],
+      ['close', /^(Hủy|Huỷ|Đóng|Đã hiểu)(\s|$)/],
+      ['terminate', /^Chấm dứt/],
+      ['revoke', /^Thu hồi/],
+      ['delegate', /^Ủy quyền/],
+      ['unlock', /^Mở khóa/],
+      ['lock', /^Khóa/],
+      ['key', /^Đặt lại mật khẩu/],
+      ['delete', /^(Xóa|Xoá)/],
+      ['invoice', /^Lưu.*lập hóa đơn/],
+      ['save', /^(Lưu|Chỉ lưu)/],
+      ['renew', /^Gia hạn/],
+      ['payment', /^(Thu tiền|Ghi nhận (tiền )?cọc)/],
+      ['result', /^Ghi nhận kết quả/],
+      ['send', /^(Ghi nhận khách đồng ý thuê|Khách đồng ý thuê|Chuyển quản lý|Gửi)/],
+      ['meter', /^Ghi điện nước/],
+      ['edit', /^(Sửa|Cập nhật)/],
+      ['warning', /^Báo sự cố/],
+      ['contract', /^(Lập|Tạo) hợp đồng/],
+      ['calendar', /^(Thêm vào lịch|Đặt lịch)/],
+      ['add', /^(Thêm|Tạo|Lập)/],
+      ['identity', /^Đối chiếu/],
+      ['search', /^Tra cứu/],
+      ['view', /^Xem/],
+      ['undo', /^(Bỏ lọc|Hoàn tác|Reset)/],
+      ['refresh', /^(Tải lại|Làm mới|Thử lại|Kiểm tra thanh toán|Đối soát)/],
+      ['print', /^In /],
+      ['export', /^Xuất/],
+      ['download', /^Tải ảnh/],
+      ['qr', /^(Cấp QR|QR chuyển khoản)/],
+      ['assign', /^(Phân công|Đổi nhân viên)/],
+      ['play', /^(Nhận việc|Dẫn khách|Tiếp tục theo dõi|Tiếp nhận)/],
       ['approve', /^(Duyệt|Đồng ý|Xác nhận|Hoàn tất|Tiếp nhận)/],
-      ['reject', /^(Từ chối|Hủy|Huỷ|Đóng)$/],
-      ['delete', /^(Xóa|Xoá|Chấm dứt|Thu hồi)/],
-      ['edit', /^(Sửa|Cập nhật|Lưu|Ghi điện nước|Ghi nhận)/],
-      ['add', /^(Thêm|Tạo|Lập|Báo sự cố|Gửi đề xuất)/],
-      ['refresh', /^(Tải lại|Làm mới|Thử lại|Kiểm tra thanh toán|Đối soát ngay)$/],
-      ['download', /^(Xuất|Tải ảnh|In )/],
-      ['view', /^(Xem|Tra cứu|Đối chiếu)/],
-      ['send', /^Gửi/],
-      ['key', /^(Đặt lại mật khẩu|Mở khóa|Khóa|Cấp QR)/],
-      ['assign', /^(Phân công|Ủy quyền|Nhận việc|Dẫn khách)/]
+      ['copy', /^Sao chép/],
+      ['upload', /^Nộp tệp/],
+      ['camera', /^(Bật|Tắt) camera/],
+      ['filter', /^Áp dụng bộ lọc/],
+      ['pause', /^Tạm dừng/],
+      ['folder', /^Hồ sơ tạm trú/]
     ];
+    const rentalIcons = { refresh: 'refresh', assign: 'assign', start: 'play', complete: 'result', forward: 'send', confirm: 'identity', create: 'contract', renew: 'renew', terms: 'send', deposit: 'payment', code: 'qr' };
+    const states = new WeakMap();
     const scan = () => document.querySelectorAll('button.btn').forEach(button => {
-      if (button.matches('.nav-btn, .tab, [data-tab], [data-manager-pane], [data-goto], [aria-pressed], [aria-selected], [role="tab"]')) return;
-      const label = button.textContent.replace(/^[+\s]+/, '').trim();
-      const icon = /Đang|…|\.\.\./.test(label) ? null : icons.find(([, pattern]) => pattern.test(label))?.[0];
-      if (!icon) {
+      if (button.matches('.nav-btn, .tab, [data-tab], [data-manager-pane], [data-goto], [data-lich], [aria-selected], [role="tab"], [data-ok], [onclick*="switchTenantTab("]')) return;
+      const text = button.textContent.replace(/^[+\s]+/, '').trim();
+      const state = states.get(button) || { hadIcon: button.classList.contains?.('icon-btn') };
+      const aria = button.getAttribute?.('aria-label');
+      const label = (aria && aria !== state.aria ? aria : text) || aria || button.getAttribute?.('title') || '';
+      if (label) {
+        if (!aria || aria === state.aria) { button.setAttribute('aria-label', label); state.aria = label; }
+        const title = button.getAttribute?.('title');
+        if (!title || title === state.title) { button.setAttribute('title', label); state.title = label; }
+      }
+      states.set(button, state);
+      const nativeIcon = button.querySelector?.('svg, i.fas, i.fa, .ms-icon');
+      const icon = /Đang|…|\.\.\./.test(text) ? null : nativeIcon ? 'native' : rentalIcons[button.dataset.rental] || icons.find(([, pattern]) => pattern.test(label))?.[0];
+      if (!icon || !label) {
         button.classList.remove('action-icon');
+        if (!state.hadIcon) button.classList.remove('icon-btn');
+        delete button.dataset.actionIcon;
+        delete button.dataset.actionLabel;
         return;
       }
       button.classList.add('action-icon');
+      button.classList.add('icon-btn');
       button.dataset.actionIcon = icon;
-      if (button.dataset.actionLabel !== label) {
-        button.dataset.actionLabel = label;
-        button.setAttribute('aria-label', label);
-        if (!button.hasAttribute('title')) button.setAttribute('title', label);
-      }
+      if (button.dataset.actionLabel !== label) button.dataset.actionLabel = label;
     });
     new MutationObserver(scan).observe(document.documentElement, { childList: true, characterData: true, subtree: true });
     scan();

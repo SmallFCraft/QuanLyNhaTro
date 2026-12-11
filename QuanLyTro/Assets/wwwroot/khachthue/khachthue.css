@@ -24,9 +24,7 @@
 .tenant-section-heading { margin: 26px 0 14px; }
 .tab-pane > .tenant-section-heading:first-child { margin-top: 0; }
 .tenant-section-heading .tenant-muted { margin-top: 5px; max-width: 68ch; }
-.tenant-page .tag { display: inline-flex; align-items: center; width: fit-content; flex-shrink: 0; padding: 5px 10px; color: #334155; background: #edf2f9; border: 1px solid var(--tenant-line); border-radius: 7px; font-size: 11px; font-weight: 700; line-height: 1.5; }
-.tenant-page .tag.paid { color: #065f46; background: #ecfdf5; border-color: #a7f3d0; }
-.tenant-page .tag.unpaid { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+.tenant-page .tag { width: fit-content; flex-shrink: 0; white-space: normal; line-height: 1.5; }
 
 .glass-role-compat .userbar, .glass-role-compat .tenant-topbar { background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
 .tenant-page .tenant-topbar { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; min-height: 68px; padding: 10px 30px; gap: 16px; border-bottom: 1px solid var(--glass-border); }
@@ -140,7 +138,7 @@
 .tenant-page .pay-hint, .tenant-page .pay-check-note { margin-top: 15px; color: var(--tenant-muted); font-size: 11px; line-height: 1.8; }
 .pay-empty { padding: 15px 0 20px; color: var(--tenant-muted); font-size: 13px; line-height: 1.8; }
 .tenant-pay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.tenant-page .tenant-pay-actions .btn { flex: 1 1 auto; min-height: 36px; padding: 6px 12px; font-size: 12px; }
+.tenant-page .tenant-pay-actions .btn:not(.icon-btn) { flex: 1 1 auto; min-height: 36px; padding: 6px 12px; font-size: 12px; }
 .tenant-history-link { margin-top: 14px; }
 .tenant-page .tenant-history { padding: 0; overflow: hidden; }
 .tenant-page .tblwrap { width: 100%; overflow-x: auto; }
@@ -203,7 +201,7 @@
 .tenant-claim summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 #tenant-claim-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; max-width: 700px; padding-top: 14px; }
 #tenant-claim-form .field { flex: 1 1 260px; margin: 0; }
-#tenant-claim-form :is(.input, .btn) { min-height: 44px; }
+#tenant-claim-form :is(.input, .btn:not(.icon-btn)) { min-height: 44px; }
 .tenant-contract-terms { margin: 18px 0; padding: 18px; border: 1px solid var(--tenant-line); border-radius: 12px; background: var(--tenant-surface, #fff); }
 .tenant-contract-terms h3 { margin: 0 0 10px; font-size: 16px; }
 .tenant-contract-terms p { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -216,7 +214,7 @@
   .tenant-booking-row { align-items: start; flex-wrap: wrap; gap: 8px; }
   .checkin-booking-prompt { margin-top: 18px; padding-top: 18px; }
   .checkin-booking-prompt .btn { width: 100%; }
-  #tenant-claim-form .btn { width: 100%; }
+  #tenant-claim-form .btn:not(.icon-btn) { width: 100%; }
 }
 .tenant-page .tenant-report-dialog { width: min(calc(100% - 32px), 500px); max-height: min(90vh, 760px); overflow: auto; padding: 25px; color: var(--text); background: #fff; border: 1px solid var(--tenant-line); border-radius: var(--radius-md); box-shadow: 0 24px 70px rgba(20, 35, 55, .24); }
 .tenant-page .tenant-report-dialog::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur(5px); }
@@ -411,8 +409,6 @@ body.tenant-page #modal-root > .toast { animation: tenant-toast-in .25s cubic-be
 }
 
 .tenant-page .tenant-room-pill {
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
   color: var(--accent);
   font-weight: 600;
 }

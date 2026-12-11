@@ -41,6 +41,8 @@ function screen() {
     runInContext(readFileSync(join(root, 'chutro/js', file), 'utf8'), context);
   }
   page.load = () => runInContext('loadReports()', context);
+  elements['rep-mode'] = { value: 'month' };
+  elements['rep-year'] = { value: '2026' };
   return page;
 }
 
@@ -110,4 +112,51 @@ test('Phản hồi đến muộn không ghi đè báo cáo của kỳ đang ch�
   await olderRequest;
   assert.match(p.elements['rep-paid-label'].textContent, /08\/2026/);
   assert.match(p.elements['rep-table-body'].innerHTML, /^<tr><td class="mono">08\/2026/);
+});
+
+test('Theo năm lấy đủ 12 tháng, cộng KPI và bảng không lẫn năm khác', async () => {
+  const p = screen();
+  p.elements['rep-mode'].value = 'year';
+  p.elements['rep-year'].value = '2025';
+  p.read = month => ({ tongSoPhong: 4, phongDaThue: 2, soTienDaThu: Number(month.slice(5)) * 1000000, soTienChuaThu: 100000 });
+  await p.load();
+  assert.deepEqual(p.calls, Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, '0')}`));
+  assert.equal(p.elements['rep-paid'].textContent, '78.000.000 đ');
+  assert.equal(p.elements['rep-unpaid'].textContent, '1.200.000 đ');
+  assert.match(p.elements['rep-paid-label'].textContent, /2025/);
+  assert.match(p.elements['rep-table-body'].innerHTML, /01\/2025/);
+  assert.match(p.elements['rep-table-body'].innerHTML, /12\/2025/);
+  assert.doesNotMatch(p.elements['rep-table-body'].innerHTML, /2024|2026/);
+  assert.equal((p.bar.innerHTML.match(/class="b /g) || []).length, 12);
+  p.read = month => month === '2025-06' ? null : { soTienDaThu: 1, soTienChuaThu: 0 };
+  await p.load();
+  assert.equal(p.elements['rep-paid'].textContent, '—');
+  assert.match(p.elements['rep-table-body'].innerHTML, /Không tải được/);
+});
+
+test('Tổng phải thu và tỷ lệ thu cùng kỳ KPI, xóa sạch khi tải lỗi', async () => {
+  const p = screen();
+  for (const id of ['rep-total', 'rep-rate', 'rep-scope', 'rep-chart-range', 'rep-axis-top']) p.elements[id] ||= {};
+  await p.load();
+  assert.equal(p.elements['rep-total'].textContent, '4.000.000 đ');
+  assert.match(p.elements['rep-rate'].textContent, /75%/);
+  assert.match(p.elements['rep-scope'].textContent, /12\/2026/);
+  assert.match(p.elements['rep-chart-range'].textContent, /09\/2026.*12\/2026/);
+  p.read = () => ({ soTienDaThu: 0, soTienChuaThu: 0 });
+  await p.load();
+  assert.equal(p.elements['rep-total'].textContent, '0 đ');
+  assert.match(p.elements['rep-rate'].textContent, /Chưa có/);
+  p.read = () => null;
+  await p.load();
+  assert.equal(p.elements['rep-total'].textContent, '—');
+  assert.equal(p.elements['rep-rate'].textContent, '—');
+});
+
+test('Đường xu hướng nối đúng đỉnh cột và giữ số 0 ở đường cơ sở', async () => {
+  const p = screen();
+  p.read = month => ({ soTienDaThu: month === '2026-12' ? 0 : 3000000, soTienChuaThu: 0 });
+  await p.load();
+  assert.match(p.bar.innerHTML, /class="report-trend"/);
+  assert.match(p.bar.innerHTML, /points="150,0 450,0 750,0 1050,220"/);
+  assert.equal((p.bar.innerHTML.match(/<circle /g) || []).length, 4);
 });

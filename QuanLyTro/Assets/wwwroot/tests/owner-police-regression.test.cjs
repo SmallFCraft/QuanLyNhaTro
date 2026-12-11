@@ -82,7 +82,7 @@ const cache = [
 
 test('Tạm trú có một lối vào và mặc định xem mọi trạng thái đăng ký', () => {
   const links = [...policeHtml.matchAll(/<button\b[^>]*data-police-tab="residence"[^>]*>/g)];
-  assert.equal(links.length, 1, 'Không tách Chưa đăng ký thành mục menu riêng');
+  assert.equal(links.length, 1, 'Không tách Chưa nộp hồ sơ thành mục menu riêng');
   const filter = policeHtml.match(/<select\b[^>]*id="p-res-status-filter"[^>]*>([\s\S]*?)<\/select>/)?.[1] || '';
   const values = [...filter.matchAll(/<option\b[^>]*value="([^"]*)"/g)].map(([, value]) => value);
   assert.deepEqual(values, ['all', 'registered', 'unregistered']);
@@ -110,36 +110,36 @@ test('Đổi trạng thái và phòng cập nhật cùng bảng tạm trú, khô
   }
 });
 
-test('Xuất Đã đăng ký khớp bộ lọc phòng và trạng thái trên bảng', async () => {
+test('Xuất Đã nộp hồ sơ khớp bộ lọc phòng và trạng thái trên bảng', async () => {
   const { ctx, captured, body } = loadResidence({ status: 'registered', room: 'P101', cache });
   ctx.renderResidence(cache);
   assert.match(body.innerHTML, /Trần Văn B/);
   assert.doesNotMatch(body.innerHTML, /Ngô Thị E/);
   await ctx.exportResidence();
-  assert.match(captured.csv, /"Trần Văn B"[\s\S]*"Đã đăng ký"/);
+  assert.match(captured.csv, /"Trần Văn B"[\s\S]*"Đã nộp hồ sơ"/);
   assert.doesNotMatch(captured.csv, /Ngô Thị E/);
-  assert.match(captured.filename, /^DaDangKyTamTru_\d{4}-\d{2}-\d{2}\.csv$/);
-  assert.match(captured.toast, /Đã xuất 1 công dân đã đăng ký ra file CSV$/);
+  assert.match(captured.filename, /^DaNopHoSoTamTru_\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.match(captured.toast, /Đã xuất 1 công dân đã nộp hồ sơ ra file CSV$/);
 });
 
 test('Xuất "Tất cả" ghi đúng trạng thái từng dòng, tên file trung tính và escape CSV', async () => {
   const { ctx, captured } = loadResidence({ status: 'all', cache });
   await ctx.exportResidence();
-  assert.match(captured.csv, /"Trần Văn B","05\/05\/1995","901","Đà Nẵng, ""QA""","P101","","Đã đăng ký","","Chưa có hợp đồng"/);
-  assert.match(captured.csv, /"Ngô Thị E","06\/06\/1996","902","Quảng Nam","P102","","Chưa đăng ký","","Chưa có hợp đồng"/);
+  assert.match(captured.csv, /"Trần Văn B","05\/05\/1995","901","Đà Nẵng, ""QA""","P101","","Đã nộp hồ sơ","","Chưa có hợp đồng"/);
+  assert.match(captured.csv, /"Ngô Thị E","06\/06\/1996","902","Quảng Nam","P102","","Chưa nộp hồ sơ","","Chưa có hợp đồng"/);
   assert.doesNotMatch(captured.href, /^https?:/);
   assert.match(captured.filename, /^TamTru_\d{4}-\d{2}-\d{2}\.csv$/);
   assert.match(captured.toast, /Đã xuất 2 công dân ra file CSV$/);
   assert.equal(captured.kind, 'ok');
 });
 
-test('Xuất "Chỉ chưa đăng ký" vẫn lọc, đặt tên riêng và báo đúng số dòng', async () => {
+test('Xuất "Chỉ chưa nộp hồ sơ" vẫn lọc, đặt tên riêng và báo đúng số dòng', async () => {
   const { ctx, captured } = loadResidence({ status: 'unregistered', cache });
   await ctx.exportResidence();
   assert.doesNotMatch(captured.csv, /Trần Văn B/);
-  assert.match(captured.csv, /"Ngô Thị E"[\s\S]*"Chưa đăng ký"/);
-  assert.match(captured.filename, /^ChuaDangKyTamTru_\d{4}-\d{2}-\d{2}\.csv$/);
-  assert.match(captured.toast, /Đã xuất 1 công dân chưa đăng ký ra file CSV$/);
+  assert.match(captured.csv, /"Ngô Thị E"[\s\S]*"Chưa nộp hồ sơ"/);
+  assert.match(captured.filename, /^ChuaNopHoSoTamTru_\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.match(captured.toast, /Đã xuất 1 công dân chưa nộp hồ sơ ra file CSV$/);
 });
 
 test('Không có bản ghi hợp lọc thì không tạo file và báo trung tính', async () => {
@@ -171,4 +171,16 @@ test('Màn hình Công an cân bằng thẻ div và không còn code chết tham
     assert.ok(!policeHtml.includes(dead), `congan/index.html không được còn tham chiếu cũ: ${dead}`);
     assert.ok(!policeMainJs.includes(dead), `congan/js/main.js không được còn code chết: ${dead}`);
   }
+});
+
+
+test('Nhãn hợp đồng chấm dứt không khẳng định đã thanh lý', () => {
+  const source = readFileSync(join(wwwroot, 'chutro/js/hop_dong.js'), 'utf8');
+  const select = {};
+  const ctx = { document: { getElementById: () => select, addEventListener() {} }, esc: String };
+  runInNewContext(source, ctx);
+  assert.equal(runInNewContext('CONTRACT_STATUS.ChamDut.label', ctx), 'Đã chấm dứt');
+  ctx.buildContractFilter();
+  assert.match(select.innerHTML, /Đã chấm dứt/);
+  assert.doesNotMatch(select.innerHTML, /thanh lý/);
 });

@@ -47,7 +47,11 @@ const PERMISSION_GROUPS = [
     HOP_DONG_LAY_TAT_CA: 'Xem danh sách hợp đồng', HOP_DONG_SINH_QR: 'Tạo mã QR nhận phòng', HOP_DONG_CUA_TOI: 'Xem hợp đồng của mình',
     PHU_LUC_LAY: 'Xem phụ lục hợp đồng', PHU_LUC_CAP_NHAT: 'Cập nhật phụ lục hợp đồng', KHACH_THUE_NHAN_PHONG_QR: 'Nhận phòng bằng QR hoặc PIN',
     HOP_DONG_DONG_Y: 'Đồng ý điều khoản hợp đồng', HOP_DONG_TU_CHOI: 'Từ chối điều khoản hợp đồng',
-    HOP_DONG_CAP_NHAT_DIEU_KHOAN: 'Gửi lại điều khoản hợp đồng', HOP_DONG_GHI_NHAN_COC: 'Ghi nhận đã thu tiền cọc'
+    HOP_DONG_CAP_NHAT_DIEU_KHOAN: 'Gửi lại điều khoản hợp đồng', HOP_DONG_GHI_NHAN_COC: 'Ghi nhận đã thu tiền cọc',
+    HOP_DONG_MAU_LAY: 'Xem mẫu hợp đồng', HOP_DONG_MAU_LUU: 'Lưu phiên bản mẫu hợp đồng',
+    HOP_DONG_TAI_LIEU_DU_LIEU: 'Lấy thông tin lập tài liệu hợp đồng', HOP_DONG_TAI_LIEU_TAO: 'Lập phiên bản tài liệu hợp đồng',
+    HOP_DONG_TAI_LIEU_LAY: 'Xem kho tài liệu hợp đồng', HOP_DONG_TAI_LIEU_TEP_LUU: 'Lưu PDF và bản ký hợp đồng',
+    HOP_DONG_TAI_LIEU_TEP_TAI: 'Tải tệp hợp đồng'
   }, 'M14 2H4v20h16V8l-6-6ZM14 2v6h6M8 13h8M8 17h5'],
   ['Điện nước', { DIEN_NUOC_LAY_KY_TRUOC: 'Xem chỉ số điện nước kỳ trước', DIEN_NUOC_GHI_SO: 'Ghi chỉ số điện nước' }, 'm13 2-9 12h7l-1 8 10-13h-7l1-7Z'],
   ['Hóa đơn & đối soát', {

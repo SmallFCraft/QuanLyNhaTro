@@ -22,13 +22,27 @@ function fillReportMonths() {
 }
 
 async function loadReports() {
-  const month = fillReportMonths();
+  const annual = repEl('rep-mode')?.value === 'year';
+  for (const id of ['rep-month', 'rep-month-label']) if (repEl(id)) repEl(id).hidden = annual;
+  for (const id of ['rep-year', 'rep-year-label']) if (repEl(id)) repEl(id).hidden = !annual;
+  const yearInput = repEl('rep-year');
+  if (yearInput && !yearInput.value) yearInput.value = currentBillingMonth().slice(0, 4);
+  const month = annual ? `${yearInput.value}-12` : fillReportMonths();
   const request = ++reportRequest;
   try {
-    const sums = await loadReportSums(month);
+    if (annual && !/^[1-9]\d{3}$/.test(yearInput.value)) throw new Error('Năm phải gồm 4 chữ số, từ 1000 đến 9999.');
+    const months = lastMonths(month, annual ? 12 : 4);
+    const sums = await loadReportSums(month, months);
     if (request !== reportRequest) return;
-    fillReportKpis(sums.at(-1), month);
-    renderChartbar(month, sums);
+    const summary = annual ? {
+      ...sums.at(-1),
+      soTienDaThu: sums.reduce((total, s) => total + Number(s.soTienDaThu ?? s.paidAmount), 0),
+      soTienChuaThu: sums.reduce((total, s) => total + Number(s.soTienChuaThu ?? s.unpaidAmount), 0)
+    } : sums.at(-1);
+    fillReportKpis(summary, month, annual);
+    renderChartbar(month, sums, months);
+    const title = repEl('rep-chart-title');
+    if (title) title.textContent = annual ? `Đã thu từng tháng — năm ${yearInput.value}` : 'Đã thu theo tháng';
   } catch (err) {
     if (request !== reportRequest) return;
     renderReportFailure();
@@ -37,8 +51,7 @@ async function loadReports() {
 }
 
 // Phản hồi thiếu trường tiền không được coi là 0: số 0 giả sẽ bị cộng vào tổng.
-async function loadReportSums(month) {
-  const months = lastMonths(month, 4);
+async function loadReportSums(month, months = lastMonths(month, 4)) {
   const sums = await Promise.all(months.map(m =>
     window.bridge.call('BAO_CAO_TONG_QUAN', { kyCuoc: m })));
   const missing = months.filter((m, i) => !sums[i]
@@ -48,12 +61,17 @@ async function loadReportSums(month) {
   return sums;
 }
 
-function fillReportKpis(s, month) {
+function fillReportKpis(s, month, annual = false) {
   const phong = Number(s.tongSoPhong ?? s.totalRooms) || 0;
   const daThue = Number(s.phongDaThue ?? s.rentedRooms) || 0;
   const fill = phong > 0 ? Math.round(daThue / phong * 100) : 0;
   const label = repEl('rep-paid-label');
-  if (label) label.textContent = `Đã thu ${toMonthText(month)}`;
+  if (label) label.textContent = `Đã thu ${annual ? `năm ${month.slice(0, 4)}` : toMonthText(month)}`;
+  const total = Number(s.soTienDaThu ?? s.paidAmount) + Number(s.soTienChuaThu ?? s.unpaidAmount);
+  if (repEl('rep-total')) repEl('rep-total').textContent = `${fmtMoney(total)} đ`;
+  if (repEl('rep-rate')) repEl('rep-rate').textContent = total > 0
+    ? `${Math.round(Number(s.soTienDaThu ?? s.paidAmount) / total * 100)}% tổng phải thu trong kỳ` : 'Chưa có khoản phải thu';
+  if (repEl('rep-scope')) repEl('rep-scope').textContent = annual ? `Năm ${month.slice(0, 4)}` : `Kỳ ${toMonthText(month)}`;
   const paid = repEl('rep-paid');
   const unpaid = repEl('rep-unpaid');
   const fillEl = repEl('rep-fill');
@@ -64,19 +82,21 @@ function fillReportKpis(s, month) {
   if (meter) meter.style.width = `${fill}%`;
 }
 
-// US-19: server chỉ trả 1 kỳ → client hỏi 4 kỳ gần nhất, vẽ cột theo tỷ lệ đã thu lớn nhất.
-function renderChartbar(month, sums) {
+// Dùng cùng số liệu cho biểu đồ và bảng để tổng không lệch nhau.
+function renderChartbar(month, sums, months = lastMonths(month, 4)) {
   const bar = document.querySelector('#tab-reports .chartbar');
   const tbody = repEl('rep-table-body');
-  const months = lastMonths(month, 4);
   const paids = sums.map(s => Number(s.soTienDaThu ?? s.paidAmount) || 0);
   const unpaids = sums.map(s => Number(s.soTienChuaThu ?? s.unpaidAmount) || 0);
   const max = Math.max(...paids, 1);
+  if (repEl('rep-chart-range')) repEl('rep-chart-range').textContent = `${toMonthText(months[0])} – ${toMonthText(months.at(-1))} · ${months.length} tháng`;
+  if (repEl('rep-axis-top')) repEl('rep-axis-top').textContent = fmtMoney(Math.max(...paids));
   if (bar) {
-    bar.innerHTML = months.map((m, i) => `
-      <div class="b ${m === month ? 'on' : ''}" style="height:${Math.max(2, Math.round(paids[i] / max * 100))}%"
-        title="${toMonthText(m)}: ${fmtMoney(paids[i])} đ">
-        <i>${fmtMoney(paids[i])}</i><b>${esc(m.slice(5))}</b>
+    const points = paids.map((paid, i) => `${(i + .5) * 1200 / months.length},${220 - paid / max * 220}`);
+    bar.innerHTML = `<svg class="report-trend" viewBox="0 0 1200 220" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points.join(' ')}" fill="none" vector-effect="non-scaling-stroke"/>${points.map(point => { const [x, y] = point.split(','); return `<circle cx="${x}" cy="${y}" r="4" vector-effect="non-scaling-stroke"/>`; }).join('')}</svg>` + months.map((m, i) => `
+      <div class="b ${m === month ? 'on' : ''}" style="height:${paids[i] / max * 100}%"
+        tabindex="0" aria-label="${toMonthText(m)}: ${fmtMoney(paids[i])} đ" title="${toMonthText(m)}: ${fmtMoney(paids[i])} đ">
+        <i role="tooltip">${toMonthText(m)} · ${fmtMoney(paids[i])} đ</i><b>${esc(m.slice(5))}</b>
       </div>`).join('');
   }
   if (!tbody) return;
@@ -92,7 +112,7 @@ function renderChartbar(month, sums) {
 
 function renderReportFailure() {
   const message = REPORT_LOAD_ERROR;
-  for (const id of ['rep-paid', 'rep-unpaid', 'rep-fill']) {
+  for (const id of ['rep-paid', 'rep-unpaid', 'rep-fill', 'rep-total', 'rep-rate', 'rep-axis-top', 'rep-chart-range', 'rep-scope']) {
     const el = repEl(id);
     if (el) el.textContent = '—';
   }

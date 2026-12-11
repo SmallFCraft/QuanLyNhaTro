@@ -1,4 +1,4 @@
-// Đăng nhập + BR-17 đăng ký khách thuê. Bridge shim (chrome.js) giữ hợp đồng window.bridge.call.
+// Đăng nhập + BR-17 đăng ký khách thuê. Bridge shim (app-shell.js) giữ hợp đồng window.bridge.call.
 const ROLE_ROUTES = {
   'ChuTro': '../chutro/index.html?vai_tro=ChuTro',
   'QuanLy': '../quanly/index.html',
