@@ -315,7 +315,13 @@ public class DeXuatSuCoTests
         await Call(ActionNames.SuCoTao, _khachToken, new { mucDo = "Thap", moTa = "Su co Thap" });
         await Call(ActionNames.SuCoTao, _khachToken, new { mucDo = "TrungBinh", moTa = "Su co TrungBinh" });
         await Call(ActionNames.SuCoTao, _khachToken, new { mucDo = "Cao", moTa = "Su co Cao" });
-        await Call(ActionNames.SuCoTao, _khachToken, new { mucDo = "KhanCap", moTa = "Su co KhanCap" });
+        var urgent = await Call(ActionNames.SuCoTao, _khachToken, new { mucDo = "KhanCap", moTa = "Su co KhanCap" });
+        Assert.IsTrue(urgent.Success, urgent.Message);
+        var urgentId = GetInt(urgent, "suCoId");
+        Assert.IsTrue((await Call(ActionNames.SuCoCapNhatTrangThai, _quanLyToken,
+            new { suCoId = urgentId, trangThai = "DangXuLy" })).Success);
+        Assert.IsTrue((await Call(ActionNames.SuCoCapNhatTrangThai, _quanLyToken,
+            new { suCoId = urgentId, trangThai = "DaXuLy" })).Success);
 
         var r = await Call(ActionNames.SuCoLayTheoKhu, _quanLyToken, new { });
         Assert.IsTrue(r.Success);
@@ -325,6 +331,31 @@ public class DeXuatSuCoTests
         Assert.AreEqual("Cao", items[1].GetProperty("mucDo").GetString());
         Assert.AreEqual("TrungBinh", items[2].GetProperty("mucDo").GetString());
         Assert.AreEqual("Thap", items[3].GetProperty("mucDo").GetString());
+    }
+
+    [TestMethod]
+    public async Task DeXuat_ChoDuyet_XepTruocDeXuatDaXuLy()
+    {
+        var approved = await Call(ActionNames.DeXuatTao, _quanLyToken, new { loai = "Khac", noiDung = "Đề xuất đã duyệt" });
+        var rejected = await Call(ActionNames.DeXuatTao, _quanLyToken, new { loai = "Khac", noiDung = "Đề xuất bị từ chối" });
+        var pending = await Call(ActionNames.DeXuatTao, _quanLyToken, new { loai = "Khac", noiDung = "Đề xuất đang chờ" });
+        Assert.IsTrue(approved.Success, approved.Message);
+        Assert.IsTrue(rejected.Success, rejected.Message);
+        Assert.IsTrue(pending.Success, pending.Message);
+        var approvedId = GetInt(approved, "deXuatId");
+        var rejectedId = GetInt(rejected, "deXuatId");
+        var pendingId = GetInt(pending, "deXuatId");
+        await _db.ExecuteAsync("UPDATE de_xuat SET tao_luc = '2026-01-01' WHERE id = @id", new { id = pendingId });
+
+        Assert.IsTrue((await Call(ActionNames.DeXuatDuyet, _chuTroToken, new { deXuatId = approvedId })).Success);
+        Assert.IsTrue((await Call(ActionNames.DeXuatTuChoi, _chuTroToken, new { deXuatId = rejectedId })).Success);
+        var result = await Call(ActionNames.DeXuatLayTatCa, _chuTroToken, new { });
+        Assert.IsTrue(result.Success, result.Message);
+        var items = ToJson(result).EnumerateArray().ToArray();
+        CollectionAssert.AreEqual(new[] { "ChoDuyet", "TuChoi", "DaDuyet" },
+            items.Select(x => x.GetProperty("trangThai").GetString()).ToArray());
+        CollectionAssert.AreEqual(new[] { pendingId, rejectedId, approvedId },
+            items.Select(x => x.GetProperty("id").GetInt32()).ToArray());
     }
 
     [TestMethod]

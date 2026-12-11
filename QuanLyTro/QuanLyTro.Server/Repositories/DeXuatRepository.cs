@@ -31,7 +31,7 @@ public sealed class DeXuatRepository
                   JOIN tai_khoan tk ON tk.id = dx.nguoi_gui_id
                   LEFT JOIN khu_tro khu ON khu.id = dx.khu_tro_id
                   LEFT JOIN tai_khoan nd ON nd.id = dx.nguoi_duyet_id
-                  ORDER BY dx.tao_luc DESC, dx.id DESC"),
+                  ORDER BY (dx.trang_thai = 'ChoDuyet') DESC, dx.tao_luc DESC, dx.id DESC"),
 
             "QuanLy" => _db.QueryAsync(
                 @"SELECT dx.*, tk.ho_ten AS ten_nguoi_gui, khu.ten_khu_tro,
@@ -41,7 +41,7 @@ public sealed class DeXuatRepository
                   LEFT JOIN khu_tro khu ON khu.id = dx.khu_tro_id
                   LEFT JOIN tai_khoan nd ON nd.id = dx.nguoi_duyet_id
                   WHERE dx.nguoi_gui_id = @id OR dx.khu_tro_id = @khu
-                  ORDER BY dx.tao_luc DESC, dx.id DESC",
+                  ORDER BY (dx.trang_thai = 'ChoDuyet') DESC, dx.tao_luc DESC, dx.id DESC",
                 new { id = taiKhoanId, khu = (object?)khuTroId ?? DBNull.Value }),
 
             _ => _db.QueryAsync(
@@ -52,7 +52,7 @@ public sealed class DeXuatRepository
                   LEFT JOIN khu_tro khu ON khu.id = dx.khu_tro_id
                   LEFT JOIN tai_khoan nd ON nd.id = dx.nguoi_duyet_id
                   WHERE dx.nguoi_gui_id = @id
-                  ORDER BY dx.tao_luc DESC, dx.id DESC",
+                  ORDER BY (dx.trang_thai = 'ChoDuyet') DESC, dx.tao_luc DESC, dx.id DESC",
                 new { id = taiKhoanId }),
         };
 
