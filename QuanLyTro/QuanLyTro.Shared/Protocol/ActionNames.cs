@@ -54,6 +54,14 @@ public static class ActionNames
     public const string TamTruFileLay = "TAM_TRU_FILE_LAY";
     public const string TamTruFileXoa = "TAM_TRU_FILE_XOA";
 
+    public const string HOP_DONG_MAU_LAY = "HOP_DONG_MAU_LAY";
+    public const string HOP_DONG_MAU_LUU = "HOP_DONG_MAU_LUU";
+    public const string HOP_DONG_TAI_LIEU_DU_LIEU = "HOP_DONG_TAI_LIEU_DU_LIEU";
+    public const string HOP_DONG_TAI_LIEU_TAO = "HOP_DONG_TAI_LIEU_TAO";
+    public const string HOP_DONG_TAI_LIEU_LAY = "HOP_DONG_TAI_LIEU_LAY";
+    public const string HOP_DONG_TAI_LIEU_TEP_LUU = "HOP_DONG_TAI_LIEU_TEP_LUU";
+    public const string HOP_DONG_TAI_LIEU_TEP_TAI = "HOP_DONG_TAI_LIEU_TEP_TAI";
+
     // M3 - hop dong + qr/pin nhan phong
     public const string HopDongTao = "HOP_DONG_TAO";
     public const string HopDongGiaHan = "HOP_DONG_GIA_HAN";

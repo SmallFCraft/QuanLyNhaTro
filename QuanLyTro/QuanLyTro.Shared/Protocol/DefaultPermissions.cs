@@ -159,6 +159,12 @@ public static class DefaultPermissions
             ActionNames.KHACH_THUE_LAY_THEO_PHONG,
         };
 
+        foreach (var role in new[] { VaiTroNguoiDung.ChuTro, VaiTroNguoiDung.QuanLy })
+            m[role].UnionWith(new[] { ActionNames.HOP_DONG_MAU_LAY, ActionNames.HOP_DONG_TAI_LIEU_DU_LIEU,
+                ActionNames.HOP_DONG_TAI_LIEU_TAO, ActionNames.HOP_DONG_TAI_LIEU_LAY,
+                ActionNames.HOP_DONG_TAI_LIEU_TEP_LUU, ActionNames.HOP_DONG_TAI_LIEU_TEP_TAI });
+        m[VaiTroNguoiDung.ChuTro].Add(ActionNames.HOP_DONG_MAU_LUU);
+        m[VaiTroNguoiDung.KhachThue].UnionWith(new[] { ActionNames.HOP_DONG_TAI_LIEU_LAY, ActionNames.HOP_DONG_TAI_LIEU_TEP_TAI });
         return m;
     }
 }

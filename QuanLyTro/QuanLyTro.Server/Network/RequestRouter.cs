@@ -31,6 +31,7 @@ public sealed class RequestRouter
     private readonly NhatKyService _nhatKy;
     internal Func<Task<ServerMonitorSnapshot?>>? MonitorSnapshot { private get; set; }
     private readonly TamTruFileService _tamTruFiles;
+    private readonly ContractDocumentService _contractDocuments;
     private readonly EmailVerification _emailVerification;
 
     private static readonly HashSet<string> PublicActions = new(StringComparer.Ordinal)
@@ -68,6 +69,7 @@ public sealed class RequestRouter
         _baoCao = new BaoCaoService(db);
         _nhatKy = new NhatKyService();
         _tamTruFiles = new TamTruFileService(db);
+        _contractDocuments = new ContractDocumentService(db);
     }
 
     private async Task<bool> RoleAllowsAsync(VaiTroNguoiDung role, string action)
@@ -173,6 +175,13 @@ public sealed class RequestRouter
                 ActionNames.KHACH_THUE_CHUYEN_PHONG => await _tenants.MoveRoomAsync(session!, packet.Data),
                 ActionNames.KHACH_THUE_TRA_PHONG => await _tenants.CheckOutAsync(session!, packet.Data),
 
+                ActionNames.HOP_DONG_MAU_LAY => await _contractDocuments.ListTemplatesAsync(session!, packet.Data),
+                ActionNames.HOP_DONG_MAU_LUU => await _contractDocuments.SaveTemplateAsync(session!, packet.Data),
+                ActionNames.HOP_DONG_TAI_LIEU_DU_LIEU => await _contractDocuments.DataAsync(session!, packet.Data),
+                ActionNames.HOP_DONG_TAI_LIEU_TAO => await _contractDocuments.GenerateAsync(session!, packet.Data),
+                ActionNames.HOP_DONG_TAI_LIEU_LAY => await _contractDocuments.ListDocumentsAsync(session!, packet.Data),
+                ActionNames.HOP_DONG_TAI_LIEU_TEP_LUU => await _contractDocuments.SaveFileAsync(session!, packet.Data),
+                ActionNames.HOP_DONG_TAI_LIEU_TEP_TAI => await _contractDocuments.DownloadAsync(session!, packet.Data),
                 // M3: hop dong + qr/pin nhan phong
                 ActionNames.HopDongTao => await _hopDongs.CreateAsync(session!, packet.Data),
                 ActionNames.HopDongGiaHan => await _hopDongs.GiaHanAsync(session!, packet.Data),

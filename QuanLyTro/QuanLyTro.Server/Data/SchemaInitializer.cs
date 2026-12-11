@@ -254,6 +254,50 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
     CONSTRAINT CK_plhd_trangthai CHECK (trang_thai IN ('Nhap','HieuLuc'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
+        await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS hop_dong_mau (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    khu_tro_id INT NOT NULL,
+    ten VARCHAR(100) NOT NULL,
+    phien_ban INT NOT NULL,
+    noi_dung MEDIUMTEXT NOT NULL,
+    thong_tin_chu_tro JSON NOT NULL,
+    ten_file VARCHAR(160) NULL,
+    tep_goc MEDIUMBLOB NULL,
+    nguoi_tao_id INT NOT NULL,
+    ngay_tao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY UK_hdm_version (khu_tro_id, phien_ban),
+    FOREIGN KEY (khu_tro_id) REFERENCES khu_tro(id),
+    FOREIGN KEY (nguoi_tao_id) REFERENCES tai_khoan(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+        await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS hop_dong_tai_lieu (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    hop_dong_id INT NOT NULL,
+    mau_id INT NOT NULL,
+    phien_ban INT NOT NULL,
+    du_lieu JSON NOT NULL,
+    noi_dung MEDIUMTEXT NOT NULL,
+    nguoi_tao_id INT NOT NULL,
+    ngay_tao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY UK_hdtl_version (hop_dong_id, phien_ban),
+    FOREIGN KEY (hop_dong_id) REFERENCES hop_dong(id),
+    FOREIGN KEY (mau_id) REFERENCES hop_dong_mau(id),
+    FOREIGN KEY (nguoi_tao_id) REFERENCES tai_khoan(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+        await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS hop_dong_tai_lieu_tep (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    tai_lieu_id INT NOT NULL,
+    loai VARCHAR(30) NOT NULL,
+    phien_ban INT NOT NULL,
+    ten_file VARCHAR(160) NOT NULL,
+    noi_dung MEDIUMBLOB NOT NULL,
+    nguoi_tao_id INT NOT NULL,
+    ngay_tao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY UK_hdtlt_version (tai_lieu_id, loai, phien_ban),
+    FOREIGN KEY (tai_lieu_id) REFERENCES hop_dong_tai_lieu(id),
+    FOREIGN KEY (nguoi_tao_id) REFERENCES tai_khoan(id),
+    CHECK (loai IN ('BanPdf','BanDaKyTaiLen'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
         // M4a: chỉ số điện nước theo (phòng, kỳ cước yyyy-MM), UPSERT trên UNIQUE KEY
         await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS chi_so_dien_nuoc (
     id INT AUTO_INCREMENT PRIMARY KEY,
