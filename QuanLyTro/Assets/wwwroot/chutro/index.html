@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chủ trọ — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=24" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=25" />
   <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=6" />
   <link rel="stylesheet" href="chutro.css?v=20" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
@@ -338,8 +338,9 @@
   <script src="../shared/js/tables.js?v=4"></script>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
+  <script src="../shared/js/charts.js?v=1"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
-  <script src="../shared/js/app-shell.js?v=17"></script>
+  <script src="../shared/js/app-shell.js?v=18"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script>
     // M4b: KPI từ BAO_CAO_TONG_QUAN + biểu đồ SVG (không cần CDN) + duyệt/từ chối đề xuất.
@@ -366,68 +367,20 @@
       function renderRoomDonutSvg(trong, daThue, baoTri) {
         const host = document.getElementById('roomDonutChart');
         if (!host) return;
-        const total = trong + daThue + baoTri;
-        if (total <= 0) {
-          host.innerHTML = '<p class="helper-text">Chưa có phòng nào trong hệ thống.</p>';
-          return;
-        }
-        const slices = [
-          { label: 'Đang thuê', value: daThue, key: 'thue' },
-          { label: 'Bảo trì', value: baoTri, key: 'bao-tri' },
-          { label: 'Trống', value: trong, key: 'trong' },
-        ];
-        const R = 52;
-        const C = 2 * Math.PI * R;
-        let offset = 0;
-        const circles = slices.filter(s => s.value > 0).map(s => {
-          const pct = s.value / total;
-          const dash = pct * C;
-          const seg = `<circle class="room-slice ${s.key}" cx="70" cy="70" r="${R}" fill="none" stroke-width="18"
-            stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}"
-            stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 70 70)">
-            <title>${esc(s.label)}: ${s.value} (${Math.round(pct * 100)}%)</title></circle>`;
-          offset += dash;
-          return seg;
-        }).join('');
-
-        host.innerHTML = `
-          <svg class="${host.dataset.chartSeen ? '' : 'chart-enter'}" viewBox="0 0 140 140" width="160" height="160" role="img" aria-label="Trạng thái phòng">
-            <circle cx="70" cy="70" r="${R}" fill="none" stroke="rgba(15,23,42,0.08)" stroke-width="18"></circle>
-            ${circles}
-            <text x="70" y="66" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">${total}</text>
-            <text x="70" y="84" text-anchor="middle" font-size="11" fill="#64748B">tổng phòng</text>
-          </svg>`;
+        host.innerHTML = window.AppCharts.donut([
+          { label: 'Đang thuê', value: daThue, key: 'thue', color: 'var(--accent)' },
+          { label: 'Bảo trì', value: baoTri, key: 'bao-tri', color: 'var(--red-dot)' },
+          { label: 'Trống', value: trong, key: 'trong', color: 'var(--green-dot)' }
+        ], { label: 'Trạng thái phòng', totalLabel: 'tổng phòng', emptyText: 'Chưa có phòng nào trong hệ thống.' });
       }
 
       const shortPeriod = ky => /^\d{4}-\d{2}$/.test(ky) ? `${ky.slice(5)}/${ky.slice(2, 4)}` : String(ky || '');
       function renderRevenueSvg(series) {
         const host = document.getElementById('revenueLineChart');
         if (!host) return;
-        const items = Array.isArray(series) ? series : [];
-        if (!items.length) { host.innerHTML = '<p class="helper-text">Chưa có dữ liệu doanh thu 6 tháng gần nhất.</p>'; return; }
-        const vals = items.map(x => Math.max(0, Number(x.tongThu) || 0) / 1000000);
-        const min = Math.min(...vals), max = Math.max(...vals);
-        const range = Math.max(max - min, max * 0.05, 1);
-        const low = Math.max(0, min - range * 0.5), high = max + range * 0.2;
-        const power = 10 ** Math.floor(Math.log10((high - low) / 5));
-        const fraction = (high - low) / 5 / power;
-        const step = (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10) * power;
-        const lo = Math.floor(low / step) * step, hi = Math.ceil(high / step) * step;
-        const W = 640, H = 230, L = 48, R = 16, T = 26, B = 30;
-        const plotH = H - T - B, slot = (W - L - R) / items.length, width = Math.min(38, slot * 0.55);
-        const y = v => T + plotH * (hi - v) / (hi - lo);
-        const number = v => v.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-        let grid = '';
-        for (let i = 0; i <= Math.round((hi - lo) / step); i++) {
-          const v = lo + i * step;
-          grid += `<line class="rev-grid" x1="${L}" y1="${y(v)}" x2="${W-R}" y2="${y(v)}"/><text class="rev-tick" x="${L-8}" y="${y(v)+4}" text-anchor="end">${number(v)}tr</text>`;
-        }
-        const bars = items.map((item, i) => {
-          const x = L + slot * (i + 0.5), last = i === items.length - 1 ? ' is-last' : '';
-          return `<rect class="rev-bar${last}" x="${x-width/2}" y="${y(vals[i])}" width="${width}" height="${T+plotH-y(vals[i])}" rx="4" tabindex="0"><title>Kỳ ${esc(item.kyCuoc)}: ${fmtMoney(item.tongThu)} đ</title></rect><text class="rev-value${last}" x="${x}" y="${y(vals[i])-8}" text-anchor="middle">${number(vals[i])}</text><text class="rev-tick" x="${x}" y="${H-9}" text-anchor="middle">${esc(shortPeriod(item.kyCuoc))}</text>`;
-        }).join('');
-        const points = vals.map((v, i) => `${L+slot*(i+0.5)},${y(v)}`).join(' ');
-        host.innerHTML = `<svg class="${host.dataset.chartSeen ? '' : 'chart-enter'}" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Doanh thu theo kỳ, đơn vị triệu đồng; trục thu gọn từ ${number(lo)} đến ${number(hi)} triệu"><title>Doanh thu thực thu 6 tháng</title>${grid}${bars}${items.length > 1 ? `<polyline class="rev-line" points="${points}"/>` : ''}</svg>`;
+        host.innerHTML = window.AppCharts.revenue(Array.isArray(series) ? series : [], {
+          formatter: fmtMoney, emptyText: 'Chưa có dữ liệu doanh thu 6 tháng gần nhất.'
+        });
       }
 
       async function loadBaoCaoTongQuan() {
@@ -599,11 +552,11 @@
     })();
   </script>
   <script src="js/main.js?v=9"></script>
-  <script src="js/dash.js?v=3"></script>
+  <script src="js/dash.js?v=4"></script>
   <script src="js/phong.js?v=10"></script>
   <script src="js/hop_dong.js?v=11"></script>
   <script src="js/utils.js?v=4"></script>
-  <script src="js/reports.js?v=7"></script>
+  <script src="js/reports.js?v=8"></script>
   <script src="js/su_co.js?v=6"></script>
   <script src="js/tai_khoan.js?v=16"></script>
   <script src="../shared/js/contract-documents.js?v=2"></script>

@@ -95,13 +95,8 @@ async function renderDashCharts(summary, month) {
         ...past.map(s => Number(s?.soTienDaThu ?? s?.paidAmount) || 0),
         Number(summary.soTienDaThu ?? summary.paidAmount) || 0
       ];
-      const max = Math.max(...paids, 1);
-      // Cột 0% biến mất khỏi trục; và cột 100% đẩy nhãn giá vượt khỏi card.
-      rev.innerHTML = months.map((m, i) => `
-        <div class="b ${i === months.length - 1 ? 'on' : ''}" style="height:${Math.max(3, Math.round(paids[i] / max * 78))}%"
-             title="Kỳ ${esc(m)} — đã thu ${fmtMoney(paids[i])} đ">
-          <i>${fmtMoney(paids[i])}</i><b>${esc(m.slice(5))}</b>
-        </div>`).join('');
+      rev.classList.add('chart-enter');
+      rev.innerHTML = window.AppCharts.reportBars(months, paids, { selected: month, formatter: fmtMoney, labelFormatter: toMonthText });
     }
 
     const tong = Number(summary.tongSoPhong ?? summary.totalRooms) || 0;
@@ -130,27 +125,7 @@ async function renderDashCharts(summary, month) {
 function renderPie(id, items, emptyText) {
   const el = document.getElementById(id);
   if (!el) return;
-  const total = items.reduce((a, s) => a + Math.max(0, s.value), 0);
-  if (total <= 0) { el.innerHTML = `<div class="pie-empty">${esc(emptyText)}</div>`; return; }
-
-  let acc = 0;
-  const segs = items.filter(i => i.value > 0).map((i, k) => {
-    const pct = i.value / total * 100;
-    const from = acc;
-    acc += pct;
-    const label = `${i.label}: ${i.display ?? i.value} (${pct.toFixed(0)}%)`;
-    return `<circle class="pie-seg" cx="21" cy="21" r="15.9155" fill="none"
-              stroke="${i.color}" stroke-width="6" stroke-dasharray="${pct.toFixed(2)} ${(100 - pct).toFixed(2)}"
-              stroke-dashoffset="${(-from).toFixed(2)}" style="--i:${k}"><title>${esc(label)}</title></circle>`;
-  }).join('');
-  const label = items.map(i => `${i.label} ${i.display ?? i.value}`).join(', ');
-
-  el.innerHTML = `
-    <svg class="pie" viewBox="0 0 42 42" role="img" aria-label="${esc(label)}">${segs}</svg>
-    <div class="pie-legend">${items.map(i => `
-      <div class="it"><span class="sw" style="background:${i.color}"></span>
-      <span class="nm">${esc(i.label)}</span><span class="vl">${esc(i.display ?? i.value)}</span></div>`).join('')}
-    </div>`;
+  el.innerHTML = window.AppCharts.donut(items, { emptyText }) + window.AppCharts.legend(items);
 }
 
 // Phòng có HĐ hiệu lực nhưng kỳ này chưa lập hóa đơn: nếu chỉ nhìn KPI "Còn nợ" thì

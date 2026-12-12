@@ -37,6 +37,7 @@ function screen() {
     fmtMoney: value => Number(value).toLocaleString('vi-VN'), esc: String,
     toast: message => errors.push(message),
   });
+  runInContext(readFileSync(join(root, 'shared/js/charts.js'), 'utf8'), context);
   for (const file of ['utils.js', 'reports.js']) {
     runInContext(readFileSync(join(root, 'chutro/js', file), 'utf8'), context);
   }

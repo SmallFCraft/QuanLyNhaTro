@@ -88,16 +88,13 @@ function renderChartbar(month, sums, months = lastMonths(month, 4)) {
   const tbody = repEl('rep-table-body');
   const paids = sums.map(s => Number(s.soTienDaThu ?? s.paidAmount) || 0);
   const unpaids = sums.map(s => Number(s.soTienChuaThu ?? s.unpaidAmount) || 0);
-  const max = Math.max(...paids, 1);
   if (repEl('rep-chart-range')) repEl('rep-chart-range').textContent = `${toMonthText(months[0])} – ${toMonthText(months.at(-1))} · ${months.length} tháng`;
   if (repEl('rep-axis-top')) repEl('rep-axis-top').textContent = fmtMoney(Math.max(...paids));
   if (bar) {
-    const points = paids.map((paid, i) => `${(i + .5) * 1200 / months.length},${220 - paid / max * 220}`);
-    bar.innerHTML = `<svg class="report-trend" viewBox="0 0 1200 220" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points.join(' ')}" fill="none" vector-effect="non-scaling-stroke"/>${points.map(point => { const [x, y] = point.split(','); return `<circle cx="${x}" cy="${y}" r="4" vector-effect="non-scaling-stroke"/>`; }).join('')}</svg>` + months.map((m, i) => `
-      <div class="b ${m === month ? 'on' : ''}" style="height:${paids[i] / max * 100}%"
-        tabindex="0" aria-label="${toMonthText(m)}: ${fmtMoney(paids[i])} đ" title="${toMonthText(m)}: ${fmtMoney(paids[i])} đ">
-        <i role="tooltip">${toMonthText(m)} · ${fmtMoney(paids[i])} đ</i><b>${esc(m.slice(5))}</b>
-      </div>`).join('');
+    bar.classList?.add('chart-enter');
+    bar.classList?.remove('chart-visible');
+    bar.dataset && (bar.dataset.chartReplay = '1');
+    bar.innerHTML = window.AppCharts.reportBars(months, paids, { selected: month, formatter: fmtMoney, labelFormatter: toMonthText });
   }
   if (!tbody) return;
   let totalPaid = 0;

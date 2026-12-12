@@ -126,11 +126,12 @@
       });
     }, { threshold: 0.35 });
     const scan = () => document.querySelectorAll('.chart-enter').forEach(chart => {
-      if (seen.has(chart)) return;
+      if (seen.has(chart) && chart.dataset?.chartReplay !== '1') return;
+      if (chart.dataset) delete chart.dataset.chartReplay;
       seen.add(chart);
       observer.observe(chart);
     });
-    new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+    new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-chart-replay'] });
     scan();
   }
   function observeActionButtons() {

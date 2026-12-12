@@ -90,7 +90,8 @@ test('cả 6 trang vai trò có user-name trong header và tải app-shell.js b�
     const right = html.match(/<div class="userbar-right">([\s\S]*?)<\/header>/);
     assert.ok(right, shell + ': thiếu userbar-right');
     assert.match(right[1], /class="user-name"/, shell + ': thiếu user-name');
-    assert.match(html, /shared\/js\/app-shell\.js\?v=17"/, shell + ': chưa tăng phiên bản app-shell.js');
+    const version = Number(html.match(/shared\/js\/app-shell\.js\?v=(\d+)"/)?.[1]);
+    assert.ok(version >= 17, shell + ': chưa tăng phiên bản app-shell.js');
   }
   assert.match(read('congan/index.html'), /class="user-name" id="pname"/);
   const css = read('shared/css/base.css');

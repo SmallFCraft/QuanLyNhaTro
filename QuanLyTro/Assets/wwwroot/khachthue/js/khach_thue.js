@@ -554,6 +554,7 @@ function normalizeHopDong(hd) {
 
 function normalizeChiSo(cs) {
   if (!cs) return null;
+  const waterMode = String(subField(cs, 'hinhThucNuoc', 'HinhThucNuoc') || 'Khoi').toLowerCase();
   return {
     kyCuoc: subField(cs, 'kyCuoc', 'KyCuoc') ?? null,
     dienCu: subNum(cs, 'dienCu', 'DienCu'),
@@ -562,7 +563,7 @@ function normalizeChiSo(cs) {
     nuocCu: subNum(cs, 'nuocCu', 'NuocCu'),
     nuocMoi: subNum(cs, 'nuocMoi', 'NuocMoi'),
     giaNuoc: subNum(cs, 'giaNuoc', 'GiaNuoc'),
-    hinhThucNuoc: subField(cs, 'hinhThucNuoc', 'HinhThucNuoc') || 'Khoi',
+    hinhThucNuoc: waterMode === 'nguoi' || waterMode === 'daunguoi' ? 'Nguoi' : 'Khoi',
     soNguoiNuoc: subNum(cs, 'soNguoiNuoc', 'SoNguoiNuoc')
   };
 }
@@ -580,7 +581,14 @@ function renderTenantHistory() {
   return window.AppTables.rows(body, {
     action: 'HOA_DON_CUA_TOI', topics: ['invoices', 'rooms', 'tenants'],
     keys: ['kyCuoc', 'tongTien', 'ngayDong', 'trangThai'],
-    onData: result => { tenantHistoryRows = result.data; },
+    onData: result => { tenantHistoryRows = result.data; renderTenantHistoryChart(tenantHistoryRows); },
+    onError: () => {
+      const chart = document.getElementById('tenant-history-chart');
+      const scope = document.getElementById('tenant-history-scope');
+      if (tenantHistoryRows.length) {
+        if (scope) scope.textContent = `Không tải được dữ liệu mới. Đang hiển thị ${tenantHistoryRows.length} kỳ từ lần tải trước.`;
+      } else if (chart) chart.innerHTML = window.AppCharts.empty('Không tải được biểu đồ. Hãy tải lại lịch sử.');
+    },
     language: { emptyTable: 'Chưa phát sinh kỳ cước nào' },
     row: i => `
       <tr class="clickable-row" onclick="showInvoiceDetail(${Number(i.id)})" title="Bấm để xem chi tiết kỳ ${esc(fmtKyCuoc(i.kyCuoc))}" aria-label="Kỳ ${esc(fmtKyCuoc(i.kyCuoc))}">
@@ -811,6 +819,7 @@ function switchTenantTab(name) {
   document.querySelectorAll('.tenant-content > .tab-pane').forEach(p => {
     p.classList.toggle('active', p.id === `tab-${name}`);
   });
+  window.AppCharts?.replay(document.getElementById(`tab-${name}`));
   if (name === 'incidents') return loadTenantIncidents();
 }
 
@@ -855,7 +864,9 @@ function renderTenantUtilities() {
   const charts = document.getElementById('util-charts');
   if (!kpis || !charts) return;
   const rows = currentTenantInvoices || [];
-  const waterUnit = String(tenantChiSo?.hinhThucNuoc).toLowerCase() === 'nguoi' ? 'người' : 'm³';
+  const { giaDien, giaNuoc, waterUnit } = tenantUtilityRates();
+  const prices = document.getElementById('util-prices');
+  if (prices) prices.innerHTML = `<span>${fmtMoney(giaDien)} đ / kWh điện</span><span>${fmtMoney(giaNuoc)} đ / ${waterUnit} nước</span>`;
   document.querySelectorAll('[data-water-unit]').forEach(el => { el.textContent = rows.length ? `Nước (${waterUnit})` : 'Nước'; });
   const n = rows.length;
   const totalPages = Math.max(1, Math.ceil(tenantHistoryTotal / tenantHistoryPageSize));
@@ -867,14 +878,15 @@ function renderTenantUtilities() {
     if (ovEmpty) ovEmpty.innerHTML = '<div class="chart-empty">Biểu đồ sẽ xuất hiện khi có hóa đơn.</div>';
     return;
   }
-  const sum = rows.reduce((a, h) => a + Number(h.tongTien || 0), 0);
+  const utilityTotal = h => (Number(h.tienDien) || 0) + (Number(h.tienNuoc) || 0);
+  const sum = rows.reduce((a, h) => a + utilityTotal(h), 0);
   const avg = Math.round(sum / n);
-  const top = rows.reduce((a, b) => Number(b.tongTien || 0) > Number(a.tongTien || 0) ? b : a, rows[0]);
-  const paidSum = rows.filter(isPaidInvoice).reduce((a, h) => a + Number(h.tongTien || 0), 0);
+  const top = rows.reduce((a, b) => utilityTotal(b) > utilityTotal(a) ? b : a, rows[0]);
+  const paidSum = rows.filter(isPaidInvoice).reduce((a, h) => a + utilityTotal(h), 0);
   kpis.innerHTML = `
     <div class="kpi"><div class="lbl">Số kỳ đã phát sinh</div><div class="val">${tenantHistoryTotal}</div><div class="sub">trên ${totalPages} trang</div></div>
     <div class="kpi"><div class="lbl">Trung bình mỗi kỳ</div><div class="val">${fmtMoney(avg)} đ</div><div class="sub">tính trên ${n} kỳ trang này</div></div>
-    <div class="kpi"><div class="lbl">Kỳ cao nhất</div><div class="val">${fmtMoney(top.tongTien)} đ</div><div class="sub">${esc(fmtKyCuoc(top.kyCuoc))} · tính trên ${n} kỳ trang này</div></div>
+    <div class="kpi"><div class="lbl">Kỳ cao nhất</div><div class="val">${fmtMoney(utilityTotal(top))} đ</div><div class="sub">${esc(fmtKyCuoc(top.kyCuoc))} · tính trên ${n} kỳ trang này</div></div>
     <div class="kpi green"><div class="lbl">Tổng đã nộp</div><div class="val">${fmtMoney(paidSum)} đ</div><div class="sub">chỉ kỳ đã thu · ${n} kỳ trang này</div></div>`;
   charts.innerHTML = '';
   charts.appendChild(buildTenantChart(rows));
@@ -883,87 +895,52 @@ function renderTenantUtilities() {
   if (ov) { ov.innerHTML = ''; ov.appendChild(buildTenantChart(rows)); }
 }
 
-/**
- * Biểu đồ SVG cột đôi (điện amber #E0AF68: kWh, nước sage #8BD7A3: khối/người) theo kyCuoc tăng dần.
- * Vẽ bằng document.createElementNS — không thư viện (test TenantJs_BuildsChartWithoutLibrary).
- * Controller ruling: vẽ THEO SẢN LƯỢNG (kWh và khối), không vẽ theo tiền — tránh việc tiền nước
- * (~20k) bị tiền điện (~175k) đè bẹp khiến cột nước gần như tàng hình trên cùng một thang đo.
- * Quy đổi: tiền / đơn giá (lấy từ chiSoKyNay hiện có, hoặc đơn giá chuẩn 3.500 đ/kWh, 12.000 đ/khối).
- * Thang đo riêng cho từng chuỗi (chuẩn hoá theo max của chuỗi đó) để cả hai luôn nhìn thấy được.
- * ponytail: sản lượng suy từ tiền nên sai lệch nếu đơn giá đổi giữa các kỳ — chuyển sang đọc
- * chỉ số thật theo từng dòng khi server trả kèm chi_so trong danh sách hóa đơn.
- */
-function buildTenantChart(rows) {
-  const NS = 'http://www.w3.org/2000/svg';
-  const data = [...rows].sort((a, b) => String(a.kyCuoc).localeCompare(String(b.kyCuoc))).slice(-12);
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('class', 'bar-chart');
-  svg.setAttribute('role', 'img');
-
+function tenantUtilityRates() {
   const cs = tenantChiSo;
-  const giaD = (cs && Number(cs.giaDien)) || 3500;
-  const giaN = (cs && Number(cs.giaNuoc)) || 12000;
-  const perNguoi = cs && String(cs.hinhThucNuoc || '').toLowerCase() === 'nguoi';
-  const donViNuoc = perNguoi ? 'người' : 'khối';
-  // Sản lượng ước tính từ hóa đơn — làm tròn về số nguyên
-  const series = data.map(h => ({
-    kyCuoc: h.kyCuoc,
-    elecQty: Math.max(0, Math.round(Number(h.tienDien || 0) / giaD)),
-    waterQty: Math.max(0, Math.round(Number(h.tienNuoc || 0) / giaN))
+  const mode = String(cs?.hinhThucNuoc || '').toLowerCase();
+  return {
+    giaDien: Number(cs?.giaDien) > 0 ? Number(cs.giaDien) : 3500,
+    giaNuoc: Number(cs?.giaNuoc) > 0 ? Number(cs.giaNuoc) : 12000,
+    waterUnit: mode === 'nguoi' || mode === 'daunguoi' ? 'người' : 'm³'
+  };
+}
+
+function renderTenantHistoryChart(rows = tenantHistoryRows) {
+  const host = document.getElementById('tenant-history-chart');
+  if (!host || !window.AppCharts) return;
+  const visible = (rows || []).filter(row => Number.isFinite(Number(row.tongTien)));
+  const label = visible.length ? `${visible.length} kỳ đang hiển thị` : 'Không có kỳ trong kết quả hiện tại';
+  const scope = document.getElementById('tenant-history-scope');
+  if (scope) scope.textContent = label;
+  host.innerHTML = window.AppCharts.columns(visible.slice().sort((a, b) => String(a.kyCuoc).localeCompare(String(b.kyCuoc))).map(row => ({
+    label: fmtKyCuoc(row.kyCuoc), values: [isPaidInvoice(row) ? Number(row.tongTien) : null, isPaidInvoice(row) ? null : Number(row.tongTien)]
+  })), { series: [
+    { label: 'Đã thanh toán', unit: 'đ', color: 'var(--green-dot)' },
+    { label: 'Chưa thanh toán', unit: 'đ', color: 'var(--accent)' }
+  ], line: 'total', legend: false, formatter: fmtMoney,
+    axisFormatter: value => `${(value / 1000000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}tr`,
+    label: 'Tổng tiền theo kỳ đang hiển thị, đơn vị triệu đồng; đã thanh toán và chưa thanh toán', emptyText: 'Không có kỳ cước khớp bộ lọc hiện tại.' });
+}
+
+// ponytail: sản lượng ước tính theo đơn giá hiện tại; dùng chỉ số lịch sử khi server trả theo từng kỳ.
+function buildTenantChart(rows) {
+  const data = [...rows].sort((a, b) => String(a.kyCuoc).localeCompare(String(b.kyCuoc))).slice(-12);
+  const { giaDien, giaNuoc, waterUnit } = tenantUtilityRates();
+  const series = data.map(row => ({
+    label: fmtKyCuoc(row.kyCuoc),
+    values: [Math.max(0, Math.round((Number(row.tienDien) || 0) / giaDien)), Math.max(0, Math.round((Number(row.tienNuoc) || 0) / giaNuoc))]
   }));
-
-  const totE = series.reduce((a, s) => a + s.elecQty, 0);
-  const totW = series.reduce((a, s) => a + s.waterQty, 0);
-  const title = document.createElementNS(NS, 'title');
-  title.textContent = `${data.length} kỳ từ ${fmtKyCuoc(data[0].kyCuoc)} đến ${fmtKyCuoc(data[data.length - 1].kyCuoc)}: tổng ${fmtMoney(totE)} kWh điện, ${fmtMoney(totW)} ${donViNuoc} nước`;
-  svg.appendChild(title);
-
-  const W = 320, H = 120, pad = 18;
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  const maxE = Math.max(1, ...series.map(s => s.elecQty));
-  const maxW = Math.max(1, ...series.map(s => s.waterQty));
-  const gw = (W - pad * 2) / series.length;
-
-  series.forEach((s, i) => {
-    // Kỳ không tiêu thụ vẫn để 1px — cột 0px biến mất khỏi trục, đọc thành "thiếu dữ liệu".
-    const eH = Math.max(1, Math.round(s.elecQty / maxE * (H - pad * 2)));
-    const wH = Math.max(1, Math.round(s.waterQty / maxW * (H - pad * 2)));
-    const x = pad + i * gw;
-
-    const e = document.createElementNS(NS, 'rect');
-    e.setAttribute('class', 'seg');
-    e.setAttribute('x', x + 1); e.setAttribute('y', H - pad - eH);
-    e.setAttribute('width', Math.max(1, gw / 2 - 2)); e.setAttribute('height', eH);
-    e.setAttribute('fill', '#E0AF68');
-    e.appendChild(segTitle(NS, `${fmtKyCuoc(s.kyCuoc)} — điện ${fmtMoney(s.elecQty)} kWh`));
-    svg.appendChild(e);
-
-    const w = document.createElementNS(NS, 'rect');
-    w.setAttribute('class', 'seg');
-    w.setAttribute('x', x + gw / 2); w.setAttribute('y', H - pad - wH);
-    w.setAttribute('width', Math.max(1, gw / 2 - 2)); w.setAttribute('height', wH);
-    w.setAttribute('fill', '#8BD7A3');
-    w.appendChild(segTitle(NS, `${fmtKyCuoc(s.kyCuoc)} — nước ${fmtMoney(s.waterQty)} ${donViNuoc}`));
-    svg.appendChild(w);
-
-    if (series.length <= 4 || i === 0 || i === Math.floor((series.length - 1) / 2) || i === series.length - 1) {
-      const t = document.createElementNS(NS, 'text');
-      t.setAttribute('x', x + gw / 2); t.setAttribute('y', H - 5);
-      t.setAttribute('text-anchor', 'middle'); t.setAttribute('font-size', '8'); t.setAttribute('fill', '#767E88');
-      t.textContent = fmtKyCuoc(s.kyCuoc);
-      svg.appendChild(t);
-    }
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = window.AppCharts.columns(series, {
+    series: [{ label: 'Điện', unit: 'kWh', color: '#1D4ED8' }, { label: 'Nước', unit: waterUnit, color: '#15803D' }],
+    independent: true, legend: false, label: 'Sản lượng ước tính điện và nước theo kỳ; hai thang đo độc lập',
+    emptyText: 'Biểu đồ sẽ xuất hiện khi có hóa đơn.'
   });
-  return svg;
+  const svg = wrapper.firstElementChild;
+  if (svg) { svg.classList.add('bar-chart'); svg.setAttribute('aria-label', `Sản lượng ước tính của ${data.length} kỳ; điện kWh, nước ${waterUnit}; hai thang đo độc lập`); }
+  return svg || wrapper;
 }
 
-function segTitle(NS, text) {
-  const t = document.createElementNS(NS, 'title');
-  t.textContent = text;
-  return t;
-}
-
-// Cấu hình nhận tiền của cơ sở (chủ trọ đặt ở tab Cài đặt). Nạp 1 lần khi mở shell.
 let tenantCauHinh = null;
 let tenantPaymentConfigError = false;
 

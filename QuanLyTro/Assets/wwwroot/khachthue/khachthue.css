@@ -95,8 +95,15 @@
 .tenant-chart-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; margin-top: 12px; font-size: 11px; color: var(--text-secondary); }
 .tenant-chart-legend > span { display: inline-flex; align-items: center; gap: 7px; }
 .tenant-chart-legend i { width: 10px; height: 10px; border-radius: 2px; }
-.legend-electric { background: #E0AF68; }
-.legend-water { background: #8BD7A3; outline: 1px solid #60856a; }
+.legend-electric { background: #1D4ED8; }
+.legend-water { background: #15803D; }
+.legend-paid { background: var(--green-dot); }
+.legend-unpaid { background: var(--accent); }
+.tenant-history-chart-card { margin: 0 0 24px; }
+.tenant-history-chart-card h3 { margin-bottom: 8px; }
+#tenant-history-chart svg { margin-top: 20px; max-height: 320px; }
+.tenant-trend .chart-prices { margin: 0; gap: 6px 16px; font-variant-numeric: tabular-nums; }
+.tenant-history-chart-card .tenant-chart-legend, .tenant-trend .tenant-chart-legend { justify-content: flex-start; padding-top: 16px; border-top: 1px solid var(--border); margin-top: 20px; }
 .tenant-page .bar-chart { display: block; width: 100%; height: auto; max-height: 205px; margin-top: 18px; }
 .bar-chart text { fill: var(--text-secondary); }
 .chart-empty, .empty-state { padding: 28px 16px; color: var(--tenant-muted); font-size: 13px; line-height: 1.75; text-align: center; }

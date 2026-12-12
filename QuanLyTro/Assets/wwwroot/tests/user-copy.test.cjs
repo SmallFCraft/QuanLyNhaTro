@@ -58,7 +58,8 @@ test('Hướng dẫn khách giữ điều kiện thanh toán và bảo mật nh�
   assert.match(html, /Mã chỉ dùng một lần\. Không chia sẻ mã nhận phòng/);
   assert.match(html, /ước tính|Ước tính/);
   assert.match(html, /thang riêng/);
-  assert.match(html, /trang lịch sử/);
+  assert.match(html, /12 kỳ.*hóa đơn đã tải.*tổng hợp/);
+  assert.match(html, /đồng bộ theo bảng lịch sử/);
 });
 
 test('Landing không giải thích việc tải dữ liệu hay dùng giọng cấm đoán', () => {

@@ -45,6 +45,7 @@ async function dashboard(data, start = true) {
     }
   };
   runInNewContext(read('shared/js/ui.js'), ctx);
+  runInNewContext(read('shared/js/charts.js'), ctx);
   ctx.startAutoRefresh = fn => { refresh = fn; };
   runInNewContext(inline, ctx);
   runInNewContext(read('chutro/js/hop_dong.js'), ctx);
@@ -178,12 +179,12 @@ test('nút data-tab ngoài sidebar vẫn highlight đúng mục sidebar', () => 
   assert.deepEqual(nav.filter(b => b.active).map(b => b.dataset.tab), ['reports']);
 });
 
-test('biểu đồ giữ hiệu ứng tới khi được nhìn thấy, sau đó tự làm mới không chạy lại', async () => {
+test('biểu đồ dựng lại vẫn có hiệu ứng khi quay về tổng quan', async () => {
   const page = await dashboard({ BAO_CAO_TONG_QUAN: REPORT });
   const ids = ['roomDonutChart', 'revenueLineChart'];
   await page.refresh();
-  for (const id of ids) assert.match(page.html(id), /class="chart-enter"/);
+  for (const id of ids) assert.match(page.html(id), /class="chart-enter/);
   for (const id of ids) page.ctx.document.getElementById(id).dataset.chartSeen = '1';
   await page.refresh();
-  for (const id of ids) assert.doesNotMatch(page.html(id), /class="chart-enter"/);
+  for (const id of ids) assert.match(page.html(id), /class="chart-enter/);
 });

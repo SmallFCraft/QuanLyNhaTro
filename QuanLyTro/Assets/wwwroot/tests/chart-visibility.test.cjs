@@ -26,4 +26,8 @@ test('chart chờ vào viewport, chạy một lần và bắt được dữ li�
   assert.equal(removed.length, 1);
   charts = [chart()]; mutate();
   assert.equal(observed.length, 2);
+  charts[0].dataset = { chartReplay: '1' };
+  mutate();
+  assert.equal(observed.length, 3, 'DOM giữ nguyên được quan sát lại khi quay về tab');
+  assert.equal(charts[0].dataset.chartReplay, undefined);
 });

@@ -1808,9 +1808,9 @@ body:has(> .screen-view) #modal-root > .toast.warn {
   }
 
   /* Biểu đồ cột tăng trưởng mượt từ đáy */
-  .chartbar .b {
+  .chartbar:not(.chart-enter) .b {
     transform-origin: bottom;
-    animation: qlt-bar-grow 420ms var(--ease-out) both;
+    animation: qlt-bar-grow 650ms var(--ease-out) both;
   }
 
   /* Nội dung mở ra trong <details> (Tài khoản, Phân quyền, Nhật ký) */
@@ -1950,22 +1950,32 @@ body:has(> .screen-view) #modal-root > .toast.warn {
 @media (prefers-reduced-motion: no-preference) {
   @keyframes qlt-ring-draw { from { stroke-dasharray: 0 327; } }
   @keyframes qlt-chart-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-  .chart-enter.chart-visible .room-slice { animation: qlt-ring-draw 850ms var(--ease-out) both; }
-  .chart-enter.chart-visible .rev-bar { transform-box: fill-box; transform-origin: center bottom; animation: qlt-bar-grow 650ms var(--ease-out) backwards; }
-  .chart-enter.chart-visible .rev-bar:nth-of-type(2) { animation-delay: 50ms; }
-  .chart-enter.chart-visible .rev-bar:nth-of-type(3) { animation-delay: 100ms; }
-  .chart-enter.chart-visible .rev-bar:nth-of-type(4) { animation-delay: 150ms; }
-  .chart-enter.chart-visible .rev-bar:nth-of-type(5) { animation-delay: 200ms; }
-  .chart-enter.chart-visible .rev-bar:nth-of-type(6) { animation-delay: 250ms; }
-  .chart-enter.chart-visible .rev-line { animation: qlt-chart-reveal 900ms 150ms var(--ease-out) backwards; }
-  .manager-room-status meter.chart-enter.chart-visible { animation: qlt-chart-reveal 700ms var(--ease-out) backwards; }
+  .chart-enter.chart-visible .room-slice { animation: qlt-ring-draw var(--chart-ring-duration, 850ms) var(--ease-out) both; }
+  .chart-enter.chart-visible .rev-bar { transform-box: fill-box; transform-origin: center bottom; animation: qlt-bar-grow var(--chart-bar-duration, 650ms) var(--ease-out) backwards; animation-delay: var(--bar-delay, 0ms); }
+  .chart-enter.chart-visible .rev-line { animation: qlt-chart-reveal var(--chart-line-duration, 900ms) 150ms var(--ease-out) backwards; }
+  .manager-room-status meter.chart-enter.chart-visible { animation: qlt-chart-reveal var(--chart-bar-duration, 650ms) var(--ease-out) backwards; }
 }
+.qlt-chart { max-width: 100%; }
+svg.qlt-chart { display: block; width: 100%; height: auto; overflow: visible; }
+svg.qlt-chart text { fill: var(--text-secondary); }
+.qlt-chart .rev-grid { stroke: var(--border); stroke-dasharray: 3 3; }
+.qlt-chart .rev-tick { fill: var(--text-secondary); font-size: 12px; }
+.qlt-chart .rev-bar { fill: var(--series-color, var(--border-strong)); }
+.qlt-chart .rev-bar.is-last { fill: var(--series-color, var(--accent)); }
+.qlt-chart .rev-line { fill: none; stroke: var(--series-color, var(--text-muted)); stroke-width: 2; pointer-events: none; }
 .room-slice, .rev-bar { transition: filter var(--dur-fast) var(--ease-out); }
-.room-slice:hover, .rev-bar:hover, .rev-bar:focus-visible { filter: brightness(1.15); }
-
-@media (prefers-reduced-motion: no-preference) {
-  .chart-enter:not(.chart-visible) :is(.room-slice, .rev-bar, .rev-line),
-  meter.chart-enter:not(.chart-visible) { opacity: 0; }
+.room-slice:hover, .room-slice:focus-visible, .rev-bar:hover, .rev-bar:focus-visible { filter: brightness(1.15); }
+.qlt-chart [tabindex="0"]:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.chart-legend, .chart-prices { display: flex; flex-wrap: wrap; gap: 12px 24px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.chart-legend { justify-content: center; margin-top: 12px; }
+.chart-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.chart-prices { margin-bottom: 14px; }
+.chart-empty { padding: 24px 12px; color: var(--text-secondary); text-align: center; }
+.chart-tooltip { position: fixed; z-index: 1000; max-width: min(340px, calc(100vw - 16px)); padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-card); color: var(--text); box-shadow: 0 4px 12px rgb(15 23 42 / 12%); font-size: 12px; line-height: 1.5; pointer-events: none; }
+@media (forced-colors: active) {
+  .qlt-chart .rev-bar { fill: CanvasText; stroke: Canvas; stroke-width: 2; }
+  .qlt-chart .room-slice { stroke: CanvasText; }
 }
 
 /* Giữ nguyên text/handler để các nút đang xử lý vẫn cập nhật được. */

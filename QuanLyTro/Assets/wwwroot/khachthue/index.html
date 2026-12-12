@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sổ phòng của tôi — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
-  <link rel="stylesheet" href="../shared/css/base.css?v=24" />
+  <link rel="stylesheet" href="../shared/css/base.css?v=28" />
   <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=6" />
   <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css" />
   <link rel="stylesheet" href="../shared/css/tables.css?v=2" />
-  <link rel="stylesheet" href="khachthue.css?v=18" />
+  <link rel="stylesheet" href="khachthue.css?v=22" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
   <link rel="stylesheet" href="../shared/css/contract-documents.css?v=2" />
 </head>
@@ -87,7 +87,7 @@
             <article class="card tenant-meter"><span class="tenant-meter-icon"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-bolt"/></svg></span><div><h3>Điện tiêu thụ</h3><p class="tenant-meter-value"><span id="ov-elec">—</span><span>kWh</span></p><p id="ov-elec-sub" class="tenant-muted">Đang tải chỉ số…</p></div></article>
             <article class="card tenant-meter"><span class="tenant-meter-icon"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-water"/></svg></span><div><h3>Nước sinh hoạt</h3><p class="tenant-meter-value"><span id="ov-nuoc">—</span><span id="ov-nuoc-unit">khối</span></p><p id="ov-nuoc-sub" class="tenant-muted">Đang tải chỉ số…</p></div></article>
           </div>
-          <article class="card tenant-trend"><div class="tenant-card-heading"><h2>Điện &amp; nước theo kỳ</h2><span class="tenant-muted">Ước tính từ hóa đơn</span></div><p class="tenant-chart-note">Biểu đồ gồm các kỳ trên trang lịch sử hiện tại. Điện và nước dùng thang riêng; hãy đọc theo số liệu của từng loại.</p><div id="ov-chart" class="chart-slot"><p class="chart-empty">Biểu đồ sẽ hiện khi tải được hóa đơn.</p></div><div class="tenant-chart-legend"><span><i class="legend-electric"></i>Điện (kWh)</span><span><i class="legend-water"></i><span data-water-unit>Nước</span></span></div></article>
+          <article class="card tenant-trend"><div class="tenant-card-heading"><h2>Điện &amp; nước theo kỳ</h2><span class="tenant-muted">Ước tính từ hóa đơn</span></div><p class="tenant-chart-note">Biểu đồ gồm tối đa 12 kỳ từ các hóa đơn đã tải cho phần tổng hợp. Điện và nước dùng thang riêng; hãy đọc theo số liệu của từng loại.</p><div id="ov-chart" class="chart-slot"><p class="chart-empty">Biểu đồ sẽ hiện khi tải được hóa đơn.</p></div><div class="tenant-chart-legend"><span><i class="legend-electric"></i>Điện (kWh)</span><span><i class="legend-water"></i><span data-water-unit>Nước</span></span></div></article>
         </section>
         <section id="tab-current" class="tab-pane" role="tabpanel" aria-labelledby="tenant-tab-current" tabindex="0">
           <div class="tenant-section-heading"><div><h2>Hóa đơn &amp; thanh toán</h2><p class="tenant-muted">Đối chiếu bảng kê trước khi chuyển khoản.</p></div></div>
@@ -113,6 +113,7 @@
         </section>
         <section id="tab-history" class="tab-pane" role="tabpanel" aria-labelledby="tenant-tab-history" tabindex="0">
           <div class="tenant-section-heading"><div><h2>Lịch sử kỳ cước</h2><p class="tenant-muted">Chọn kỳ cước để xem chi tiết từng khoản và trạng thái thanh toán.</p></div></div>
+          <div class="card tenant-history-chart-card"><h3>Tổng tiền theo kỳ</h3><p id="tenant-history-scope" class="tenant-muted">Đang đồng bộ theo bảng lịch sử.</p><div id="tenant-history-chart"><p class="chart-empty">Biểu đồ sẽ hiện theo các kỳ trong bảng.</p></div><div class="tenant-chart-legend"><span><i class="legend-paid"></i>Đã thanh toán</span><span><i class="legend-unpaid"></i>Chưa thanh toán</span></div></div>
           <div class="card tenant-history">
             <div class="tblwrap"><table class="tbl"><caption class="tenant-sr-only">Danh sách kỳ cước của phòng thuê</caption><thead><tr><th scope="col">Kỳ cước</th><th scope="col" class="num">Tổng tiền</th><th scope="col">Thời điểm đóng</th><th scope="col" class="num">Trạng thái</th></tr></thead><tbody id="tenant-history-body"><tr class="empty"><td colspan="4">Đang tải lịch sử…</td></tr></tbody></table></div>
           </div>
@@ -120,7 +121,7 @@
         <section id="tab-utilities" class="tab-pane" role="tabpanel" aria-labelledby="tenant-tab-utilities" tabindex="0">
           <div class="tenant-section-heading"><div><h2>Theo dõi điện &amp; nước</h2><p class="tenant-muted">Số liệu được tổng hợp từ tối đa 25 kỳ gần nhất, không phải toàn bộ thời gian thuê.</p></div></div>
           <div class="kpis" id="util-kpis"><p class="empty-state">Đang tải dữ liệu cước…</p></div>
-          <article class="card tenant-trend"><h3>Sản lượng ước tính theo kỳ</h3><p class="tenant-chart-note">Sản lượng ước tính theo đơn giá hiện tại, có thể chênh lệch khi đơn giá thay đổi. Điện và nước dùng thang riêng.</p><div id="util-charts"><p class="chart-empty">Biểu đồ sẽ hiển thị khi tải được dữ liệu.</p></div><div class="tenant-chart-legend"><span><i class="legend-electric"></i>Điện (kWh)</span><span><i class="legend-water"></i><span data-water-unit>Nước</span></span></div></article>
+          <article class="card tenant-trend"><div class="tenant-card-heading"><h3>Sản lượng ước tính theo kỳ</h3><div id="util-prices" class="chart-prices" aria-label="Đơn giá điện nước hiện tại"></div></div><p class="tenant-chart-note">Sản lượng ước tính theo đơn giá hiện tại, có thể chênh lệch khi đơn giá thay đổi. Điện và nước dùng thang riêng.</p><div id="util-charts"><p class="chart-empty">Biểu đồ sẽ hiển thị khi tải được dữ liệu.</p></div><div class="tenant-chart-legend"><span><i class="legend-electric"></i>Điện (kWh)</span><span><i class="legend-water"></i><span data-water-unit>Nước</span></span></div></article>
           <p class="tenant-muted tenant-footnote">Số liệu chi tiết của từng kỳ nằm trong <button type="button" class="tenant-text-link" onclick="switchTenantTab('history')">Lịch sử kỳ cước</button>.</p>
         </section>
         <section id="tab-incidents" class="tab-pane" role="tabpanel" aria-labelledby="tenant-tab-incidents" tabindex="0">
@@ -177,10 +178,11 @@
   <script src="../shared/js/tables.js?v=4"></script>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
+  <script src="../shared/js/charts.js?v=5"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
-  <script src="../shared/js/app-shell.js?v=17"></script>
+  <script src="../shared/js/app-shell.js?v=18"></script>
   <script src="../shared/js/vendor/jsqr.min.js?v=2"></script>
-  <script src="js/khach_thue.js?v=22"></script>
+  <script src="js/khach_thue.js?v=27"></script>
   <script src="../shared/js/contract-documents.js?v=2"></script>
 </body>
 </html>
