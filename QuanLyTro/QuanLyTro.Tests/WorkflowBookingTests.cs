@@ -465,7 +465,7 @@ public class WorkflowBookingTests
         var booked = Data(await Book());
         var id = booked.GetProperty("datLichId").GetInt32();
         var code = booked.GetProperty("maTraCuu").GetString()!;
-        Assert.IsTrue(code.Length >= 32);
+        Assert.AreEqual(22, code.Length);
         Assert.AreNotEqual(code, await _db.ScalarT<string>("SELECT ma_tra_cuu_hash FROM dat_lich_xem_phong WHERE id=@id", new { id }));
         Assert.IsFalse((await Call("DAT_LICH_TRA_CUU", null, new { maTraCuu = "wrong" })).Success);
         Data(await Call("DAT_LICH_TRA_CUU", null, new { maTraCuu = code }));

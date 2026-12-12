@@ -15,5 +15,6 @@
     <ProjectReference Include="..\QuanLyTro.Shared\QuanLyTro.Shared.csproj" />
     <ProjectReference Include="..\QuanLyTro.Server\QuanLyTro.Server.csproj" />
     <Compile Include="..\QuanLyTro.Client\Network\Bridge.cs" Link="Bridge.cs" />
+    <Compile Include="..\QuanLyTro.Client\ExternalLinkPolicy.cs" Link="ExternalLinkPolicy.cs" />
   </ItemGroup>
 </Project>

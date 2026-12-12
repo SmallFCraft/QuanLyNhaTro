@@ -137,12 +137,18 @@ Mẫu tham khảo cho thuê phòng ở, đối chiếu Phụ lục II trong bộ
     global.getModalRoot().append(host);
     const content = host.querySelector('[data-content]');
     let dirty = false, busy = false;
-    function close() { if (busy) return; if (dirty && !global.confirm('Bỏ thay đổi chưa lưu?')) return; host.remove(); previous?.focus(); }
+    function confirmDiscardDraft() {
+      if (!dirty) return true;
+      if (!global.confirm('Bỏ thay đổi chưa lưu?')) return false;
+      dirty = false;
+      return true;
+    }
+    function close() { if (busy || !confirmDiscardDraft()) return; host.remove(); previous?.focus(); }
     host.querySelector('[data-close]').onclick = close;
     host.addEventListener('keydown', event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
       if (event.key === 'Tab') {
-        const nodes = [...host.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href]')].filter(n => !n.closest('[hidden]'));
+        const nodes = [...host.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href]')].filter(n => !n.closest('[hidden]') && n.getClientRects().length);
         if (event.shiftKey && document.activeElement === nodes[0]) { nodes.at(-1)?.focus(); event.preventDefault(); }
         else if (!event.shiftKey && document.activeElement === nodes.at(-1)) { nodes[0]?.focus(); event.preventDefault(); }
       }
@@ -156,21 +162,32 @@ Mẫu tham khảo cho thuê phòng ở, đối chiếu Phụ lục II trong bộ
       try { await fn(); } catch (error) { const el = host.querySelector('[data-error]'); el.textContent = error.message; el.hidden = false; }
       finally { busy = false; host.removeAttribute('aria-busy'); buttons.forEach(([button, disabled]) => button.disabled = disabled); }
     }
+    function onSelectionChange(select, change) {
+      let value = select.value;
+      select.onchange = () => {
+        if (busy || !confirmDiscardDraft()) { select.value = value; return; }
+        value = select.value;
+        run(() => change(value));
+      };
+    }
     let contracts = [], sites = [], templates = [], selectedContract, selectedTemplate, documents = [], documentOffset = 0, templateOffset = 0;
     async function home() {
-      content.innerHTML = `<div class="cd-toolbar">${owner ? '<button class="btn btn-secondary" data-mode="templates">Mẫu hợp đồng theo khu</button>' : ''}<button class="btn btn-secondary" data-mode="documents">Kho tài liệu hợp đồng</button></div><div data-panel></div>`;
+      content.innerHTML = `<div class="cd-toolbar cd-navigation" role="group" aria-label="Mục tài liệu hợp đồng">${owner ? '<button class="btn btn-secondary" data-mode="templates">Mẫu hợp đồng theo khu</button>' : ''}<button class="btn btn-secondary" data-mode="documents">Kho tài liệu hợp đồng</button></div><div data-panel></div>`;
       content.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
-        if (dirty && !global.confirm('Bỏ thay đổi chưa lưu để chuyển mục?')) return;
-        dirty = false;
+        if (busy || !confirmDiscardDraft()) return;
         run(() => b.dataset.mode === 'templates' ? templatePage() : documentPage());
       });
       if (owner) await templatePage(); else await documentPage();
     }
     const panel = () => content.querySelector('[data-panel]');
+    function selectMode(mode) {
+      content.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
+    }
     async function templatePage() {
+      selectMode('templates');
       sites = await call('KHU_TRO_LAY_TAT_CA');
       panel().innerHTML = `<h3>Mẫu hợp đồng</h3><p class="helper-text">Nội dung văn bản có các biến {{tenTruong}}. Nhập tệp TXT UTF-8 để chỉnh mẫu; PDF chỉ lưu làm bản tham khảo, không tự nhận diện các ô để điền.</p><label>Khu trọ<select class="inp" data-site><option value="">Chọn khu trọ</option>${sites.map(s => `<option value="${Number(s.id)}">${escape(s.tenKhuTro || s.ten_khu_tro || s.tenKhu || s.ten_khu)}</option>`).join('')}</select></label><div data-editor></div>`;
-      panel().querySelector('[data-site]').onchange = () => { templateOffset = 0; run(editTemplate); };
+      onSelectionChange(panel().querySelector('[data-site]'), async () => { templateOffset = 0; await editTemplate(); });
     }
     async function editTemplate() {
       const khuTroId = Number(panel().querySelector('[data-site]').value);
@@ -179,22 +196,22 @@ Mẫu tham khảo cho thuê phòng ở, đối chiếu Phụ lục II trong bộ
       templates = await call('HOP_DONG_MAU_LAY', { khuTroId, offset: templateOffset, limit: 5 });
       selectedTemplate = templates[0] || null;
       const values = selectedTemplate?.thongTinChuTro || {};
-      editor.innerHTML = `<div class="cd-editor-layout"><aside class="cd-live-preview" aria-label="Xem trước mẫu hợp đồng"><h4>Xem trước mẫu đang sửa</h4><p class="helper-text">Cập nhật khi nhập. Biến chưa có dữ liệu được giữ nguyên; đây chưa phải bản PDF đã lưu.</p><pre class="cd-preview" data-template-preview></pre></aside><form data-template-form><label>Tên mẫu<input class="inp" name="ten" value="${escape(selectedTemplate?.ten || 'Hợp đồng thuê phòng ở')}" maxlength="100" required></label><p class="helper-text">${selectedTemplate ? 'Đang xem phiên bản ' + Number(selectedTemplate.phienBan) + '. Lưu sẽ tạo phiên bản mới.' : 'Chưa có mẫu. Mẫu tham khảo được điền sẵn để chủ trọ rà soát.'}</p><fieldset><legend>Bên cho thuê</legend><div class="cd-fields">${['chuTroHoTen','chuTroCccd','chuTroDiaChi','chuTroDienThoai','soUyQuyen'].map(k => field(k, values[k])).join('')}</div></fieldset><label>Nhập nội dung từ TXT<input type="file" accept=".txt,text/plain" data-text-file></label><label>Nội dung mẫu<textarea class="inp cd-template" name="noiDung" maxlength="60000" required>${escape(selectedTemplate?.noiDung || DEFAULT_TEMPLATE)}</textarea></label><details><summary>Các biến hỗ trợ</summary><p class="cd-tokens">${Object.keys(labels).map(k => '{{' + k + '}}').join(' · ')}</p></details><label>PDF mẫu tham khảo (không quá 1,5 MB)<input type="file" accept=".pdf,application/pdf" data-original></label><p class="helper-text">Nguồn tham khảo: <a href="https://vanban.chinhphu.vn/?docid=219753&pageid=27160" target="_blank" rel="noopener">124/2026/VBHN-NĐ-BXD, Phụ lục II</a>. Chủ trọ kiểm tra tính phù hợp trước khi sử dụng.</p><button type="submit" class="btn btn-primary">Lưu phiên bản mẫu mới</button></form></div>`;
+      editor.innerHTML = `<div class="cd-editor-layout"><form data-template-form><label>Tên mẫu<input class="inp" name="ten" value="${escape(selectedTemplate?.ten || 'Hợp đồng thuê phòng ở')}" maxlength="100" required></label><p class="helper-text">${selectedTemplate ? 'Đang xem phiên bản ' + Number(selectedTemplate.phienBan) + '. Lưu sẽ tạo phiên bản mới.' : 'Chưa có mẫu. Mẫu tham khảo được điền sẵn để chủ trọ rà soát.'}</p><fieldset><legend>Bên cho thuê</legend><div class="cd-fields">${['chuTroHoTen','chuTroCccd','chuTroDiaChi','chuTroDienThoai','soUyQuyen'].map(k => field(k, values[k])).join('')}</div></fieldset><label>Nhập nội dung từ TXT<input type="file" accept=".txt,text/plain" data-text-file></label><label>Nội dung mẫu<textarea class="inp cd-template" name="noiDung" maxlength="60000" required>${escape(selectedTemplate?.noiDung || DEFAULT_TEMPLATE)}</textarea></label><details><summary>Các biến hỗ trợ</summary><p class="cd-tokens">${Object.keys(labels).map(k => '{{' + k + '}}').join(' · ')}</p></details><label>PDF mẫu tham khảo (không quá 1,5 MB)<input type="file" accept=".pdf,application/pdf" data-original></label><p class="helper-text">Nguồn tham khảo: <a href="https://vanban.chinhphu.vn/?docid=219753&pageid=27160" target="_blank" rel="noopener noreferrer" title="Mở nguồn tham khảo trong trình duyệt">124/2026/VBHN-NĐ-BXD, Phụ lục II</a>. Chủ trọ kiểm tra tính phù hợp trước khi sử dụng.</p><div class="cd-form-actions"><button type="submit" class="btn btn-primary">Lưu phiên bản mẫu mới</button></div></form><aside class="cd-live-preview" aria-label="Xem trước mẫu hợp đồng"><h4>Xem trước mẫu đang sửa</h4><p class="helper-text">Cập nhật khi nhập. Biến chưa có dữ liệu được giữ nguyên; đây chưa phải bản PDF đã lưu.</p><pre class="cd-preview" data-template-preview></pre></aside></div>`;
       editor.insertAdjacentHTML('afterbegin', `<div class="cd-toolbar"><button type="button" class="btn btn-secondary" data-previous-template ${templateOffset === 0 ? 'disabled' : ''}>Mẫu mới hơn</button><button type="button" class="btn btn-secondary" data-next-template ${templates.length < 5 ? 'disabled' : ''}>Mẫu cũ hơn</button><button type="button" class="btn btn-secondary" data-template-pdf ${selectedTemplate?.coTepGoc ? '' : 'hidden'}>Tải PDF mẫu gốc</button><label>Phiên bản đang xem<select class="inp" data-history-template>${templates.map(t => `<option value="${Number(t.id)}">${escape(t.ten)} · v${Number(t.phienBan)}</option>`).join('')}</select></label></div>`);
-      editor.querySelector('[data-previous-template]').onclick = () => run(async () => { templateOffset = Math.max(0, templateOffset - 5); await editTemplate(); });
-      editor.querySelector('[data-next-template]').onclick = () => run(async () => { templateOffset += 5; await editTemplate(); });
+      editor.querySelector('[data-previous-template]').onclick = () => run(async () => { if (!confirmDiscardDraft()) return; templateOffset = Math.max(0, templateOffset - 5); await editTemplate(); });
+      editor.querySelector('[data-next-template]').onclick = () => run(async () => { if (!confirmDiscardDraft()) return; templateOffset += 5; await editTemplate(); });
       editor.querySelector('[data-template-pdf]')?.addEventListener('click', () => run(async () => download(await call('HOP_DONG_TAI_LIEU_TEP_TAI', { khuTroId, mauId: selectedTemplate.id }))));
       const form = editor.querySelector('form');
       const updatePreview = () => { editor.querySelector('[data-template-preview]').textContent = previewText(form.elements.noiDung.value, Object.fromEntries([...form.querySelectorAll('input[name]')].map(i => [i.name, i.value]))); };
       updatePreview();
-      editor.querySelector('[data-history-template]').onchange = event => {
-        selectedTemplate = templates.find(t => Number(t.id) === Number(event.target.value));
+      onSelectionChange(editor.querySelector('[data-history-template]'), value => {
+        selectedTemplate = templates.find(t => Number(t.id) === Number(value));
         if (!selectedTemplate) return;
         editor.querySelector('[data-template-pdf]').hidden = !selectedTemplate.coTepGoc;
         form.elements.ten.value = selectedTemplate.ten; form.elements.noiDung.value = selectedTemplate.noiDung;
         for (const key of ['chuTroHoTen','chuTroCccd','chuTroDiaChi','chuTroDienThoai','soUyQuyen']) form.elements[key].value = selectedTemplate.thongTinChuTro?.[key] || '';
         updatePreview();
-      };
+      });
       form.oninput = () => { dirty = true; updatePreview(); };
       form.querySelector('[data-text-file]').onchange = () => run(async () => {
         const file = form.querySelector('[data-text-file]').files[0]; if (!file) return;
@@ -210,11 +227,13 @@ Mẫu tham khảo cho thuê phòng ở, đối chiếu Phụ lục II trong bộ
       }); };
     }
     async function documentPage() {
+      selectMode('documents');
       const mine = tenant ? await call('HOP_DONG_CUA_TOI') : null;
       contracts = tenant ? (mine ? [mine] : []) : await call('HOP_DONG_LAY_TAT_CA');
-      panel().innerHTML = `<h3>Kho tài liệu hợp đồng</h3><label>Hợp đồng<select class="inp" data-contract><option value="">Chọn hợp đồng</option>${contracts.map(c => `<option value="${Number(c.id)}">#${Number(c.id)} · ${escape(c.soPhong || c.phongId)} · ${escape(c.tenNguoiDaiDien || c.representativeName || '')}</option>`).join('')}</select></label><div data-documents></div><div data-compose></div>`;
-      panel().querySelector('[data-contract]').onchange = () => { documentOffset = 0; run(loadDocuments); };
-      if (contracts.length === 1) { panel().querySelector('[data-contract]').value = contracts[0].id; await loadDocuments(); }
+      panel().innerHTML = `<h3>Kho tài liệu hợp đồng</h3><label>Hợp đồng<select class="inp" data-contract><option value="">Chọn hợp đồng</option>${contracts.map(c => `<option value="${Number(c.id)}">#${Number(c.id)} · ${escape(c.soPhong || c.phongId)} · ${escape(c.tenNguoiDaiDien || c.representativeName || '')}</option>`).join('')}</select></label><div data-compose></div><div data-documents></div>`;
+      if (contracts.length === 1) panel().querySelector('[data-contract]').value = contracts[0].id;
+      onSelectionChange(panel().querySelector('[data-contract]'), async () => { documentOffset = 0; await loadDocuments(); });
+      if (contracts.length === 1) await loadDocuments();
     }
     async function loadDocuments() {
       const hopDongId = Number(panel().querySelector('[data-contract]').value);
@@ -222,11 +241,11 @@ Mẫu tham khảo cho thuê phòng ở, đối chiếu Phụ lục II trong bộ
       const list = panel().querySelector('[data-documents]'); panel().querySelector('[data-compose]').innerHTML = '';
       if (!hopDongId) { list.innerHTML = ''; return; }
       documents = await call('HOP_DONG_TAI_LIEU_LAY', { hopDongId, offset: documentOffset, limit: 5 });
-      list.innerHTML = `<p class="helper-text">Bản đã lưu không đổi khi sửa mẫu hoặc hồ sơ. Tệp bản ký được tải lên để đối chiếu; hệ thống chưa xác thực chữ ký.</p>${!tenant ? '<button type="button" class="btn btn-primary" data-compose-new>Lập tài liệu từ mẫu</button>' : ''}<div class="cd-archive">${documents.map(d => `<article class="card" data-document="${Number(d.id)}"><h4>Phiên bản ${Number(d.phienBan)} · ${escape(d.ngayTao)}</h4><details><summary>Xem nội dung đã lưu</summary><pre class="cd-preview">${escape(d.noiDung)}</pre></details><div class="cd-toolbar"><button type="button" class="btn btn-secondary" data-export="${Number(d.id)}">${tenant ? 'Tải PDF' : 'Xuất PDF & lưu kho'}</button><button type="button" class="btn btn-secondary" data-print="${Number(d.id)}">In nội dung</button>${!tenant ? `<label class="btn btn-secondary">Tải bản đã ký<input type="file" accept=".pdf,application/pdf" data-signed="${Number(d.id)}"></label>` : ''}</div><ul>${(d.tep || []).map(f => `<li><button type="button" class="btn btn-outline" data-file="${Number(f.id)}">${escape(f.loai === 'BanDaKyTaiLen' ? 'Bản ký tải lên · ' : 'PDF · ')}${escape(f.tenFile)}</button></li>`).join('')}</ul></article>`).join('') || '<p>Chưa có tài liệu được lưu cho hợp đồng này.</p>'}</div>`;
+      list.innerHTML = `<p class="helper-text">Bản đã lưu không đổi khi sửa mẫu hoặc hồ sơ. Tệp bản ký được tải lên để đối chiếu; hệ thống chưa xác thực chữ ký.</p>${!tenant ? '<button type="button" class="btn btn-primary" data-compose-new>Lập tài liệu từ mẫu</button>' : ''}<div class="cd-archive">${documents.map(d => `<article class="card" data-document="${Number(d.id)}"><h4>Phiên bản ${Number(d.phienBan)} · ${escape(d.ngayTao)}</h4><details><summary>Xem nội dung đã lưu</summary><pre class="cd-preview">${escape(d.noiDung)}</pre></details><div class="cd-toolbar"><button type="button" class="btn btn-secondary" data-export="${Number(d.id)}">${tenant ? 'Tải PDF' : 'Xuất PDF & lưu kho'}</button><button type="button" class="btn btn-secondary" data-print="${Number(d.id)}">In nội dung</button>${!tenant ? `<label class="cd-upload">Tải bản đã ký<input type="file" accept=".pdf,application/pdf" data-signed="${Number(d.id)}"></label>` : ''}</div><ul>${(d.tep || []).map(f => `<li><button type="button" class="btn btn-outline" data-file="${Number(f.id)}">${escape(f.loai === 'BanDaKyTaiLen' ? 'Bản ký tải lên · ' : 'PDF · ')}${escape(f.tenFile)}</button></li>`).join('')}</ul></article>`).join('') || '<p>Chưa có tài liệu được lưu cho hợp đồng này.</p>'}</div>`;
       list.insertAdjacentHTML('beforeend', `<div class="cd-toolbar"><button type="button" class="btn btn-secondary" data-newer ${documentOffset === 0 ? 'disabled' : ''}>Tài liệu mới hơn</button><button type="button" class="btn btn-secondary" data-older ${documents.length < 5 ? 'disabled' : ''}>Tài liệu cũ hơn</button></div>`);
-      list.querySelector('[data-newer]').onclick = () => run(async () => { documentOffset = Math.max(0, documentOffset - 5); await loadDocuments(); });
-      list.querySelector('[data-older]').onclick = () => run(async () => { documentOffset += 5; await loadDocuments(); });
-      list.querySelector('[data-compose-new]')?.addEventListener('click', () => run(compose));
+      list.querySelector('[data-newer]').onclick = () => run(async () => { if (!confirmDiscardDraft()) return; documentOffset = Math.max(0, documentOffset - 5); await loadDocuments(); });
+      list.querySelector('[data-older]').onclick = () => run(async () => { if (!confirmDiscardDraft()) return; documentOffset += 5; await loadDocuments(); });
+      list.querySelector('[data-compose-new]')?.addEventListener('click', () => { if (!busy && confirmDiscardDraft()) run(compose); });
       list.querySelectorAll('[data-file]').forEach(b => b.onclick = () => run(async () => download(await call('HOP_DONG_TAI_LIEU_TEP_TAI', { hopDongId, tepId: Number(b.dataset.file) }))));
       list.querySelectorAll('[data-export]').forEach(b => b.onclick = () => run(async () => {
         const doc = documents.find(d => Number(d.id) === Number(b.dataset.export));
@@ -255,8 +274,7 @@ Mẫu tham khảo cho thuê phòng ở, đối chiếu Phụ lục II trong bộ
       if (!templates.length) { box.innerHTML = '<p role="status">Chủ trọ cần lưu mẫu hợp đồng cho khu này trước.</p>'; return; }
       box.innerHTML = `<h3>Lập tài liệu</h3><label>Phiên bản mẫu<select class="inp" data-template>${templates.map(t => `<option value="${Number(t.id)}">${escape(t.ten)} · v${Number(t.phienBan)}</option>`).join('')}</select></label>
         <form class="cd-editor-layout" data-document-form>
-          <aside class="cd-live-preview" aria-label="Xem trước tài liệu hợp đồng"><h4>Xem trước tài liệu đang lập</h4><p class="helper-text">Cập nhật khi nhập. Hoàn tất các biến còn trống trước khi lưu.</p><pre class="cd-preview" data-live-document></pre></aside>
-          <div><div data-fields class="cd-fields"></div><button class="btn btn-primary" type="submit">Lưu phiên bản tài liệu</button></div>
+          <div><div data-fields class="cd-fields"></div><button class="btn btn-primary" type="submit">Lưu phiên bản tài liệu</button></div><aside class="cd-live-preview" aria-label="Xem trước tài liệu hợp đồng"><h4>Xem trước tài liệu đang lập</h4><p class="helper-text">Cập nhật khi nhập. Hoàn tất các biến còn trống trước khi lưu.</p><pre class="cd-preview" data-live-document></pre></aside>
         </form>`;
       const form = box.querySelector('form');
       const values = () => Object.fromEntries([...form.querySelectorAll('input[name]')].map(i => [i.name, i.value.trim()]));
@@ -269,7 +287,7 @@ Mẫu tham khảo cho thuê phòng ở, đối chiếu Phụ lục II trong bộ
         const keys = [...new Set([...selectedTemplate.noiDung.matchAll(/\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}/g)].map(m => m[1]))];
         form.querySelector('[data-fields]').innerHTML = keys.map(k => field(k, values[k], (!k.startsWith('chuTro') && k !== 'soUyQuyen' && Object.hasOwn(data.duLieu, k) && String(data.duLieu[k] ?? '').trim() !== '') || ((k.startsWith('chuTro') || k === 'soUyQuyen') && String(values[k] ?? '').trim() !== ''))).join('');
       }
-      box.querySelector('[data-template]').onchange = () => { fill(); updatePreview(); }; fill(); updatePreview(); form.oninput = () => { dirty = true; updatePreview(); };
+      onSelectionChange(box.querySelector('[data-template]'), () => { fill(); updatePreview(); }); fill(); updatePreview(); form.oninput = () => { dirty = true; updatePreview(); };
       form.onsubmit = event => { event.preventDefault(); if (!form.reportValidity()) return; run(async () => {
         render(selectedTemplate.noiDung, values());
         await call('HOP_DONG_TAI_LIEU_TAO', { hopDongId: selectedContract, mauId: selectedTemplate.id, boSung: values() });

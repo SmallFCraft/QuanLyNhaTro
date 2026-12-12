@@ -118,7 +118,7 @@
           <h2>Theo dõi lịch hẹn của bạn</h2>
           <p class="booking-lead" id="bookingLookupHint">Đã hẹn xem phòng? Nhập mã tra cứu để xem thông tin lịch hẹn của bạn.</p>
           <form id="bookingLookupForm">
-            <div class="field"><label for="bookingLookupCode">Mã tra cứu lịch hẹn</label><input id="bookingLookupCode" name="maTraCuu" class="input" minlength="48" maxlength="48" pattern="[0-9a-fA-F]{48}" title="Mã tra cứu gồm đúng 48 ký tự hex (số 0-9, chữ a-f)." autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="bookingLookupHint" required /></div>
+            <div class="field"><label for="bookingLookupCode">Mã tra cứu lịch hẹn</label><input id="bookingLookupCode" name="maTraCuu" class="input" minlength="22" maxlength="48" pattern="[A-Za-z0-9_\-]{22}|[0-9a-fA-F]{48}" title="Mã mới gồm 22 ký tự, phân biệt chữ hoa/thường; mã cũ 48 ký tự vẫn dùng được." autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="bookingLookupHint" required /></div>
             <button type="submit" class="booking-pill booking-submit" id="bookingLookupSubmit">Tra cứu lịch</button>
             <p id="bookingLookupResult" class="booking-feedback booking-lookup-result" role="status" aria-atomic="true"></p>
           </form>
@@ -242,9 +242,9 @@
       let pendingUpdatedAt = "";
 
       lookupCode.addEventListener("input", () => {
-        const valid = /^[0-9a-fA-F]{48}$/.test(lookupCode.value.trim());
+        const valid = /^(?:[A-Za-z0-9_-]{22}|[0-9a-fA-F]{48})$/.test(lookupCode.value.trim());
         lookupCode.setAttribute("aria-invalid", String(!valid));
-        document.getElementById("bookingLookupResult").textContent = valid ? "" : "Mã tra cứu phải gồm đúng 48 ký tự hex (số 0-9, chữ a-f).";
+        document.getElementById("bookingLookupResult").textContent = valid ? "" : "Nhập mã 22 ký tự đúng chữ hoa/thường hoặc mã cũ 48 ký tự.";
       });
 
       function showBookingTab(index) {
@@ -494,8 +494,8 @@
         const result = document.getElementById("bookingLookupResult");
         const maTraCuu = lookupCode.value.trim();
         result.dataset.tone = "error";
-        if (!/^[0-9a-fA-F]{48}$/.test(maTraCuu)) {
-          result.textContent = "Mã tra cứu phải gồm đúng 48 ký tự hex (số 0-9, chữ a-f).";
+        if (!/^(?:[A-Za-z0-9_-]{22}|[0-9a-fA-F]{48})$/.test(maTraCuu)) {
+          result.textContent = "Nhập mã 22 ký tự đúng chữ hoa/thường hoặc mã cũ 48 ký tự.";
           lookupCode.setAttribute("aria-invalid", "true");
           lookupCode.focus();
           return;

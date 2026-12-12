@@ -340,6 +340,26 @@ test('Giảm chuyển động bỏ hiệu ứng nhưng vẫn mở/thu gọn đư
   assert.equal(p.animations.length, 0);
 });
 
+test('Tra cứu chấp nhận mã ngắn phân biệt hoa thường và mã cũ, chặn mã sai', async () => {
+  const p = await openPage([]), input = p.doc.getElementById('bookingLookupCode');
+  const valid = ['aBcDeFgHiJkLmNoPqRsT_w', 'ab'.repeat(24)];
+  const pattern = new RegExp('^(?:' + input.getAttribute('pattern') + ')$');
+  p.lookup = () => success({ soPhong: '103', tenKhu: 'Khu A', thoiGian: '2026-12-05T09:30', trangThai: 'ChoDuyet' });
+  for (const code of valid) {
+    assert.ok(pattern.test(code), 'HTML validation phải chấp nhận mã hợp lệ');
+    input.value = code; input.input();
+    assert.equal(input.getAttribute('aria-invalid'), 'false');
+    await p.elements.bookingLookupForm.submit({ preventDefault() {} });
+    assert.equal(p.lookups.at(-1).maTraCuu, code);
+  }
+  const count = p.lookups.length;
+  for (const code of ['', 'A'.repeat(21), 'A'.repeat(23), 'G'.repeat(48), 'aBcDeFgHiJkLmNoPqRsT/w']) {
+    assert.ok(!pattern.test(code)); input.value = code; input.input();
+    await p.elements.bookingLookupForm.submit({ preventDefault() {} });
+    assert.equal(p.lookups.length, count);
+    assert.equal(input.getAttribute('aria-invalid'), 'true');
+  }
+});
 const ids = e => e.bookPhong.options.map(o => o.value).filter(Boolean);
 
 test('Chỉ cho đặt phòng do máy chủ trả về', async () => {
