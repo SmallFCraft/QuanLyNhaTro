@@ -62,19 +62,21 @@ public sealed class DatLichService
             throw new BusinessRuleException("Phòng không còn trống để đặt lịch xem.");
         if (soNguoi < 1 || soNguoi > Convert.ToInt32(phong["so_nguoi_toi_da"]))
             throw new ValidationException("Số người phải từ 1 đến sức chứa phòng.");
-        var receipt = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+        var receipt = GenerateReceipt();
         var (datLichId, lichKiemTraId, mail) = await _repo.CreateBookingAsync(phongId, hoTen, soDienThoai, thoiGian, session?.TaiKhoanId, HashReceipt(receipt), email, soNguoi);
         if (mail is not null) _mail?.TryEnqueue(EmailTemplates.Received(mail, receipt));
         return new { id = lichKiemTraId, datLichId, lichId = lichKiemTraId, phongId, trangThai = "ChoDuyet", maTraCuu = receipt };
     }
 
+    private static string GenerateReceipt() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     private static string HashReceipt(string code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
 
     private static string Receipt(JsonElement data)
     {
         var code = AccountService.GetString(data, "maTraCuu")?.Trim();
-        if (code is null || code.Length != 48 || !code.All(Uri.IsHexDigit)) throw new NotFoundOrDeniedException();
-        return HashReceipt(code.ToUpperInvariant());
+        if (code is { Length: 48 } && code.All(Uri.IsHexDigit)) return HashReceipt(code.ToUpperInvariant());
+        if (code is { Length: 22 } && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return HashReceipt(code);
+        throw new NotFoundOrDeniedException();
     }
 
     private const string BookingSelect = @"SELECT d.id AS dat_lich_id, l.id AS lich_id, d.phong_id, p.so_phong, k.ten_khu_tro AS ten_khu,
