@@ -26,7 +26,7 @@ async function loadHistory() {
   const existing = window.AppTables.get(body);
   if (existing) return existing.reload();
   const handle = window.AppTables.rows(body, {
-    action: "LICH_SU_CU_TRU_LAY", topics: ["residence", "tenants", "contracts"], search: false,
+    action: "LICH_SU_CU_TRU_LAY", topics: ["residence", "tenants", "contracts"],
     keys: ["hoTen", "soPhong", "loaiBienDong", "thoiDiem", "", "ghiChu"],
     filters: historyFilters, row: historyRow
   });

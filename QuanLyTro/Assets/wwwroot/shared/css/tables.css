@@ -1,15 +1,26 @@
 div.dt-container { color: var(--text, var(--text-primary)); font: inherit; min-width: 0; }
 div.dt-container div.dt-layout-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; }
 div.dt-container div.dt-layout-cell { min-width: 0; }
-div.dt-container .dt-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-div.dt-container .dt-search input { width: min(280px, 100%); min-height: 38px; box-sizing: border-box; margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--surface, var(--bg-card)); color: inherit; font: inherit; }
+div.dt-container .dt-search { display: grid; align-content: end; gap: 4px; }
+div.dt-container .dt-search label { color: var(--text-muted, var(--muted)); font-size: 12px; }
+div.dt-container .dt-search input,
+div.dt-container .table-sorting .inp,
+div.dt-container .table-filters .inp,
+.table-toolbar .inp { width: min(240px, 100%); min-height: 38px; box-sizing: border-box; margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--surface, var(--bg-card)); color: inherit; font: inherit; }
+div.dt-container .table-sorting, div.dt-container .table-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+div.dt-container .table-sorting label, div.dt-container .table-filters label, .table-toolbar label { display: grid; gap: 4px; color: var(--text-muted, var(--muted)); font-size: 12px; }
+div.dt-container :is(.table-sorting, .table-filters) .inp { color: var(--text, var(--text-primary)); font-size: 13px; }
+.table-toolbar { align-items: end; gap: 12px; }
+.table-toolbar :is(input, select) { max-width: 100%; }
+div.dt-container .table-filters:empty { display: none; }
+div.dt-container .table-sorting select:disabled { opacity: .55; }
 div.dt-container .dt-info { color: var(--text-muted, var(--muted)); font-size: 13px; font-variant-numeric: tabular-nums; }
 div.dt-container .dt-paging, div.dt-container .dt-paging nav { display: flex; flex-wrap: wrap; gap: 4px; }
 div.dt-container .dt-paging .dt-paging-button { min-width: 36px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: transparent; color: inherit !important; font: inherit; cursor: pointer; }
 div.dt-container .dt-paging .dt-paging-button.current { background: var(--accent); border-color: var(--accent); color: var(--on-primary, #fff) !important; }
 div.dt-container .dt-paging .dt-paging-button:hover:not(.disabled) { background: var(--surface-hover, var(--bg-hover)); }
 div.dt-container .dt-paging .dt-paging-button.disabled { opacity: .45; cursor: default; }
-div.dt-container :is(button, input, th):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+div.dt-container :is(button, input, select, th):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 div.dt-container table.dataTable { margin: 0; width: 100% !important; border-collapse: collapse; }
 div.dt-container table.dataTable th { white-space: nowrap; }
 div.dt-container table.dataTable td { overflow-wrap: anywhere; }
@@ -18,5 +29,15 @@ div.dt-container table.dataTable td.num { font-variant-numeric: tabular-nums; }
 .table-update-status span:not(:empty) { margin-right: auto; }
 .table-update-status [hidden] { display: none; }
 div.dt-container div.dt-layout-row:not(.dt-layout-table) { padding: 0 12px; box-sizing: border-box; }
-@media (max-width: 768px) { div.dt-container div.dt-layout-row:not(.dt-layout-table) { display: flex; } div.dt-container div.dt-layout-row:not(.dt-layout-table) div.dt-layout-cell { display: flex; text-align: left; margin: 0; } div.dt-container div.dt-layout-row:not(.dt-layout-table) div.dt-layout-cell > * { margin: 0; } div.dt-container .dt-search { width: 100%; } div.dt-container div.dt-layout-row { align-items: stretch; } div.dt-container div.dt-layout-cell { width: 100%; } div.dt-container .dt-search input { flex: 1; min-width: 0; min-height: 44px; } div.dt-container .dt-paging .dt-paging-button { min-height: 44px; } }
+@media (max-width: 768px) {
+  div.dt-container div.dt-layout-row:not(.dt-layout-table) { display: flex; }
+  div.dt-container div.dt-layout-row:not(.dt-layout-table) div.dt-layout-cell { display: flex; text-align: left; margin: 0; }
+  div.dt-container div.dt-layout-row:not(.dt-layout-table) div.dt-layout-cell > * { margin: 0; }
+  div.dt-container .dt-search, div.dt-container .table-sorting, div.dt-container .table-filters { width: 100%; }
+  div.dt-container div.dt-layout-row { align-items: stretch; }
+  div.dt-container div.dt-layout-cell { width: 100%; }
+  div.dt-container .dt-search input, div.dt-container .table-sorting .inp, div.dt-container .table-filters .inp, .table-toolbar .inp { flex: 1; min-width: 0; min-height: 44px; }
+  div.dt-container .table-sorting label, div.dt-container .table-filters label { flex: 1; min-width: 120px; }
+  div.dt-container .dt-paging .dt-paging-button { min-height: 44px; }
+}
 @media print { .table-update-status, div.dt-layout-row:not(.dt-layout-table) { display: none !important; } }

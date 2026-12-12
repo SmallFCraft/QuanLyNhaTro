@@ -393,4 +393,27 @@ public sealed class TableQueryTests
         Assert.IsTrue(incidents.GetProperty("data")[0].GetProperty("taoLuc").GetString()!.EndsWith(":59"));
         Assert.AreEqual(3, incidents.GetProperty("summary").GetProperty("open").GetInt32());
     }
+    [TestMethod]
+    public async Task Isolated_IncidentsSortSeverityBeforeStatusForEveryRole()
+    {
+        await using var isolated = new IsolatedTestDb();
+        await isolated.InitializeAsync();
+        var db = isolated.Db;
+        await new SchemaInitializer(db).InitializeAsync();
+        var site = await db.ExecuteAsync("INSERT INTO khu_tro(ten_khu_tro,dia_chi) VALUES('A','A')");
+        var who = await db.ExecuteAsync("INSERT INTO tai_khoan(ten_dang_nhap,mat_khau_hash,ho_ten,vai_tro) VALUES('fixture','fixture','Fixture','KhachThue')");
+        var room = await db.ExecuteAsync("INSERT INTO phong(khu_tro_id,so_phong,gia_thue,so_nguoi_toi_da) VALUES(@site,'A1',100,2)", new { site });
+        foreach (var severity in new[] { "Thap", "TrungBinh", "Cao", "KhanCap" })
+            foreach (var status in new[] { "DaXuLy", "DangXuLy", "Moi" })
+                await db.ExecuteAsync("INSERT INTO su_co(phong_id,nguoi_bao_cao_id,muc_do,mo_ta,trang_thai) VALUES(@room,@who,@severity,'Fixture',@status)", new { room, who, severity, status });
+        var expected = new[] { "KhanCap:Moi", "KhanCap:DangXuLy", "KhanCap:DaXuLy", "Cao:Moi", "Cao:DangXuLy", "Cao:DaXuLy", "TrungBinh:Moi", "TrungBinh:DangXuLy", "TrungBinh:DaXuLy", "Thap:Moi", "Thap:DangXuLy", "Thap:DaXuLy" };
+        foreach (var role in new[] { VaiTroNguoiDung.ChuTro, VaiTroNguoiDung.QuanLy, VaiTroNguoiDung.LeTan, VaiTroNguoiDung.NhanVien, VaiTroNguoiDung.KhachThue })
+        {
+            var session = new SessionInfo(who, "fixture", role, role == VaiTroNguoiDung.QuanLy ? site : null, null, "fixture");
+            var result = Json(await new TableListService(db).ListAsync(ActionNames.SuCoLayTheoKhu, session, Json(new { table = true })));
+            var actual = result.GetProperty("data").EnumerateArray().Select(row => row.GetProperty("mucDo").GetString() + ":" + row.GetProperty("trangThai").GetString()).ToArray();
+            CollectionAssert.AreEqual(expected, actual, role.ToString());
+        }
+    }
+
 }

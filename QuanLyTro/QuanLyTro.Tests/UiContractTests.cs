@@ -72,6 +72,15 @@ public class UiContractTests
     }
 
     [TestMethod]
+    public void TenantIncidents_DefaultOrderPrioritizesUnresolvedSeverityAndNewerRows()
+    {
+        var service = File.ReadAllText(Path.Combine(FindWwwroot(), "..", "..", "QuanLyTro.Server", "Services", "TableListService.cs"));
+        StringAssert.Contains(service,
+            "order = \"FIELD(mucDo,'KhanCap','Cao','TrungBinh','Thap'),FIELD(trangThai,'Moi','DangXuLy','DaXuLy'),taoLuc DESC,id DESC\"",
+            "Sự cố phải ưu tiên mức độ trước trạng thái và thời gian cho mọi vai trò.");
+    }
+
+    [TestMethod]
     public void BridgeJs_UsesRequestId_OverWebView2()
     {
         var js = File.ReadAllText(Path.Combine(FindWwwroot(), "shared", "js", "bridge.js"));

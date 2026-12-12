@@ -27,6 +27,7 @@ for (const [file, render, exportName, prefix, columns] of [
     assert.ok(options, 'screen must mount the shared server-side adapter');
     assert.equal(requests.length, 0, 'screen must not fetch all residents');
     assert.equal(options.action, 'XUAT_HO_SO_TAM_TRU');
+    assert.equal(options.search === false, file === 'citizens', 'only citizens has an external search field');
     assert.equal(options.keys.length, columns);
     const filters = options.filters();
     assert.equal(filters.room, 'P101');

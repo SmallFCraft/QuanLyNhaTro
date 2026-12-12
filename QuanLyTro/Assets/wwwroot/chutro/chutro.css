@@ -581,8 +581,12 @@ body:has(> .screen-view) {
 #tab-tai_khoan .account-toolbar { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(140px, 180px) minmax(120px, 160px); gap: 14px; align-items: end; margin: 0 16px 8px; padding: 12px; background: var(--navy-soft); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 #tab-tai_khoan .account-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
 #tab-tai_khoan .account-field .inp { width: 100%; min-width: 0; min-height: 42px; font-size: 13px; font-weight: 400; }
-#tab-tai_khoan .account-staff-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+#tab-tai_khoan .account-staff-toolbar { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
 #tab-tai_khoan .account-card .btn { min-height: 42px; }
+#tab-tai_khoan .account-staff-toolbar .inp,
+#tab-tai_khoan .account-staff-toolbar .btn { height: 44px; min-height: 44px; }
+#tab-tai_khoan .account-staff-toolbar .icon-btn { width: 44px; padding: 0; }
+#tab-tai_khoan .account-staff-toolbar .action-icon + .action-icon { margin-left: 0 !important; }
 #tab-tai_khoan .account-sub { margin: 0 16px; }
 #tab-tai_khoan .account-sub + .account-sub { border-top: 1px solid var(--border); }
 #tab-tai_khoan .account-summary-sub { padding: 14px 4px; }
@@ -592,7 +596,7 @@ body:has(> .screen-view) {
 @media (max-width: 720px) {
   #tab-tai_khoan .account-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #tab-tai_khoan .account-search-field { grid-column: 1 / -1; }
-  #tab-tai_khoan .account-staff-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  #tab-tai_khoan .account-staff-toolbar { grid-template-columns: minmax(0, 1fr) auto auto; }
   #tab-tai_khoan .account-card-header { flex-wrap: wrap; }
   #tab-tai_khoan .account-card-header > .btn { width: 100%; margin-left: 0; }
 }

@@ -53,14 +53,56 @@
     let generation = 0, dirty = false, disposed = false, timer, api, loading = false;
     let restoreSelection = [], restoreScroll;
     const status = document.createElement('div');
-    status.className = 'table-update-status'; status.setAttribute('role', 'status');
+    status.className = 'table-update-status';
     const message = document.createElement('span');
+    message.setAttribute('role', 'status');
     const retry = document.createElement('button');
     retry.type = 'button'; retry.className = 'btn btn-secondary btn-sm'; retry.textContent = 'Thử lại'; retry.hidden = true;
     const reset = document.createElement('button');
-    reset.type = 'button'; reset.className = 'btn btn-secondary btn-sm'; reset.textContent = 'Thứ tự mặc định';
+    reset.type = 'button'; reset.className = 'btn btn-secondary btn-sm table-order-reset'; reset.textContent = 'Thứ tự mặc định';
     reset.addEventListener('click', () => api.order([]).page(0).draw());
-    status.append(message, retry, reset);
+    const sorting = document.createElement('div');
+    sorting.className = 'table-sorting';
+    const sortLabel = document.createElement('label');
+    sortLabel.textContent = 'Sắp xếp theo';
+    const sortColumn = document.createElement('select');
+    sortColumn.className = 'inp table-sort-column';
+    sortColumn.add(new Option('Thứ tự mặc định', ''));
+    options.columns.forEach((column, index) => {
+      if (column.orderable !== false && column.name)
+        sortColumn.add(new Option(table.tHead?.rows[0]?.cells[index]?.textContent.trim() || column.name, String(index)));
+    });
+    sortLabel.append(sortColumn);
+    const directionLabel = document.createElement('label');
+    directionLabel.textContent = 'Chiều sắp xếp';
+    const sortDirection = document.createElement('select');
+    sortDirection.className = 'inp table-sort-direction';
+    sortDirection.add(new Option('Tăng dần', 'asc'));
+    sortDirection.add(new Option('Giảm dần', 'desc'));
+    sortDirection.disabled = true;
+    directionLabel.append(sortDirection);
+    sorting.append(sortLabel, directionLabel, reset);
+    const applyOrder = () => api.order(sortColumn.value === '' ? [] : [[Number(sortColumn.value), sortDirection.value]]).page(0).draw();
+    sortColumn.addEventListener('change', applyOrder);
+    sortDirection.addEventListener('change', applyOrder);
+    const filters = document.createElement('div');
+    filters.className = 'table-filters';
+    const filterControls = options.filterControls || (options.action === 'DE_XUAT_LAY_TAT_CA' ? [
+      { key: 'trangThai', label: 'Trạng thái', options: [['Tất cả trạng thái', ''], ['Chờ duyệt', 'ChoDuyet'], ['Đã duyệt', 'DaDuyet'], ['Từ chối', 'TuChoi']] },
+      { key: 'loai', label: 'Loại đề xuất', options: [['Tất cả loại', ''], ['Sửa chữa lớn', 'SuaChuaLon'], ['Mua sắm', 'MuaSam'], ['Sửa giá', 'SuaGia'], ['Chấm dứt hợp đồng', 'ChamDutHopDong'], ['Khác', 'Khac']] }
+    ] : []);
+    filterControls.forEach(control => {
+      const label = document.createElement('label');
+      label.textContent = control.label;
+      const select = document.createElement('select');
+      select.className = `inp table-filter-${control.key}`;
+      select.setAttribute('aria-label', control.label);
+      (control.options || []).forEach(([text, value]) => select.add(new Option(text, value)));
+      select.addEventListener('change', () => { api.page(0); api.ajax.reload(); });
+      label.append(select);
+      filters.append(label);
+    });
+    status.append(message, retry, filters, sorting);
     const visible = () => !document.hidden && table.isConnected && !table.closest('[hidden]') && table.getClientRects().length > 0;
     const interacting = () => document.querySelector('#appModal.open, #modal-root .modal, details.lich-more[open]') ||
       /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
@@ -89,7 +131,8 @@
         const current = ++generation;
         loading = true;
         try {
-          const params = { ...query(request, options.columns.map(c => c.name || '')), ...(options.filters?.() || {}) };
+          const params = { ...query(request, options.columns.map(c => c.name || '')), ...(options.filters?.() || {}),
+            ...Object.fromEntries(filterControls.map((control, index) => [control.key, filters.querySelectorAll('select')[index].value])) };
           const result = await load(params);
           if (disposed || current !== generation || !result) return;
           if (!options.client) validate(result);
@@ -122,6 +165,12 @@
         if (restoreScroll?.node.isConnected) { restoreScroll.node.scrollTop = restoreScroll.top; restoreScroll.node.scrollLeft = restoreScroll.left; }
         options.onDraw?.(this.api());
       }
+    });
+    api.on('order.dt', () => {
+      const order = api.order()[0];
+      sortColumn.value = order ? String(order[0]) : '';
+      sortDirection.disabled = !order;
+      if (order) sortDirection.value = order[1];
     });
     retry.addEventListener('click', () => refresh(true));
     const change = event => {
@@ -177,6 +226,7 @@
     for (const selector of selectors) {
       const input = document.querySelector(selector);
       if (!input) continue;
+      input.closest('.toolbar')?.classList.add('table-toolbar');
       input.removeAttribute('oninput'); input.removeAttribute('onchange');
       input.addEventListener(input.matches('input:not([type=date]):not([type=month])') ? 'input' : 'change', () => {
         clearTimeout(timer); timer = setTimeout(handle.reload, 300);

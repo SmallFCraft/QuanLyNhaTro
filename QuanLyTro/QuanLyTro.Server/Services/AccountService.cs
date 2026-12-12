@@ -78,7 +78,7 @@ public sealed class AccountService
 
     private const string StaffWhere = @"
         FROM tai_khoan
-        WHERE vai_tro <> 'KhachThue' AND (@admin=1 OR vai_tro IN ('QuanLy','LeTan'))
+        WHERE vai_tro <> 'KhachThue' AND (@admin=1 OR vai_tro IN ('QuanLy','LeTan','NhanVien'))
           AND (@kw IS NULL OR ten_dang_nhap LIKE @kw ESCAPE '!' OR ho_ten LIKE @kw ESCAPE '!'
                OR FIND_IN_SET(vai_tro, @roles))";
 
@@ -91,7 +91,7 @@ public sealed class AccountService
         {
             var all = await _db.QueryAsync(
                 @"SELECT id, ten_dang_nhap, ho_ten, vai_tro, khu_tro_id, chuyen_mon, bi_khoa, ly_do_khoa
-                  FROM tai_khoan WHERE @admin=1 OR vai_tro IN ('QuanLy','LeTan') ORDER BY id", new { admin = session.VaiTro == VaiTroNguoiDung.Administrator ? 1 : 0 });
+                  FROM tai_khoan WHERE @admin=1 OR vai_tro IN ('QuanLy','LeTan','NhanVien') ORDER BY id", new { admin = session.VaiTro == VaiTroNguoiDung.Administrator ? 1 : 0 });
             return all.Select(AccountDto).ToArray();
         }
 
@@ -112,7 +112,7 @@ public sealed class AccountService
         var total = await _db.ScalarT<int>("SELECT COUNT(*)" + StaffWhere, new { kw, roles, admin = session.VaiTro == VaiTroNguoiDung.Administrator ? 1 : 0 });
         var unfilteredTotal = kw is null
             ? total
-            : await _db.ScalarT<int>("SELECT COUNT(*) FROM tai_khoan WHERE vai_tro <> 'KhachThue' AND (@admin=1 OR vai_tro IN ('QuanLy','LeTan'))", new { admin = session.VaiTro == VaiTroNguoiDung.Administrator ? 1 : 0 });
+            : await _db.ScalarT<int>("SELECT COUNT(*) FROM tai_khoan WHERE vai_tro <> 'KhachThue' AND (@admin=1 OR vai_tro IN ('QuanLy','LeTan','NhanVien'))", new { admin = session.VaiTro == VaiTroNguoiDung.Administrator ? 1 : 0 });
         var pages = Math.Max(1, (total + pageSize - 1) / pageSize);
         page = Math.Min(page, pages);
         var rows = await _db.QueryAsync(
@@ -504,7 +504,7 @@ public sealed class AccountService
     private static void RequireManagedRole(SessionInfo session, string role)
     {
         if (session.VaiTro == VaiTroNguoiDung.Administrator) return;
-        if (session.VaiTro != VaiTroNguoiDung.ChuTro || role is not ("QuanLy" or "LeTan"))
+        if (session.VaiTro != VaiTroNguoiDung.ChuTro || role is not ("QuanLy" or "LeTan" or "NhanVien"))
             throw new NotFoundOrDeniedException();
     }
 

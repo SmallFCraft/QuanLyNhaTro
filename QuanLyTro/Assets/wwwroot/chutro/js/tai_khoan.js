@@ -68,12 +68,12 @@ async function loadStaffPage() {
 
 function addStaffAccount() {
   openModal({
-    title: 'Tạo tài khoản quản lý / lễ tân',
+    title: 'Tạo tài khoản nhân sự',
     fields: [
       { name: 'tenDangNhap', label: 'Tên đăng nhập', required: true, maxlength: 50 },
       { name: 'hoTen', label: 'Họ tên', required: true, maxlength: 100 },
       { name: 'matKhau', label: 'Mật khẩu ban đầu', type: 'password', required: true, minlength: 6, maxlength: 200 },
-      { name: 'vaiTro', label: 'Vai trò', type: 'select', options: [{ value: 'QuanLy', label: 'Quản lý' }, { value: 'LeTan', label: 'Lễ tân / thu tiền' }] }
+      { name: 'vaiTro', label: 'Vai trò', type: 'select', options: [{ value: 'QuanLy', label: 'Quản lý' }, { value: 'LeTan', label: 'Lễ tân / thu tiền' }, { value: 'NhanVien', label: 'Nhân viên' }] }
     ],
     onSubmit: async values => {
       await window.bridge.call('TAI_KHOAN_TAO', values);
@@ -86,7 +86,7 @@ function addStaffAccount() {
 async function editAccount(id) {
   const a = _accounts.find(x => Number(x.id) === Number(id));
   if (!a) return;
-  const roleOptions = ['QuanLy','LeTan'].map(x => `<option value="${x}" ${a.vaiTro === x ? 'selected' : ''}>${ACCOUNT_ROLE_LABELS[x]}</option>`).join('');
+  const roleOptions = ['QuanLy','LeTan','NhanVien'].map(x => `<option value="${x}" ${a.vaiTro === x ? 'selected' : ''}>${ACCOUNT_ROLE_LABELS[x]}</option>`).join('');
   const siteOptions = `<option value="">Không gán</option>` + _sites.map(s => `<option value="${s.id}" ${a.khuTroId === s.id ? 'selected' : ''}>${escapeHtml(s.tenKhuTro)}</option>`).join('');
   const html = `<div class="field"><label for="acc-name">Tên hiển thị</label><input class="input" id="acc-name" value="${escapeHtml(a.hoTen)}" maxlength="100"></div>
     <div class="field"><label for="acc-role">Vai trò</label><select class="select" id="acc-role">${roleOptions}</select></div>

@@ -23,6 +23,7 @@ test('police history mounts SQL paging while CSV retains the same filters withou
   await ctx.loadHistory();
   assert.ok(options, 'mount the shared paged adapter');
   assert.equal(options.action, 'LICH_SU_CU_TRU_LAY');
+  assert.notEqual(options.search, false, 'history needs shared search because its external toolbar only has filters');
   assert.equal(options.keys.length, 6);
   assert.equal(calls.length, 0, 'no full-list request on screen load');
   const html = options.row({ hoTen: '<unsafe>', loaiBienDong: 'TraPhong', ngayBienDong: '2026-12-01' });

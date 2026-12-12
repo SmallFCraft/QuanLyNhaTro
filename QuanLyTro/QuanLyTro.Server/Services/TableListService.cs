@@ -73,7 +73,7 @@ public sealed class TableListService(Database db)
                     CASE t.vai_tro WHEN 'QuanLy' THEN 'Quản lý' WHEN 'LeTan' THEN 'Lễ tân' WHEN 'NhanVien' THEN 'Nhân viên'
                         WHEN 'CongAn' THEN 'Công an' WHEN 'ChuTro' THEN 'Chủ trọ' ELSE 'Quản trị viên' END AS tenVaiTro
                     FROM tai_khoan t LEFT JOIN khu_tro k ON k.id=t.khu_tro_id
-                    WHERE t.vai_tro<>'KhachThue' AND (@admin=1 OR t.vai_tro IN ('QuanLy','LeTan'))";
+                    WHERE t.vai_tro<>'KhachThue' AND (@admin=1 OR t.vai_tro IN ('QuanLy','LeTan','NhanVien'))";
                 search = ["tenDangNhap", "hoTen", "vaiTro", "tenVaiTro", "chuyenMon"]; sort = ["tenDangNhap", "hoTen", "vaiTro", "tenKhuTro", "chuyenMon", "biKhoa"];
                 filters["vaiTro"] = "vaiTro"; bools.Add("biKhoa"); order = "hoTen,id";
                 break;
@@ -115,7 +115,7 @@ public sealed class TableListService(Database db)
                     AND (@employee=0 OR sc.nguoi_bao_cao_id=@who OR EXISTS(SELECT 1 FROM lich_kiem_tra l WHERE l.phong_id=sc.phong_id AND l.nhan_vien_id=@who AND l.trang_thai IN ('DaDuyet','DangLam','HoanThanh')))";
                 search = ["moTa", "soPhong", "tenKhuTro", "tenNguoiBao", "ketQua"];
                 sort = ["soPhong", "tenKhuTro", "mucDo", "moTa", "tenNguoiBao", "taoLuc", "trangThai", "ketQua"];
-                order = "FIELD(mucDo,'KhanCap','Cao','TrungBinh','Thap'),taoLuc DESC,id DESC";
+                order = "FIELD(mucDo,'KhanCap','Cao','TrungBinh','Thap'),FIELD(trangThai,'Moi','DangXuLy','DaXuLy'),taoLuc DESC,id DESC";
                 filters["mucDo"] = "mucDo"; filters["trangThai"] = "trangThai"; filters["khuTroId"] = "khuTroId"; bools.Add("coTheXuLy");
                 break;
             case ActionNames.HopDongLayTatCa:

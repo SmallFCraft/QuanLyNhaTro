@@ -19,7 +19,7 @@ function renderResidence() {
   const existing = window.AppTables.get(body);
   if (existing) return existing.reload();
   const handle = window.AppTables.rows(body, {
-    action: 'XUAT_HO_SO_TAM_TRU', topics: ['residence', 'tenants', 'contracts'], search: false,
+    action: 'XUAT_HO_SO_TAM_TRU', topics: ['residence', 'tenants', 'contracts'],
     keys: ['hoTen', 'ngaySinh', 'cccd', 'queQuan', 'soPhong', 'ngayBatDauTamTru', 'daDangKyTamTru', 'soNguoiHopDong', 'trangThaiHopDong'], filters: residenceFilters, row: residenceRow,
     onData: result => renderPoliceKpis(result.summary)
   });

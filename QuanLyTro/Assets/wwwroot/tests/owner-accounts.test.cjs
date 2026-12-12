@@ -10,9 +10,10 @@ const ROLE_LABELS = { ChuTro: 'Chủ trọ', QuanLy: 'Quản lý', LeTan: 'Lễ 
 const staff = [
   { id: 1, vaiTro: 'ChuTro', hoTen: 'Chủ <A>', tenDangNhap: 'owner' },
   { id: 2, vaiTro: 'QuanLy', hoTen: 'Quản lý B', tenDangNhap: 'manager', khuTroId: 7 },
-  { id: 3, vaiTro: 'NhanVien', hoTen: 'Nhân viên C', tenDangNhap: 'staff' },
-  { id: 4, vaiTro: 'CongAn', hoTen: 'Công an D', tenDangNhap: 'police' },
-  { id: 5, vaiTro: 'KhachThue', hoTen: 'Khách thuê không lặp', tenDangNhap: 'tenant' },
+  { id: 3, vaiTro: 'NhanVien', hoTen: 'Nhân viên C', tenDangNhap: 'staff', chuyenMon: 'KyThuat' },
+  { id: 4, vaiTro: 'LeTan', hoTen: 'Lễ tân D', tenDangNhap: 'reception' },
+  { id: 5, vaiTro: 'CongAn', hoTen: 'Công an E', tenDangNhap: 'police' },
+  { id: 6, vaiTro: 'KhachThue', hoTen: 'Khách thuê không lặp', tenDangNhap: 'tenant' },
 ];
 
 // Máy chủ giả lập: loại Khách thuê, lọc từ khóa trên tên đăng nhập/họ tên/nhãn vai trò, rồi cắt trang.
@@ -48,13 +49,15 @@ test('Bảng Staff không lặp tài khoản khách thuê và tìm được nhã
   assert.equal(calls.find(c => c.action === 'TAI_KHOAN_LAY_TAT_CA').data.table, true);
   assert.doesNotMatch(els['account-body'].innerHTML, /Khách thuê không lặp/);
   assert.match(els['account-body'].innerHTML, /Chủ &lt;A&gt;/);
-  assert.match(els['account-body'].innerHTML, /Công an D/);
-  assert.equal(els['account-count'].textContent, '4');
+  assert.match(els['account-body'].innerHTML, /Công an E/);
+  assert.match(els['account-body'].innerHTML, /Lễ tân D/);
+  assert.equal(els['account-count'].textContent, '5');
   els['account-search'].value = 'quản lý';
   await ctx.loadStaffPage(); await new Promise(resolve => setImmediate(resolve)); // tìm kiếm chạy ở máy chủ theo nhãn vai trò
   assert.match(els['account-body'].innerHTML, /Quản lý B/);
+  assert.doesNotMatch(els['account-body'].innerHTML, /Lễ tân D/);
   assert.doesNotMatch(els['account-body'].innerHTML, /Nhân viên C/);
-  assert.equal(els['account-count'].textContent, '1/4');
+  assert.equal(els['account-count'].textContent, '1/5');
 });
 
 test('Mục đóng thì không dựng dòng; mở ra phân trang 25 dòng và chuyển trang được', async () => {
@@ -120,4 +123,21 @@ test('Màn hình tài khoản: Staff một khối, Người thuê một khối c
   assert.match(pane, /Staff/);
   assert.doesNotMatch(pane, /toolbar-note/, 'ghi chú mật khẩu đã nằm trong form thêm người thuê');
   assert.doesNotMatch(html, /src="js\/khach_thue\.js\?v=/);
+});
+
+test('Create form offers employee separately from reception', () => {
+  const { ctx } = screen();
+  let modal;
+  ctx.openModal = options => { modal = options; };
+  ctx.addStaffAccount();
+  assert.deepEqual(Array.from(modal.fields.find(f => f.name === 'vaiTro').options, o => o.value), ['QuanLy', 'LeTan', 'NhanVien']);
+});
+
+test('Edit form keeps the existing employee role selected', async () => {
+  const { ctx } = screen();
+  let html;
+  ctx.UIChrome.openModal = (_title, content) => { html = content; };
+  runInNewContext('_accounts = [{ id: 3, hoTen: "Employee", vaiTro: "NhanVien", chuyenMon: "KyThuat" }]', ctx);
+  await ctx.editAccount(3);
+  assert.match(html, /<option value="NhanVien" selected>/);
 });
