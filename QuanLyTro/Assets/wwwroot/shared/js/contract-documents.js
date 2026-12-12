@@ -118,7 +118,8 @@ Mẫu tham khảo cho thuê phòng ở, đối chiếu Phụ lục II trong bộ
     khachHoTen: 'Họ tên bên thuê', khachCccd: 'CCCD/hộ chiếu bên thuê', khachDiaChi: 'Nơi đăng ký cư trú bên thuê', khachDienThoai: 'Điện thoại bên thuê', soPhong: 'Phòng', diaChiPhong: 'Địa chỉ phòng', dienTich: 'Diện tích sử dụng (m²)', thietBi: 'Hiện trạng và thiết bị', soNguoi: 'Số người', giaThue: 'Giá thuê (đồng/tháng)', tienCoc: 'Tiền cọc (đồng)', ngayBatDau: 'Ngày bắt đầu', ngayKetThuc: 'Ngày kết thúc', ngayBanGiao: 'Ngày bàn giao', phiDichVu: 'Điện, nước, dịch vụ, thuế/phí đã bao gồm', hoanCoc: 'Điều kiện hoàn và khấu trừ tiền cọc', phuongThucThanhToan: 'Phương thức thanh toán', hanThanhToan: 'Hạn thanh toán', phatViPham: 'Thỏa thuận phạt vi phạm', chamDut: 'Điều kiện chấm dứt và báo trước', hieuLuc: 'Thời điểm hiệu lực', soBan: 'Số bản và bên lưu'
   };
   function field(key, value = '', locked = false) {
-    return `<label>${escape(labels[key] || key)}${locked ? ' (từ hồ sơ)' : ''}<input class="inp" name="${escape(key)}" value="${escape(value)}" maxlength="2000" ${locked ? 'readonly' : ''} required></label>`;
+    const type = ['ngayLap', 'ngayBatDau', 'ngayKetThuc', 'ngayBanGiao'].includes(key) ? 'date' : 'text';
+    return `<label>${escape(labels[key] || key)}${locked ? ' (từ hồ sơ)' : ''}<input class="inp" type="${type}" name="${escape(key)}" value="${escape(value)}" maxlength="2000" ${key === 'hanThanhToan' ? 'placeholder="Ví dụ: Ngày 05 hằng tháng"' : ''} ${locked ? 'readonly' : ''} required></label>`;
   }
   let opening = false;
   async function open() {
