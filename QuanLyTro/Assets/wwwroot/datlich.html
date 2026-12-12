@@ -64,6 +64,12 @@
           </div>
         </div>
         <div class="vacant-grid" id="publicVacantGrid" hidden></div>
+        <div class="booking-rooms-more">
+          <button type="button" class="booking-pill booking-pill-outline" id="toggleVacantRooms" aria-expanded="false" aria-controls="publicVacantGrid" hidden>
+            <span id="vacantRoomsToggleLabel">Xem tất cả</span>
+            <svg class="booking-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 5 6 6 6-6m-12 7 6 6 6-6" /></svg>
+          </button>
+        </div>
         <div class="booking-state" id="publicRoomState">
           <div role="status">
             <h3 id="roomStateTitle">Đang tải danh sách phòng…</h3>
@@ -169,6 +175,34 @@
   <script>
     (function () {
       const grid = document.getElementById("publicVacantGrid");
+      const roomsToggle = document.getElementById("toggleVacantRooms");
+      const roomsToggleLabel = document.getElementById("vacantRoomsToggleLabel");
+      let roomsExpanded = false;
+      let roomsAnimation = null;
+
+      function updateRoomVisibility() {
+        Array.from(grid.children).forEach((card, index) => { card.hidden = !roomsExpanded && index >= 8; });
+        roomsToggle.hidden = grid.children.length <= 8;
+        roomsToggle.setAttribute("aria-expanded", String(roomsExpanded));
+        roomsToggleLabel.textContent = roomsExpanded ? "Thu gọn" : "Xem tất cả";
+      }
+
+      roomsToggle.addEventListener("click", function () {
+        const fromHeight = grid.getBoundingClientRect().height;
+        roomsAnimation?.cancel();
+        roomsExpanded = !roomsExpanded;
+        updateRoomVisibility();
+        const toHeight = grid.getBoundingClientRect().height;
+        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches && grid.animate) {
+          roomsAnimation = grid.animate([{ height: fromHeight + "px" }, { height: toHeight + "px" }], {
+            duration: roomsExpanded ? 360 : 240, easing: "cubic-bezier(.16, 1, .3, 1)"
+          });
+          roomsAnimation.onfinish = function () {
+            if (!roomsExpanded) roomsToggle.scrollIntoView({ block: "nearest", behavior: "instant" });
+          };
+        }
+        if (!roomsExpanded) roomsToggle.scrollIntoView({ block: "nearest", behavior: "instant" });
+      });
       const state = document.getElementById("publicRoomState");
       const stateTitle = document.getElementById("roomStateTitle");
       const stateMessage = document.getElementById("roomStateMessage");
@@ -290,6 +324,8 @@
             '<p class="booking-room-price tabular">' + esc(price) + '</p>' +
             '<button type="button" class="booking-pill booking-pill-outline" aria-label="Đặt lịch xem ' + esc(roomLabel) + '" data-pick-room="' + room.phongId + '">Đặt lịch xem</button></article>';
         }).join("");
+        roomsAnimation?.cancel();
+        updateRoomVisibility();
         if (selected && !selectionLost) select.value = selected;
         updateOccupancyLimit();
         grid.hidden = !ready;
@@ -304,6 +340,7 @@
         // Let focus settle before replacing controls or hiding their container.
         const active = document.activeElement;
         if (pendingRooms === null || active === select || grid.contains(active) ||
+            (active === roomsToggle && pendingRooms.length <= 8) ||
             (pendingRooms.length && state.contains(active)) ||
             (!pendingRooms.length && fields.contains(active))) return;
         const rooms = pendingRooms;

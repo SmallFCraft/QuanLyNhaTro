@@ -12,8 +12,8 @@ const other = { ...room, phongId: 12, soPhong: '106' };
 const success = data => ({ success: true, data });
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-async function openPage(initial) {
-  const elements = {}, listeners = {}, timers = [], bookings = [];
+async function openPage(initial, reducedMotion = false) {
+  const elements = {}, listeners = {}, timers = [], bookings = [], animations = [];
   const doc = {
     addEventListener: (type, handler) => { listeners[type] = handler; }, querySelector: () => null,
     getElementById(id) {
@@ -22,9 +22,21 @@ async function openPage(initial) {
       const attributes = Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
       return elements[id] = {
         id, value: '', textContent: '', dataset: {}, disabled: false, hidden: /\bhidden(?:\s|>)/.test(tag),
-        tagName: id === 'bookPhong' ? 'SELECT' : 'DIV',
+        tagName: id === 'bookPhong' ? 'SELECT' : 'DIV', children: [],
+        get innerHTML() { return this._html || ''; },
+        set innerHTML(value) {
+          this._html = value;
+          this.children = [...value.matchAll(/<article\b[^>]*>/g)].map(() => ({ hidden: false }));
+        },
         contains(el) { return el === this; },
+        getBoundingClientRect() { return { height: this.children.filter(card => !card.hidden).length * 100 }; },
+        animate(keyframes, options) {
+          const animation = { keyframes, options, cancelled: false, onfinish: null, cancel() { this.cancelled = true; } };
+          animations.push(animation);
+          return animation;
+        },
         before() {}, closest() { return { append() {} }; },
+        click() {},
         addEventListener(type, handler) { this[type] = handler; },
         setAttribute(name, value) { attributes[name] = String(value); },
         getAttribute(name) { return attributes[name] ?? null; },
@@ -39,10 +51,10 @@ async function openPage(initial) {
   doc.getElementById('bookSdt');
   doc.getElementById('bookEmail').value = 'guest@example.com';
   doc.getElementById('bookSoNguoi').value = '2';
-  const page = { read: () => success(initial), book: () => success({}), lookup: () => success({}), lookups: [], loads: 0, elements, doc, listeners, timers, bookings };
+  const page = { read: () => success(initial), book: () => success({}), lookup: () => success({}), lookups: [], loads: 0, elements, doc, listeners, timers, bookings, animations };
   const ctx = { document: doc, requestAnimationFrame: setImmediate, setInterval: (tick, ms) => timers.push({ tick, ms }),
     Option: class { constructor(text, value) { this.text = text; this.value = String(value); } },
-    window: { QuanLyTroBridge: { async invoke(action, payload) {
+    window: { matchMedia: () => ({ matches: reducedMotion }), QuanLyTroBridge: { async invoke(action, payload) {
       if (action === 'PHONG_LAY_TRONG_PUBLIC') { page.loads++; return page.read(); }
       if (action === 'DAT_LICH_TRA_CUU') { page.lookups.push({ ...payload }); return page.lookup(payload); }
       assert.equal(action, 'KHACH_THUE_DAT_LICH'); bookings.push({ ...payload }); return page.book(payload);
@@ -215,6 +227,117 @@ test('Tra cứu dùng được khi hết phòng, chặn mã trắng và gửi l�
   await e.bookingLookupForm.submit({ preventDefault() {} });
   assert.match(e.bookingLookupResult.textContent, /Lịch đã duyệt/);
   assert.equal(e.bookingFields.disabled, true, 'Tra cứu không phụ thuộc phòng đang trống');
+});
+
+test('Thu gọn danh sách còn 8 phòng và mở lại được toàn bộ phòng', async () => {
+  const rooms = Array.from({ length: 9 }, (_, index) => ({ ...room, phongId: index + 1, soPhong: String(100 + index) }));
+  const p = await openPage(rooms), e = p.elements;
+  const toggle = p.doc.getElementById('toggleVacantRooms');
+  const label = p.doc.getElementById('vacantRoomsToggleLabel');
+  const visibleCards = () => e.publicVacantGrid.children.filter(card => !card.hidden).length;
+  const options = e.bookPhong.options;
+  e.bookPhong.value = '9';
+  e.bookHoTen.value = 'Tên đang nhập';
+
+  assert.equal(visibleCards(), 8);
+  assert.equal(e.bookPhong.options.length, 10, 'Form vẫn chọn được tất cả phòng trống');
+  assert.equal(toggle.hidden, false);
+  assert.equal(toggle.getAttribute('aria-controls'), 'publicVacantGrid');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(label.textContent, 'Xem tất cả');
+
+  toggle.focus();
+  toggle.click();
+  assert.equal(visibleCards(), 9);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.match(label.textContent, /Thu gọn/);
+
+  toggle.click();
+  assert.equal(visibleCards(), 8);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(p.doc.activeElement, toggle);
+  assert.equal(e.bookPhong.options, options, 'Bấm mở/thu gọn không dựng lại form');
+  assert.equal(e.bookPhong.value, '9');
+  assert.equal(e.bookHoTen.value, 'Tên đang nhập');
+  assert.ok(toggle.scrolled, 'Thu gọn vẫn giữ nút trong vùng nhìn thấy');
+});
+
+test('Không hiện nút mở rộng khi có tối đa 8 phòng', async () => {
+  for (const count of [0, 1, 8]) {
+    const rooms = Array.from({ length: count }, (_, index) => ({ ...room, phongId: index + 1, soPhong: String(100 + index) }));
+    const p = await openPage(rooms);
+    assert.equal(p.doc.getElementById('toggleVacantRooms').hidden, true);
+    assert.equal(p.elements.publicVacantGrid.children.filter(card => !card.hidden).length, count);
+  }
+});
+
+test('Làm mới giữ trạng thái mở/thu gọn và không làm mất focus nút khi còn 8 phòng', async () => {
+  const rooms = Array.from({ length: 22 }, (_, index) => ({ ...room, phongId: index + 1, soPhong: String(100 + index) }));
+  const p = await openPage(rooms), e = p.elements;
+  const toggle = p.doc.getElementById('toggleVacantRooms');
+  const visibleCards = () => e.publicVacantGrid.children.filter(card => !card.hidden).length;
+  assert.equal(visibleCards(), 8);
+
+  toggle.click();
+  p.read = () => success(rooms.slice(0, 9));
+  await p.timers[0].tick();
+  assert.equal(visibleCards(), 9);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+
+  toggle.click();
+  p.read = () => success(rooms);
+  await p.timers[0].tick();
+  assert.equal(visibleCards(), 8);
+  assert.equal(e.vacantRoomsToggleLabel.textContent, 'Xem tất cả');
+
+  toggle.click();
+  toggle.focus();
+  p.read = () => success(rooms.slice(0, 8));
+  await p.timers[0].tick();
+  assert.equal(toggle.hidden, false, 'Không ẩn nút đang có focus');
+  p.doc.activeElement = null;
+  p.listeners.focusout(); await settle();
+  assert.equal(toggle.hidden, true);
+  assert.equal(visibleCards(), 8);
+
+  p.read = () => success(rooms);
+  await p.timers[0].tick();
+  assert.equal(toggle.hidden, false);
+  assert.equal(visibleCards(), 22, 'Trạng thái mở được giữ khi số phòng thay đổi');
+});
+
+test('Mở danh sách đẩy nội dung xuống và hủy hiệu ứng cũ khi bấm liên tục', async () => {
+  const rooms = Array.from({ length: 22 }, (_, index) => ({ ...room, phongId: index + 1, soPhong: String(100 + index) }));
+  const p = await openPage(rooms);
+  const toggle = p.doc.getElementById('toggleVacantRooms');
+  assert.equal(p.animations.length, 0, 'Không chạy hiệu ứng khi cập nhật nền');
+  toggle.click();
+  assert.equal(p.animations.length, 1);
+  const opening = p.animations[0];
+  assert.equal(opening.keyframes[0].height, '800px');
+  assert.equal(opening.keyframes[1].height, '2200px');
+  assert.ok(opening.options.duration > 0);
+  toggle.click();
+  assert.equal(opening.cancelled, true);
+  assert.equal(p.animations.length, 2);
+  assert.equal(p.animations[1].keyframes[1].height, '800px');
+  toggle.scrolled = false;
+  assert.equal(typeof p.animations[1].onfinish, 'function');
+  p.animations[1].onfinish();
+  assert.ok(toggle.scrolled, 'Kết thúc thu gọn phải đưa nút về vùng nhìn thấy');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(p.elements.publicVacantGrid.children.filter(card => !card.hidden).length, 8);
+});
+
+test('Giảm chuyển động bỏ hiệu ứng nhưng vẫn mở/thu gọn được', async () => {
+  const rooms = Array.from({ length: 9 }, (_, index) => ({ ...room, phongId: index + 1, soPhong: String(100 + index) }));
+  const p = await openPage(rooms, true);
+  const toggle = p.doc.getElementById('toggleVacantRooms');
+  toggle.click();
+  assert.equal(p.elements.publicVacantGrid.children.filter(card => !card.hidden).length, 9);
+  toggle.click();
+  assert.equal(p.elements.publicVacantGrid.children.filter(card => !card.hidden).length, 8);
+  assert.equal(p.animations.length, 0);
 });
 
 const ids = e => e.bookPhong.options.map(o => o.value).filter(Boolean);
