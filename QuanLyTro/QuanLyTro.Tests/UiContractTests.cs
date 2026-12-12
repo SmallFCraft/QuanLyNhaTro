@@ -60,6 +60,18 @@ public class UiContractTests
     }
 
     [TestMethod]
+    public void Client_UsesExplicitBrowserProfileAndHandlesStartupFailure()
+    {
+        var host = File.ReadAllText(Path.Combine(FindWwwroot(), "..", "..", "QuanLyTro.Client", "Form1.cs"));
+        StringAssert.Contains(host, "UserDataFolder = userData");
+        StringAssert.Contains(host, @"E:\Apps\Browsers\QuanLyTro\ClientWebView2");
+        StringAssert.Matches(host, new Regex(@"Load \+= async[\s\S]*?try[\s\S]*?await InitAsync\(\)[\s\S]*?catch \(Exception ex\)[\s\S]*?MessageBox.Show"));
+        StringAssert.Contains(host, "ex.HResult:X8");
+        StringAssert.Contains(host, "FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose");
+        StringAssert.Contains(host, "renderer.EnsureCoreWebView2Async(_web.CoreWebView2.Environment)");
+    }
+
+    [TestMethod]
     public void BridgeJs_UsesRequestId_OverWebView2()
     {
         var js = File.ReadAllText(Path.Combine(FindWwwroot(), "shared", "js", "bridge.js"));

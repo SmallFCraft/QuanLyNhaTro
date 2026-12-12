@@ -47,15 +47,40 @@ public sealed partial class Form1 : Form
             catch (InvalidOperationException) { }
         };
         FormClosed += (_, _) => _transport.Dispose();
-        Load += async (_, _) => await InitAsync();
+        Load += async (_, _) =>
+        {
+            try { await InitAsync(); }
+            catch (Exception ex)
+            {
+                if (IsDisposed || Disposing) return;
+                MessageBox.Show(this,
+                    $"Không thể khởi tạo giao diện WebView2 (0x{ex.HResult:X8}). Vui lòng đóng các cửa sổ ứng dụng rồi mở lại. Nếu vẫn lỗi, kiểm tra Microsoft Edge WebView2 Runtime và quyền ghi thư mục dữ liệu trình duyệt.",
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+            }
+        };
     }
 
     private async Task InitAsync()
     {
-        var userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuanLyTro", "WebView2");
-        Directory.CreateDirectory(userData);
-        _web.CreationProperties = new Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties { Language = "vi-VN" };
+        var userData = @"E:\Apps\Browsers\QuanLyTro\ClientWebView2";
+        try
+        {
+            Directory.CreateDirectory(userData);
+            using var probe = new FileStream(Path.Combine(userData, Path.GetRandomFileName()),
+                FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuanLyTro", "WebView2");
+            Directory.CreateDirectory(userData);
+        }
+        _web.CreationProperties = new Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties
+        {
+            Language = "vi-VN", UserDataFolder = userData
+        };
         await _web.EnsureCoreWebView2Async();
+        if (IsDisposed || Disposing) return;
 
         var wwwroot = FindWwwroot();
         // WebView2 ở đây chỉ là khung hiển thị giao diện: dòng dưới ánh xạ tên
