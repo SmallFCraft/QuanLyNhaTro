@@ -98,7 +98,20 @@ public sealed partial class Form1 : Form
             if (!e.Uri.StartsWith("https://app.quanlytro.local", StringComparison.OrdinalIgnoreCase))
                 e.Cancel = true;
         };
-        _web.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
+        _web.CoreWebView2.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            if (!ExternalLinkPolicy.CanOpen(e.Uri, e.IsUserInitiated)) return;
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true });
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                MessageBox.Show(this, "Không mở được liên kết trong trình duyệt mặc định.",
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        };
 
         _web.CoreWebView2.WebMessageReceived += OnWebMessage;
         _web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;

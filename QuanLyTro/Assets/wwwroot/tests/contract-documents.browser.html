@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi-VN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contract workspace checks</title>
+<link rel="stylesheet" href="../shared/css/tokens.css">
+<link rel="stylesheet" href="../shared/css/base.css?v=25">
+<link rel="stylesheet" href="../shared/css/contract-documents.css?v=3">
+<script src="../shared/js/date-format.js?v=1" defer></script>
+</head>
+<body>
+<section class="screen-view"><h1>Kiểm thử tài liệu hợp đồng — dữ liệu cô lập</h1><p id="result" role="status">Đang chạy…</p><button id="start">Mở tài liệu</button></section>
+<script src="../shared/js/ui.js"></script>
+<script>
+const template = id => ({id,ten:'Mẫu kiểm thử '+id,phienBan:id,noiDung:'Bên cho thuê: {{chuTroHoTen}}\nPhòng: {{soPhong}}\nThỏa thuận: {{thietBi}}',thongTinChuTro:{chuTroHoTen:'Bên cho thuê kiểm thử'}});
+let confirmCount=0, allowDiscard=false;
+window.confirm=()=>{confirmCount++;return allowDiscard;};
+window.bridge={call:async(action)=>{
+  switch(action){
+    case 'PHAN_QUYEN_CUA_TOI':return {vaiTro:'ChuTro'};
+    case 'KHU_TRO_LAY_TAT_CA':return [{id:1,tenKhuTro:'Khu A'},{id:2,tenKhuTro:'Khu B'}];
+    case 'HOP_DONG_MAU_LAY':return [template(2),template(1)];
+    case 'HOP_DONG_LAY_TAT_CA':return [{id:1,soPhong:'P101'},{id:2,soPhong:'P102'}];
+    case 'HOP_DONG_TAI_LIEU_LAY':return [{id:1,phienBan:1,ngayTao:'12/12/2026',noiDung:'Nội dung kiểm thử',tep:[]}];
+    case 'HOP_DONG_TAI_LIEU_DU_LIEU':return {khuTroId:1,duLieu:{soPhong:'P101'}};
+    default:throw Error('Không hỗ trợ thao tác ghi: '+action);
+  }
+}};
+</script>
+<script src="../shared/js/contract-documents.js"></script>
+<script>
+const $=selector=>document.querySelector(selector);
+const assert=(value,message)=>{if(!value)throw Error(message);};
+const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setTimeout(resolve,0));};
+async function choose(selector,value){const el=$(selector);el.focus();el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));await settle();}
+function type(selector,value){const el=$(selector);el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));}
+async function checks(){
+  const checkLayout=()=>{const modal=$('.contract-doc-modal');assert(modal.scrollWidth<=modal.clientWidth+1,'Modal tràn ngang');const layout=$('.cd-editor-layout');assert(getComputedStyle(layout).gridTemplateColumns.split(' ').length===(innerWidth<=850?1:2),'Sai số cột');assert(layout.firstElementChild.tagName!=='ASIDE','Form phải đứng trước xem trước');};
+  await ContractDocuments.open();await choose('[data-site]','1');checkLayout();
+  assert($('[data-mode="templates"]').getAttribute('aria-pressed')==='true','Mục mẫu chưa được đánh dấu');
+  type('[name=chuTroHoTen]','Bản nháp kiểm thử');
+  assert($('[data-template-preview]').textContent.includes('Bản nháp kiểm thử'),'Xem trước không cập nhật');
+  await choose('[data-site]','2');
+  assert($('[data-site]').value==='1'&&$('[name=chuTroHoTen]').value==='Bản nháp kiểm thử','Đổi khu làm mất bản nháp khi hủy');
+  await choose('[data-history-template]','1');
+  assert($('[data-history-template]').value==='2'&&$('[name=chuTroHoTen]').value==='Bản nháp kiểm thử','Đổi phiên bản làm mất bản nháp khi hủy');
+  $('[data-close]').click();assert($('.contract-doc-modal'),'Đóng làm mất bản nháp khi hủy');
+  allowDiscard=true;$('[data-mode="documents"]').click();await settle();await choose('[data-contract]','1');
+  $('[data-compose-new]').click();await settle();checkLayout();
+  type('[name=thietBi]','Nội dung chưa lưu');allowDiscard=false;
+  await choose('[data-contract]','2');assert($('[data-contract]').value==='1'&&$('[name=thietBi]').value==='Nội dung chưa lưu','Đổi hợp đồng làm mất bản nháp');
+  await choose('[data-template]','1');assert($('[data-template]').value==='2'&&$('[name=thietBi]').value==='Nội dung chưa lưu','Đổi mẫu làm mất bản nháp');
+  $('[data-compose-new]').click();await settle();assert($('[name=thietBi]').value==='Nội dung chưa lưu','Lập lại làm mất bản nháp');
+  assert(confirmCount>=6,'Thiếu xác nhận bỏ bản nháp');
+  allowDiscard=true;$('[data-close]').click();
+  $('#result').textContent='PASS — bố cục, xem trước, chuyển khu/mẫu/hợp đồng và giữ bản nháp ('+innerWidth+'px)';
+  $('#result').dataset.passed='true';
+}
+$('#start').onclick=()=>ContractDocuments.open();
+checks().catch(error=>{$('#result').textContent='FAIL — '+error.message;$('#result').dataset.passed='false';console.error(error);});
+</script>
+</body>
+</html>
