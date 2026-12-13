@@ -319,6 +319,39 @@ public sealed class TableQueryTests
     }
 
     [TestMethod]
+    public async Task Isolated_ResidenceUsesRepresentativeAndRoomId()
+    {
+        await using var isolated = new IsolatedTestDb();
+        await isolated.InitializeAsync();
+        var db = isolated.Db;
+        await new SchemaInitializer(db).InitializeAsync();
+        var siteA = await db.ExecuteAsync("INSERT INTO khu_tro(ten_khu_tro,dia_chi) VALUES('A','A')");
+        var siteB = await db.ExecuteAsync("INSERT INTO khu_tro(ten_khu_tro,dia_chi) VALUES('B','B')");
+        var roomA = await db.ExecuteAsync("INSERT INTO phong(khu_tro_id,so_phong,gia_thue,so_nguoi_toi_da) VALUES(@site,'101',100,2)", new { site = siteA });
+        var roomB = await db.ExecuteAsync("INSERT INTO phong(khu_tro_id,so_phong,gia_thue,so_nguoi_toi_da) VALUES(@site,'101',100,2)", new { site = siteB });
+        var people = new List<int>();
+        foreach (var (name, room) in new[] { ("Representative", roomA), ("Co-resident", roomA), ("Other site", roomB) })
+        {
+            var id = await db.ExecuteAsync("INSERT INTO tai_khoan(ten_dang_nhap,mat_khau_hash,ho_ten,vai_tro) VALUES(@login,'fixture',@name,'KhachThue')", new { login = name.Replace(" ", "").ToLowerInvariant(), name });
+            people.Add(id);
+            await db.ExecuteAsync("INSERT INTO ho_so_khach_thue(tai_khoan_id,cccd,ngay_sinh,so_dien_thoai,que_quan,phong_id,da_dang_ky_tam_tru) VALUES(@id,@cccd,'1990-01-01','0123456789','A',@room,0)", new { id, cccd = id.ToString("D12"), room });
+        }
+        await db.ExecuteAsync("INSERT INTO hop_dong(phong_id,nguoi_dai_dien_id,ngay_bat_dau,ngay_ket_thuc,gia_thue,tien_coc,trang_thai,so_nguoi) VALUES(@room,@representative,'2026-01-01','2027-01-01',100,0,'HieuLuc',2)", new { room = roomA, representative = people[0] });
+        var police = new SessionInfo(people[0], "fixture", VaiTroNguoiDung.CongAn, null, null, "fixture");
+        var service = new TableListService(db);
+
+        var all = Json(await service.ListAsync(ActionNames.XuatHoSoTamTru, police, Json(new { })));
+        var rows = all.GetProperty("data").EnumerateArray().ToArray();
+        Assert.AreEqual(3, rows.Length);
+        Assert.IsTrue(rows.Single(row => row.GetProperty("taiKhoanId").GetInt32() == people[0]).GetProperty("laNguoiDaiDien").GetBoolean());
+        Assert.IsFalse(rows.Single(row => row.GetProperty("taiKhoanId").GetInt32() == people[1]).GetProperty("laNguoiDaiDien").GetBoolean());
+
+        var roomOnly = Json(await service.ListAsync(ActionNames.XuatHoSoTamTru, police, Json(new { phongId = roomA })));
+        Assert.AreEqual(2, roomOnly.GetProperty("recordsFiltered").GetInt32());
+        Assert.IsTrue(roomOnly.GetProperty("data").EnumerateArray().All(row => row.GetProperty("phongId").GetInt32() == roomA));
+    }
+
+    [TestMethod]
     public async Task Isolated_ResidencePagingMatchesLegacyAppendixParsing()
     {
         await using var isolated = new IsolatedTestDb();

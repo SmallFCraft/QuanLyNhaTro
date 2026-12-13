@@ -4,6 +4,27 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 
+test('police filters distinguish rooms with the same number in different sites', async () => {
+  for (const [file, render, prefix] of [['citizens', 'renderCitizens', 'p'], ['residence', 'renderResidence', 'p-res']]) {
+    let options;
+    const fields = { [`${prefix}-room-filter`]: { value: '12' }, [`${prefix}-status-filter`]: { value: 'all' } };
+    const records = [{ phongId: 11, soPhong: '101', hoTen: 'Site A' }, { phongId: 12, soPhong: '101', hoTen: 'Site B' }];
+    const captured = {};
+    const ctx = { document: { getElementById: id => fields[id], querySelector: () => ({}),
+      createElement: () => ({ click() {} }), body: { appendChild() {}, removeChild() {} } },
+      window: { AppTables: { get: () => null, bind() {}, rows: (_, config) => { options = config; return {}; } },
+        bridge: { call: async () => records } },
+      renderPoliceKpis() {}, policeContractLabel: () => '', fmtDateOnly: () => '', esc: String,
+      Blob: class { constructor(parts) { captured.csv = parts.join(''); } }, URL: { createObjectURL: () => '', revokeObjectURL() {} }, toast() {}, alertDialog() {} };
+    runInNewContext(readFileSync(join(__dirname, `../congan/js/${file}.js`), 'utf8'), ctx);
+    ctx[render]();
+    assert.equal(options.filters().phongId, 12);
+    await ctx[file === 'citizens' ? 'exportCitizens' : 'exportResidence']();
+    assert.match(captured.csv, /Site B/);
+    assert.doesNotMatch(captured.csv, /Site A/);
+  }
+});
+
 for (const [file, render, exportName, prefix, columns] of [
   ['citizens', 'renderCitizens', 'exportCitizens', 'p', 8],
   ['residence', 'renderResidence', 'exportResidence', 'p-res', 9],

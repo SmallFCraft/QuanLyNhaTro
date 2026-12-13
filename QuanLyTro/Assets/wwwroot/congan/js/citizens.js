@@ -7,7 +7,7 @@ function filterCitizens(rows) {
   const room = document.getElementById('p-room-filter')?.value || '';
   const status = document.getElementById('p-status-filter')?.value || '';
   return (rows || []).filter(t => {
-    if (room && String(t.soPhong ?? '') !== room) return false;
+    if (room && String(/^\d+$/.test(room) ? t.phongId ?? '' : t.soPhong ?? '') !== room) return false;
     if (status === 'registered' && !t.daDangKyTamTru) return false;
     if (status === 'unregistered' && t.daDangKyTamTru) return false;
     if (!q) return true;
@@ -19,7 +19,8 @@ function filterCitizens(rows) {
 
 function citizensFilters() {
   const status = document.getElementById('p-status-filter')?.value || '';
-  return { room: document.getElementById('p-room-filter')?.value || '',
+  const room = document.getElementById('p-room-filter')?.value || '';
+  return { ...(/^\d+$/.test(room) ? { phongId: Number(room) } : { room }),
     tamTru: status === 'registered' ? true : status === 'unregistered' ? false : null, search: searchKey() };
 }
 

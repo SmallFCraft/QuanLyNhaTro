@@ -95,8 +95,7 @@ function syncRoomDropdowns() {
   const opts = [
     '<option value="">Tất cả phòng</option>',
     ...phong.map(r => {
-      const residents = r.soNguoiHienTai ?? 0;
-      return `<option value="${esc(r.soPhong)}">${esc(r.soPhong)} (${residents}/${r.soNguoiToiDa})</option>`;
+      return `<option value="${esc(r.id)}">${esc(r.tenKhuTro || 'Khu ' + r.khuTroId)} · ${esc(r.soPhong)}</option>`;
     })
   ].join('');
   for (const id of ['p-room-filter', 'p-res-room-filter', 'p-hist-room']) {

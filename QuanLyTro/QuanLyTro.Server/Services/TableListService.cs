@@ -188,7 +188,7 @@ public sealed class TableListService(Database db)
                 sql = ResidenceSql;
                 search = ["hoTen", "cccd", "soDienThoai", "soPhong", "queQuan"];
                 sort = ["hoTen", "ngaySinh", "cccd", "queQuan", "soPhong", "daDangKyTamTru", "soNguoiHopDong", "trangThaiHopDong", "ngayBatDauTamTru"];
-                filters["tamTru"] = "daDangKyTamTru"; filters["room"] = "soPhong";
+                filters["tamTru"] = "daDangKyTamTru"; filters["room"] = "soPhong"; filters["phongId"] = "phongId";
                 bools.UnionWith(["daDangKyTamTru", "laNguoiDaiDien"]); order = "soPhong,hoTen,id";
                 break;
             default: throw new NotFoundOrDeniedException();
@@ -288,13 +288,13 @@ public sealed class TableListService(Database db)
     }
 
     private const string ResidenceSql = @"SELECT t.id,t.id AS taiKhoanId,t.ho_ten AS hoTen,hs.cccd,DATE_FORMAT(hs.ngay_sinh,'%Y-%m-%d') AS ngaySinh,
-        hs.so_dien_thoai AS soDienThoai,hs.que_quan AS queQuan,p.so_phong AS soPhong,k.ten_khu_tro AS tenKhu,
-        hs.da_dang_ky_tam_tru AS daDangKyTamTru,h.trang_thai AS trangThaiHopDong,h.so_nguoi AS soNguoiHopDong,1 AS laNguoiDaiDien,
+        hs.so_dien_thoai AS soDienThoai,hs.que_quan AS queQuan,p.so_phong AS soPhong,k.ten_khu_tro AS tenKhu,p.id AS phongId,
+        hs.da_dang_ky_tam_tru AS daDangKyTamTru,h.trang_thai AS trangThaiHopDong,h.so_nguoi AS soNguoiHopDong,COALESCE(h.nguoi_dai_dien_id=t.id,0) AS laNguoiDaiDien,
         DATE_FORMAT(COALESCE((SELECT MAX(l.thoi_diem) FROM lich_su_cu_tru l WHERE l.tai_khoan_khach_id=t.id AND l.phong_id=p.id AND l.loai_bien_dong IN ('NhanPhong','ChuyenDen')),hs.ngay_cap_nhat,hs.ngay_tao),'%Y-%m-%d') AS ngayBatDauTamTru
         FROM ho_so_khach_thue hs JOIN tai_khoan t ON t.id=hs.tai_khoan_id JOIN phong p ON p.id=hs.phong_id JOIN khu_tro k ON k.id=p.khu_tro_id
         LEFT JOIN hop_dong h ON h.id=(SELECT MAX(h2.id) FROM hop_dong h2 WHERE h2.phong_id=p.id)
         UNION ALL SELECT -o.id,NULL,TRIM(SUBSTRING(o.header,21)),o.cccd,o.birth,COALESCE(o.phone,''),COALESCE(o.home,''),
-        p.so_phong,k.ten_khu_tro,0,'HieuLuc',h.so_nguoi,0,DATE_FORMAT(h.ngay_bat_dau,'%Y-%m-%d')
+        p.so_phong,k.ten_khu_tro,p.id,0,'HieuLuc',h.so_nguoi,0,DATE_FORMAT(h.ngay_bat_dau,'%Y-%m-%d')
         FROM (
           SELECT pl.id,pl.hop_dong_id,COUNT(*) AS parts,MAX(CASE WHEN j.ord=1 THEN TRIM(j.part) END) AS header,
             SUBSTRING(MIN(CASE WHEN j.ord>1 AND BINARY LEFT(TRIM(j.part),6)='CCCD: ' AND TRIM(SUBSTRING(TRIM(j.part),7))<>'-'

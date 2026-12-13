@@ -33,6 +33,7 @@ public sealed class LuuTruService
                      hs.da_dang_ky_tam_tru, hs.ngay_tao, hs.ngay_cap_nhat,
                      p.id AS phong_id, p.so_phong, k.id AS khu_tro_id, k.ten_khu_tro AS ten_khu,
                      hd.trang_thai AS hop_dong_trang_thai, hd.so_nguoi AS so_nguoi_hop_dong,
+                     COALESCE(hd.nguoi_dai_dien_id=tk.id,0) AS la_nguoi_dai_dien,
                      COALESCE(
                          (SELECT MAX(ls.thoi_diem) FROM lich_su_cu_tru ls
                           WHERE ls.tai_khoan_khach_id = hs.tai_khoan_id
@@ -81,19 +82,19 @@ public sealed class LuuTruService
             items.Add(new
             {
                 id = Convert.ToInt32(r["id"]), taiKhoanId = Convert.ToInt32(r["id"]),
-                hoTen = itemHoTen, cccd = itemCccd, soPhong = itemRoom, tenKhu = itemSite,
+                hoTen = itemHoTen, cccd = itemCccd, soPhong = itemRoom, tenKhu = itemSite, phongId = Convert.ToInt32(r["phong_id"]),
                 ngayBatDauTamTru = startDate, soDienThoai = phone,
                 ngaySinh = Convert.ToDateTime(r["ngay_sinh"]!).ToString("yyyy-MM-dd"),
                 queQuan = (string)r["que_quan"]!,
                 daDangKyTamTru = Convert.ToInt32(r["da_dang_ky_tam_tru"]) == 1,
-                trangThaiHopDong = contractStatus, soNguoiHopDong = contractPeople, laNguoiDaiDien = true,
+                trangThaiHopDong = contractStatus, soNguoiHopDong = contractPeople, laNguoiDaiDien = Convert.ToInt32(r["la_nguoi_dai_dien"]) == 1,
             });
             csvRows.Add((itemHoTen, itemCccd, itemRoom, itemSite, startDate, phone, contractPeople, contractStatus));
         }
 
         // Chỉ tính người ở chung khi hợp đồng đã hiệu lực; người ở chung không bắt buộc có tài khoản.
         var occupants = await _db.QueryAsync(
-            @"SELECT pl.id, pl.noi_dung, hd.so_nguoi, hd.ngay_bat_dau, p.so_phong, k.ten_khu_tro AS ten_khu
+            @"SELECT pl.id, pl.noi_dung, hd.so_nguoi, hd.ngay_bat_dau, p.id AS phong_id, p.so_phong, k.ten_khu_tro AS ten_khu
               FROM phu_luc_hop_dong pl
               JOIN hop_dong hd ON hd.id = pl.hop_dong_id AND hd.trang_thai = 'HieuLuc'
               JOIN phong p ON p.id = hd.phong_id
@@ -121,7 +122,7 @@ public sealed class LuuTruService
             items.Add(new
             {
                 id = -Convert.ToInt32(r["id"]), taiKhoanId = (int?)null,
-                hoTen = parsed.HoTen, cccd = parsed.Cccd, soPhong = room, tenKhu = site,
+                hoTen = parsed.HoTen, cccd = parsed.Cccd, soPhong = room, tenKhu = site, phongId = Convert.ToInt32(r["phong_id"]),
                 ngayBatDauTamTru = startDate, soDienThoai = phone, ngaySinh = parsed.NgaySinh,
                 queQuan = parsed.QueQuan, daDangKyTamTru = false,
                 trangThaiHopDong = "HieuLuc", soNguoiHopDong = soNguoi, laNguoiDaiDien = false,

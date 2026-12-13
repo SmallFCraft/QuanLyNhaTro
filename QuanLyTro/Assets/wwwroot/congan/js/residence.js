@@ -4,12 +4,13 @@ function residenceRows(rows) {
   const status = document.getElementById('p-res-status-filter')?.value || 'all';
   return (rows || []).filter(t =>
     (status === 'all' || (status === 'registered' ? t.daDangKyTamTru : !t.daDangKyTamTru)) &&
-    (!room || String(t.soPhong ?? '') === room));
+    (!room || String(/^\d+$/.test(room) ? t.phongId ?? '' : t.soPhong ?? '') === room));
 }
 
 function residenceFilters() {
   const status = document.getElementById('p-res-status-filter')?.value || '';
-  return { room: document.getElementById('p-res-room-filter')?.value || '',
+  const room = document.getElementById('p-res-room-filter')?.value || '';
+  return { ...(/^\d+$/.test(room) ? { phongId: Number(room) } : { room }),
     tamTru: status === 'registered' ? true : status === 'unregistered' ? false : null };
 }
 
