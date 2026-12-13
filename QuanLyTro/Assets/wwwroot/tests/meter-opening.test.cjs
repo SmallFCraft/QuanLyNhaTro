@@ -71,6 +71,14 @@ test('Invoice keyboard focus wraps and busy writes cannot be dismissed', async (
   ctx.closeInvoiceForm();
 });
 
+test('Locked opening readings have a muted style that overrides modal input defaults', () => {
+  const css = read('chutro/chutro.css');
+  const rule = css.match(/#modal-root #inv-create \.inp\[readonly\]\s*\{([^}]+)\}/)?.[1];
+  assert.ok(rule, 'Readonly style must take precedence over shared modal inputs');
+  assert.match(rule, /background:\s*var\(--surface-canvas\)/);
+  assert.match(rule, /color:\s*var\(--text-secondary\)/);
+});
+
 const lastPeriod = { coKyTruoc: true, kyTruoc: '2026-09', dienMoi: 100, nuocMoi: 10, giaDien: 3500, giaNuoc: 12000, hinhThucNuoc: 'Khoi' };
 
 for (const coKyTruoc of [false, true]) {
