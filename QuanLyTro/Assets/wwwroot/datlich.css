@@ -94,7 +94,11 @@ html:has(.booking-document) {
 .booking-refresh { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
 .booking-refresh p { margin: 0; color: var(--booking-muted); font-size: 12px; }
 #roomRefreshWarning:not(:empty) { display: block; color: #83501d; }
-.booking-rooms .vacant-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 228px), 1fr)); gap: 16px; }
+.booking-rooms .vacant-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 228px), 1fr)); gap: 16px; align-content: start; overflow: clip; }
+.booking-rooms-more { display: flex; justify-content: center; }
+#toggleVacantRooms { margin-top: 24px; }
+#toggleVacantRooms .booking-icon { transition: transform .24s var(--booking-ease); }
+#toggleVacantRooms[aria-expanded="true"] .booking-icon { transform: rotate(180deg); }
 .booking-page .vacant-card, .booking-state { border: 1px solid var(--booking-line); border-radius: 16px; }
 .booking-page .vacant-card { padding: 18px; gap: 9px; background: var(--booking-paper); outline: none; box-shadow: none; }
 .booking-page .vacant-card:hover { background: var(--booking-paper); transform: none; box-shadow: none; }

@@ -14,18 +14,6 @@
 
 ## Bắt đầu
 
-### Yêu cầu
-
-| Phần mềm | Phiên bản | Dùng để |
-| :--- | :--- | :--- |
-| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/8.0) | 8.0 | Chạy server, client và bộ test |
-| [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) | Evergreen | Hiển thị giao diện trong cửa sổ WinForms |
-| [MySQL](https://dev.mysql.com/downloads/mysql/8.0.html) | 8.0 | Lưu trữ dữ liệu |
-| Git | bất kỳ | Tải mã nguồn |
-
-> [!TIP]
-> Windows 10/11 thường đã có sẵn WebView2 Runtime. Nếu cửa sổ ứng dụng mở ra nhưng trống trắng, hãy cài lại từ liên kết trong bảng trên.
-
 ### Cài đặt
 
 Mở PowerShell, tải repo rồi vào thư mục gốc. **Mọi lệnh bên dưới đều chạy từ thư mục này.**
