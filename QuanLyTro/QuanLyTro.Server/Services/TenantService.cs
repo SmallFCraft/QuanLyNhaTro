@@ -20,15 +20,17 @@ public sealed class TenantService
     private readonly SiteRepository _sites;
     private readonly EmailVerification? _verification;
     private readonly EmailQueue? _mail;
+    private readonly Func<bool>? _yeuCauXacThuc;
 
     public TenantService(TenantRepository repo, RoomRepository rooms, SiteRepository sites,
-        EmailVerification? verification = null, EmailQueue? mail = null)
+        EmailVerification? verification = null, EmailQueue? mail = null, Func<bool>? yeuCauXacThucEmail = null)
     {
         _repo = repo;
         _rooms = rooms;
         _sites = sites;
         _verification = verification;
         _mail = mail;
+        _yeuCauXacThuc = yeuCauXacThucEmail;
     }
 
     public async Task<object> RegisterAsync(JsonElement data, SessionInfo? session = null)
@@ -76,9 +78,14 @@ public sealed class TenantService
             throw new ValidationException("Số điện thoại không hợp lệ.");
 
         var email = session is null ? EmailAddress.NormalizePublicEmail(AccountService.GetString(data, "email")) : null;
-        if (session is null && (_verification is null || string.IsNullOrWhiteSpace(AccountService.GetString(data, "yeuCauId")) ||
+        // Chỉ khách tự đăng ký mới bỏ bước mã, và chỉ khi Administrator đã tắt xác thực email.
+        var xacThuc = session is null && (_yeuCauXacThuc?.Invoke() ?? true);
+        if (session is null && xacThuc && (_verification is null || string.IsNullOrWhiteSpace(AccountService.GetString(data, "yeuCauId")) ||
             string.IsNullOrWhiteSpace(AccountService.GetString(data, "maXacMinh"))))
             throw new ValidationException("Vui lòng xác minh email trước khi đăng ký.");
+        // Không còn mã để giới hạn theo email, nên mỗi lần đăng ký tính vào trần tiến trình 60/giờ.
+        if (session is null && !xacThuc && !(_verification?.TryAdmitRegistration() ?? false))
+            throw new BusinessRuleException("Đăng ký quá nhiều lần. Vui lòng thử lại sau.");
 
         // trùng tên đăng nhập hoặc CCCD → validation rõ ràng, transaction rollback sạch
         var tk = await _repo.ScalarCountAsync("SELECT COUNT(*) FROM tai_khoan WHERE ten_dang_nhap = @u", new { u = tenDangNhap });
@@ -88,7 +95,7 @@ public sealed class TenantService
 
         if (email is not null && await _repo.ScalarCountAsync("SELECT COUNT(*) FROM ho_so_khach_thue WHERE email=@email", new { email }) > 0)
             throw new ValidationException("Email đã được đăng ký.");
-        if (session is null)
+        if (session is null && xacThuc)
             await _verification!.ConsumeAsync(email, AccountService.GetString(data, "yeuCauId"), AccountService.GetString(data, "maXacMinh"));
 
         (int Id, int SoLichDaGan, BookingEmailData? Sole) registration;
@@ -100,9 +107,10 @@ public sealed class TenantService
         }
         catch (Exception ex) when (ex is not (ValidationException or BusinessRuleException))
         {
-            // The one-time code is already spent, so a retry must start from a new verification.
+            // Mã một lần đã tiêu nên lần thử kế tiếp phải xin mã mới; khi không dùng mã thì không nhắc tới mã.
             throw new BusinessRuleException(session is null
-                ? "Không tạo được tài khoản. Mã xác minh đã được sử dụng, vui lòng xin mã mới rồi thử lại."
+                ? xacThuc ? "Không tạo được tài khoản. Mã xác minh đã được sử dụng, vui lòng xin mã mới rồi thử lại."
+                    : "Không tạo được tài khoản. Vui lòng thử lại sau."
                 : "Không tạo được tài khoản lúc này. Vui lòng thử lại sau.");
         }
         if (registration.SoLichDaGan > 0)

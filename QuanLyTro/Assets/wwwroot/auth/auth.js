@@ -30,6 +30,35 @@ function switchAuthTab(mode) {
   $('panelLogin').hidden = reg;
   $('panelRegister').hidden = !reg;
   showError('loginError'); showError('registerError');
+  // Hỏi lại mỗi lần mở tab đăng ký: Administrator có thể vừa bật/tắt xác thực email.
+  if (reg) taiTrangThaiDangKy();
+}
+
+// Xác thực email khi đăng ký do server quyết định; `false` mới là tắt, còn lại đều coi là bật.
+let yeuCauXacThuc = true;
+let xacThucDangTai = null;
+let xacThucRevision = 0;
+
+function taiTrangThaiDangKy() {
+  const revision = ++xacThucRevision;
+  const dangTai = (async () => {
+    let trangThai = null;
+    try { trangThai = await window.bridge.call('KHACH_THUE_DANG_KY_TRANG_THAI', {}); } catch (err) { trangThai = null; }
+    // Chỉ lời hỏi mới nhất được phép cập nhật; thiếu trường, dữ liệu lạ hay lỗi mạng đều giữ hướng có mã.
+    if (revision !== xacThucRevision) return;
+    yeuCauXacThuc = trangThai?.xacThucEmail !== false;
+    xacThucDangTai = null;
+    dienXacThucDangKy();
+  })();
+  xacThucDangTai = dangTai;
+  updateRegistrationButtons();
+  return dangTai;
+}
+
+function dienXacThucDangKy() {
+  $('regLegendEmail').textContent = yeuCauXacThuc ? 'Email xác minh' : 'Email';
+  $('regVerification').hidden = !yeuCauXacThuc || !emailChallenge;
+  updateRegistrationButtons();
 }
 
 let regSubmitting = false;
@@ -81,8 +110,12 @@ function registrationData(focus = true, fieldId = null) {
 
 function updateRegistrationButtons() {
   const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
-  $('btnRegister').disabled = regSubmitting || (!emailChallenge && remaining > 0);
-  $('btnRegister').textContent = regSubmitting ? 'Đang xử lý…' : emailChallenge ? 'Xác nhận mã và tạo tài khoản' : remaining ? `Gửi mã sau ${remaining}s` : 'Gửi mã xác minh';
+  const dangTai = xacThucDangTai !== null;
+  $('btnRegister').disabled = regSubmitting || dangTai || (yeuCauXacThuc && !emailChallenge && remaining > 0);
+  $('btnRegister').textContent = regSubmitting ? 'Đang xử lý…'
+    : dangTai ? 'Đang tải…'
+    : !yeuCauXacThuc ? 'Đăng ký'
+    : emailChallenge ? 'Xác nhận mã và tạo tài khoản' : remaining ? `Gửi mã sau ${remaining}s` : 'Gửi mã xác minh';
   $('btnResendCode').disabled = regSubmitting || remaining > 0;
   $('btnResendCode').textContent = remaining ? `Gửi lại sau ${remaining}s` : 'Gửi lại mã';
   if (!remaining) clearInterval(resendTimer);
@@ -134,17 +167,21 @@ async function sendRegistrationCode() {
 
 async function doRegister() {
   if (regSubmitting) return;
+  // Chưa biết có phải nhập mã hay không thì chờ, không xin mã hay đăng ký sớm.
+  if (xacThucDangTai) { await xacThucDangTai; if (regSubmitting) return; }
   showError('registerError');
   const data = registrationData();
   if (!data) return;
-  if (emailChallenge && emailChallenge.email !== data.email) changeRegistrationEmail();
-  if (!emailChallenge) return sendRegistrationCode();
+  if (yeuCauXacThuc && emailChallenge && emailChallenge.email !== data.email) changeRegistrationEmail();
+  if (yeuCauXacThuc && !emailChallenge) return sendRegistrationCode();
   const maXacMinh = $('regMaXacMinh').value.trim();
-  if (!/^\d{6}$/.test(maXacMinh)) return registrationError('regMaXacMinh', 'Mã xác minh phải gồm đúng 6 chữ số.');
+  if (yeuCauXacThuc && !/^\d{6}$/.test(maXacMinh)) return registrationError('regMaXacMinh', 'Mã xác minh phải gồm đúng 6 chữ số.');
   regSubmitting = true;
   updateRegistrationButtons();
   try {
-    const result = await window.bridge.call('KHACH_THUE_DANG_KY', { ...data, yeuCauId: emailChallenge.yeuCauId, maXacMinh });
+    // Khi tắt xác thực, email vẫn bắt buộc nhưng server không cần mã.
+    const result = await window.bridge.call('KHACH_THUE_DANG_KY',
+      yeuCauXacThuc ? { ...data, yeuCauId: emailChallenge.yeuCauId, maXacMinh } : data);
     $('loginUsername').value = data.Cccd;
     $('loginPassword').value = '';
     $('regMatKhau').value = '';
@@ -155,6 +192,8 @@ async function doRegister() {
     UIChrome.openModal('Thành công', '<p>Đăng ký thành công.' + (count > 0 ? ` Đã gắn ${count} lịch vào tài khoản.` : '') + ' Hãy đăng nhập để tiếp tục.</p>');
   } catch (err) {
     showError('registerError', err.message || 'Không tạo được tài khoản. Vui lòng thử lại.');
+    // Server đòi mã trong khi trang tưởng là tắt: hỏi lại để chuyển sang hướng có mã.
+    if (!yeuCauXacThuc) await taiTrangThaiDangKy();
   } finally {
     regSubmitting = false;
     updateRegistrationButtons();

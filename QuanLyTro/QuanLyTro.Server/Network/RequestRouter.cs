@@ -79,7 +79,7 @@ public sealed class RequestRouter
     private readonly EmailSettingsService _emailSettings;
 
     private static readonly HashSet<string> PublicActions = new(StringComparer.Ordinal)
-    { ActionNames.DANG_NHAP, ActionNames.KHACH_THUE_DANG_KY, ActionNames.KHACH_THUE_GUI_MA_EMAIL, ActionNames.PhongLayTrongPublic, ActionNames.KhachThueDatLich, ActionNames.DatLichTraCuu };
+    { ActionNames.DANG_NHAP, ActionNames.KHACH_THUE_DANG_KY, ActionNames.KHACH_THUE_GUI_MA_EMAIL, ActionNames.KHACH_THUE_DANG_KY_TRANG_THAI, ActionNames.PhongLayTrongPublic, ActionNames.KhachThueDatLich, ActionNames.DatLichTraCuu };
 
     public RequestRouter(Database db, SessionStore sessions,
         Repositories.SiteRepository? siteRepo = null,
@@ -99,7 +99,7 @@ public sealed class RequestRouter
         _emailSettings = emailSettings ?? new EmailSettingsService(new SmtpOptions());
         _sites = new SiteService(siteRepo, roomRepo, sessions);
         _rooms = new RoomService(roomRepo, siteRepo);
-        _tenants = new TenantService(tenantRepo, roomRepo, siteRepo, _emailVerification, emailQueue);
+        _tenants = new TenantService(tenantRepo, roomRepo, siteRepo, _emailVerification, emailQueue, () => _emailSettings.YeuCauXacThuc);
         _datLich = new DatLichService(new Repositories.DatLichRepository(db), roomRepo, emailQueue);
         _lichKiemTra = new LichKiemTraService(new Repositories.LichKiemTraRepository(db), emailQueue);
         _luuTru = new LuuTruService(db);
@@ -212,6 +212,7 @@ public sealed class RequestRouter
                 ActionNames.CAU_HINH_EMAIL_LAY => _emailSettings.View(session!),
                 ActionNames.CAU_HINH_EMAIL_LUU => await _emailSettings.SaveAsync(session!, _db, packet.Data),
                 ActionNames.CAU_HINH_EMAIL_XOA => await _emailSettings.DeleteAsync(session!, _db),
+                ActionNames.CAU_HINH_EMAIL_XAC_THUC => await _emailSettings.SetVerificationAsync(session!, _db, packet.Data),
                 // M2: khu trọ
                 ActionNames.KHU_TRO_LAY_TAT_CA => await _sites.ListAsync(session!, packet.Data),
                 ActionNames.KHU_TRO_THEM => await _sites.CreateAsync(session!, packet.Data),
@@ -230,6 +231,7 @@ public sealed class RequestRouter
                 ActionNames.PHONG_XOA => await _rooms.DeleteAsync(session!, packet.Data),
                 // M2: người thuê
                 ActionNames.KHACH_THUE_GUI_MA_EMAIL => await _emailVerification.RequestCodeAsync(QuanLyTro.Server.Services.Email.EmailAddress.Normalize(AccountService.GetString(packet.Data, "email"))),
+                ActionNames.KHACH_THUE_DANG_KY_TRANG_THAI => new { xacThucEmail = _emailSettings.YeuCauXacThuc },
                 ActionNames.KHACH_THUE_DANG_KY => await _tenants.RegisterAsync(packet.Data),
                 ActionNames.KHACH_THUE_THEM => await _tenants.AddAsync(session!, packet.Data),
                 ActionNames.KHACH_THUE_CAP_NHAT => await _tenants.UpdateAsync(session!, packet.Data),

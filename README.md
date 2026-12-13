@@ -92,11 +92,13 @@ Client đọc `QUANLYTRO_HOST` (mặc định `127.0.0.1`) và `QUANLYTRO_PORT` 
 
 ### Email và xác minh tài khoản
 
-Tự đăng ký khách thuê cần SMTP hoạt động: điền đầy đủ biểu mẫu, yêu cầu mã email rồi nhập mã 6 số để tạo tài khoản. Mã có hiệu lực 10 phút; gửi lại sau ít nhất 60 giây. Dùng đúng email đã đặt lịch để tự gắn các lịch chưa thuộc tài khoản nào. Tài khoản có sẵn và thao tác thêm khách của nhân viên không cần bước này.
+Tự đăng ký khách thuê cần SMTP hoạt động: điền đầy đủ biểu mẫu, yêu cầu mã email rồi nhập mã 6 số để tạo tài khoản, trừ khi Administrator tắt xác thực email ở Quản trị server → SMTP. Mã có hiệu lực 10 phút; gửi lại sau ít nhất 60 giây. Dùng đúng email đã đặt lịch để tự gắn các lịch chưa thuộc tài khoản nào. Tài khoản có sẵn và thao tác thêm khách của nhân viên không cần bước này.
 
 Điền cấu hình vào `.env` ở gốc repo (tham khảo `.env.example`), hoặc biến môi trường của tiến trình server. Biến môi trường ưu tiên hơn file, kể cả giá trị rỗng. Bộ đọc `.env` chỉ đọc SMTP, **không đọc cấu hình MySQL**; `QUANLYTRO_CONN` vẫn phải đặt trong môi trường. Server tìm gốc repo từ thư mục chứa server, đi lên tối đa sáu cấp; nếu không tìm thấy thì dùng `.env` cạnh server. Khởi động lại server sau khi đổi `.env` hoặc biến môi trường. Không đưa `.env` hay thông tin SMTP vào Git.
 
-Administrator cũng có thể lưu cấu hình SMTP ngay trong ứng dụng ở **Quản trị server → Gửi email**. Chưa lưu gì thì server dùng `.env` hoặc biến môi trường như trên; đã lưu thì bản lưu trong CSDL ghi đè `.env` và **có hiệu lực ngay, không cần khởi động lại**. Bấm **Xoá cấu hình đã lưu** để quay về `.env`. Mật khẩu SMTP không hiển thị lại: để trống ô mật khẩu khi lưu là giữ mật khẩu đang dùng; đổi máy chủ hoặc tài khoản thì phải nhập lại. Nếu vai trò Administrator đang dùng phân quyền tuỳ chỉnh, tích thêm ba quyền `CAU_HINH_EMAIL_LAY`, `CAU_HINH_EMAIL_LUU`, `CAU_HINH_EMAIL_XOA` trong trang Phân quyền.
+Administrator cũng có thể lưu cấu hình SMTP ngay trong ứng dụng ở **Quản trị server → SMTP**. Chưa lưu gì thì server dùng `.env` hoặc biến môi trường như trên; đã lưu thì bản lưu trong CSDL ghi đè `.env` và **có hiệu lực ngay, không cần khởi động lại**. Bấm **Xoá cấu hình đã lưu** để quay về `.env`. Mật khẩu SMTP không hiển thị lại: để trống ô mật khẩu khi lưu là giữ mật khẩu đang dùng; đổi máy chủ hoặc tài khoản thì phải nhập lại. Mật khẩu SMTP lưu **dạng rõ** trong MySQL; bản sao lưu CSDL chứa nó. Nếu vai trò Administrator đang dùng phân quyền tuỳ chỉnh, tích thêm bốn quyền `CAU_HINH_EMAIL_LAY`, `CAU_HINH_EMAIL_LUU`, `CAU_HINH_EMAIL_XOA`, `CAU_HINH_EMAIL_XAC_THUC` trong trang Phân quyền.
+
+Ở cùng trang, **Xác thực email khi đăng ký** cho phép tắt bước nhập mã: khách tự đăng ký chỉ cần điền biểu mẫu (email vẫn bắt buộc). Mặc định là bật. Khi tắt, mọi người trong mạng đều đăng ký được mà không cần mã, email họ nhập không được kiểm chứng — kể cả việc tự gắn lịch đặt xem phòng — và server giữ trần 60 đăng ký/giờ. Chỉ nên dùng khi chạy thử. Thay đổi có hiệu lực ngay và được ghi vào CSDL.
 
 | Biến | Ý nghĩa |
 | :--- | :--- |
@@ -259,7 +261,7 @@ Các test này đọc tệp nguồn chứ không mở cửa sổ WebView2. Ngoà
 | Cách chạy | Nội dung |
 | :--- | :--- |
 | [RealServerE2E.cs](QuanLyTro/QuanLyTro.Tests/E2E/RealServerE2E.cs) | Kiểm thử qua server TCP thật; bị bỏ qua mặc định, chạy thủ công khi cần |
-| `node --test "QuanLyTro/Assets/wwwroot/tests/*.test.cjs"` | 462 bài test JavaScript cho logic giao diện, chỉ cần Node.js |
+| `node --test "QuanLyTro/Assets/wwwroot/tests/*.test.cjs"` | 483 bài test JavaScript cho logic giao diện, chỉ cần Node.js |
 
 ## Cấu trúc thư mục
 

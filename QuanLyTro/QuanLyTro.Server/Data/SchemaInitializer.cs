@@ -392,6 +392,7 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
         {
             ("dat_lich_xem_phong", "email", "VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NULL"),
             ("ho_so_khach_thue", "email", "VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NULL"),
+            ("cau_hinh_he_thong", "xac_thuc_email", "TINYINT(1) NOT NULL DEFAULT 1"),
             ("dat_lich_xem_phong", "tai_khoan_id", "INT NULL"),
             ("dat_lich_xem_phong", "ma_tra_cuu_hash", "CHAR(64) NULL"),
             ("dat_lich_xem_phong", "chuyen_thue_luc", "DATETIME NULL"),

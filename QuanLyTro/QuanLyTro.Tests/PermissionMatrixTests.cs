@@ -106,7 +106,7 @@ public class PermissionMatrixTests
             ActionNames.TAI_KHOAN_XOA, ActionNames.TAI_KHOAN_KHOA, ActionNames.KHU_TRO_XOA,
             ActionNames.KHU_TRO_THEM, ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO,
             ActionNames.CAU_HINH_CAP_NHAT, ActionNames.KHU_TRO_UY_QUYEN, ActionNames.KHU_TRO_THU_HOI_UY_QUYEN, ActionNames.BaoCaoTongQuan,
-            ActionNames.CAU_HINH_EMAIL_LAY, ActionNames.CAU_HINH_EMAIL_LUU, ActionNames.CAU_HINH_EMAIL_XOA,
+            ActionNames.CAU_HINH_EMAIL_LAY, ActionNames.CAU_HINH_EMAIL_LUU, ActionNames.CAU_HINH_EMAIL_XOA, ActionNames.CAU_HINH_EMAIL_XAC_THUC,
         })
             Assert.IsFalse(manager.Contains(action), action);
 
@@ -118,8 +118,15 @@ public class PermissionMatrixTests
         var police = DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.CongAn);
         Assert.IsTrue(police.Contains(ActionNames.PHONG_LAY_TAT_CA));
         foreach (var action in new[] { ActionNames.PHONG_THEM, ActionNames.CAU_HINH_CAP_NHAT,
-            ActionNames.CAU_HINH_EMAIL_LAY, ActionNames.CAU_HINH_EMAIL_LUU, ActionNames.CAU_HINH_EMAIL_XOA })
+            ActionNames.CAU_HINH_EMAIL_LAY, ActionNames.CAU_HINH_EMAIL_LUU, ActionNames.CAU_HINH_EMAIL_XOA, ActionNames.CAU_HINH_EMAIL_XAC_THUC })
             Assert.IsFalse(police.Contains(action), action);
+    }
+
+    [TestMethod]
+    public void PublicRegistrationStatus_IsGrantedToNoRole()
+    {
+        foreach (var role in Enum.GetValues<VaiTroNguoiDung>())
+            Assert.IsFalse(DefaultPermissions.ActionsFor(role).Contains(ActionNames.KHACH_THUE_DANG_KY_TRANG_THAI), role.ToString());
     }
 
     [TestMethod]

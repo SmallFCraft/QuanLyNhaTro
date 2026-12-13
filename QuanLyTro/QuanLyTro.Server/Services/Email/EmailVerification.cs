@@ -77,6 +77,19 @@ public sealed class EmailVerification(IEmailSender sender, TimeProvider? clock =
         }
     }
 
+    /// <summary>Đăng ký khi tắt xác thực email: ghi một mốc vào cùng trần tiến trình 60/giờ với xin mã; false nếu trần đã đầy.</summary>
+    public bool TryAdmitRegistration()
+    {
+        lock (_gate)
+        {
+            var now = _clock.GetUtcNow();
+            Prune(now);
+            if (_processAttempts.Count >= 60) return false;
+            _processAttempts.Enqueue(now);
+            return true;
+        }
+    }
+
     private void Prune(DateTimeOffset now)
     {
         foreach (var email in _challenges.Where(x => x.Value.Expires <= now).Select(x => x.Key).ToArray())

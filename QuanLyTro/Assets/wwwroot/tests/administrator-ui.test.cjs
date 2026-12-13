@@ -18,7 +18,7 @@ function admin() {
   let modal;
   const ctx = { document: { getElementById: get, addEventListener(type, handler) { if (type === 'DOMContentLoaded') ready = handler; }, querySelectorAll: () => [] },
     window: { bridge: { call: async (action, data) => { calls.push({ action, data }); return { rows: [{ id: 9, tenDangNhap: 'staff', hoTen: '<Staff>', vaiTro: 'NhanVien', chuyenMon: 'KyThuat' }], page: 1, total: 1 }; } } },
-    esc: s => String(s ?? '').replaceAll('<', '&lt;'), openModal: value => { modal = value; }, confirmDialog: async () => true,
+    esc: s => String(s ?? '').replaceAll('<', '&lt;'), openModal: value => { modal = value; }, confirmDialog: async () => true, toast() {},
     stopNhatKyAutoRefresh() {}, startNhatKyAutoRefresh() {}, loadNhatKy: async () => {}, loadPerms: async () => {}, loadCaiDat: async () => {},
     loadCauHinhEmail: async () => { emailLoads.push(1); }, resetCauHinhEmail() { emailResets.push(1); } };
   ctx.window.AppTables = require('./account-table-harness.cjs')(ctx);
@@ -62,10 +62,21 @@ test('Administrator opens the email pane and clears the typed SMTP password on l
   const panes = ['tab-email', 'tab-cai_dat', 'tab-nhat_ky', 'tab-accounts', 'tab-perms'].map(id => Object.assign(view.get(id), { id }));
   view.ctx.document.querySelectorAll = selector => selector.includes('#admin-panes') ? panes : [];
   await view.ctx.selectAdminPane('email');
-  assert.equal(view.emailLoads.length, 1, 'Mở pane Gửi email phải nạp cấu hình');
+  assert.equal(view.emailLoads.length, 1, 'Mở pane SMTP phải nạp cấu hình');
   assert.deepEqual(panes.map(pane => pane.hidden), [false, true, true, true, true]);
   await view.get('logout').listeners.click();
   assert.equal(view.emailResets.length, 1, 'Đăng xuất phải xoá ô mật khẩu SMTP');
+});
+
+test('Administrator still clears the SMTP pane when the logout request fails', async () => {
+  const view = admin();
+  await view.start();
+  view.ctx.window.bridge.call = async action => {
+    if (action === 'DANG_XUAT') throw new Error('Mất kết nối server.');
+    return {};
+  };
+  await view.get('logout').listeners.click();
+  assert.equal(view.emailResets.length, 1, 'Đăng xuất lỗi vẫn phải xoá ô mật khẩu SMTP và trạng thái bật/tắt');
 });
 
 test('Administrator startup distinguishes first account, login and unavailable server', async () => {
