@@ -180,7 +180,7 @@
     const rentalIcons = { refresh: 'refresh', assign: 'assign', start: 'play', complete: 'result', forward: 'send', confirm: 'identity', create: 'contract', renew: 'renew', terms: 'send', deposit: 'payment', code: 'qr' };
     const states = new WeakMap();
     const scan = () => document.querySelectorAll('button.btn').forEach(button => {
-      if (button.closest?.('.tenant-page') || button.matches('.nav-btn, .tab, [data-tab], [data-manager-pane], [data-goto], [data-lich], [aria-selected], [role="tab"], [data-ok], [onclick*="switchTenantTab("]')) return;
+      if (button.closest?.('.tenant-page, #formRegister') || button.matches('.nav-btn, .tab, [data-tab], [data-manager-pane], [data-goto], [data-lich], [aria-selected], [role="tab"], [data-ok], [onclick*="switchTenantTab("]')) return;
       const text = button.textContent.replace(/^[+\s]+/, '').trim();
       const state = states.get(button) || { hadIcon: button.classList.contains?.('icon-btn') };
       const aria = button.getAttribute?.('aria-label');

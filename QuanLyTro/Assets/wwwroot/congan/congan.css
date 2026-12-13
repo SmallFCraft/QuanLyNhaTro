@@ -204,23 +204,16 @@ body:has(> .screen-view) { height: 100vh; overflow: hidden; }
 .police-kpi {
   background: #FFFFFF;
   border: 1px solid var(--border);
-  border-top: 3px solid var(--border-strong);
   border-radius: var(--radius-md);
   box-shadow: var(--glass-shadow);
   transition: transform var(--dur-fast) var(--ease-out),
-              box-shadow var(--dur-base) var(--ease-out),
-              border-color var(--dur-fast) var(--ease-out);
+              box-shadow var(--dur-base) var(--ease-out);
 }
 
 .police-kpi:hover {
   transform: translateY(-2px);
   box-shadow: var(--glass-shadow-md);
 }
-
-.police-kpi:nth-child(1) { border-top-color: var(--ink); }
-.police-kpi:nth-child(2) { border-top-color: var(--accent); }
-.police-kpi:nth-child(3) { border-top-color: var(--green-dot); }
-.police-kpi:nth-child(4) { border-top-color: var(--amber-dot); }
 
 .glass-role-compat .police-content .toolbar {
   background: #FFFFFF;
@@ -253,6 +246,36 @@ body:has(> .screen-view) { height: 100vh; overflow: hidden; }
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--glass-shadow);
+}
+
+#ptab-residence .helper-text { margin-bottom: 8px; }
+#ptab-residence .dt-layout-cell:has(> .dt-search),
+#residence-tools {
+  display: flex;
+  flex: 1 1 620px;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: flex-start;
+  gap: 12px;
+  margin: 0;
+}
+#ptab-residence .dt-search + #residence-tools { display: contents; }
+#ptab-residence .dt-search,
+#residence-tools > div {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 170px;
+  min-width: 0;
+  max-width: 240px;
+  text-align: left;
+}
+#residence-tools label { color: var(--text-muted); font-size: 12px; }
+#ptab-residence .dt-search input,
+#residence-tools select { width: 100%; min-width: 0; height: 44px; margin: 0; }
+#residence-tools > button { margin-left: auto; width: 44px; height: 44px; }
+#residence-tools > button::after { left: auto; right: 0; transform: none; }
+@media (max-width: 640px) {
+  #ptab-residence .dt-search, #residence-tools > div { max-width: none; }
 }
 
 .glass-role-compat .police-content .tbl th {

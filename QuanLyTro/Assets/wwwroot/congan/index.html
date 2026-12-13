@@ -6,7 +6,7 @@
   <title>Tra cứu cư trú — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
   <link rel="stylesheet" href="../shared/css/base.css?v=24" />
-  <link rel="stylesheet" href="congan.css?v=5" />
+  <link rel="stylesheet" href="congan.css?v=6" />
   <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css?v=1" />
   <link rel="stylesheet" href="../shared/css/tables.css?v=7" />
   <script src="../shared/js/date-format.js?v=11" defer></script>
@@ -74,13 +74,18 @@
       <!-- PM-04: BÁO CÁO TẠM TRÚ -->
 <div id="ptab-residence" hidden>
         <p class="helper-text">Báo cáo hồ sơ nội bộ; đã nộp hồ sơ không đồng nghĩa đã hoàn tất đăng ký tạm trú.</p>
-        <div class="toolbar">
-          <select class="inp" id="p-res-room-filter" style="width:170px" onchange="loadPoliceTab('residence')"><option value="">Tất cả phòng</option></select>
-          <select class="inp" id="p-res-status-filter" aria-label="Trạng thái tạm trú" style="width:180px" onchange="loadPoliceTab('residence')"><option value="all">Tất cả</option><option value="registered">Đã nộp hồ sơ</option><option value="unregistered">Chưa nộp hồ sơ</option></select>
-          <span class="spacer"></span>
-          <button class="btn btn-outline btn-sm" onclick="exportResidence()"><i class="fas fa-file-export"></i> Xuất danh sách</button>
-        </div>
         <div class="tblwrap">
+          <div id="residence-tools">
+            <div>
+              <label for="p-res-room-filter">Phòng:</label>
+              <select class="inp" id="p-res-room-filter"><option value="">Tất cả phòng</option></select>
+            </div>
+            <div>
+              <label for="p-res-status-filter">Trạng thái tạm trú:</label>
+              <select class="inp" id="p-res-status-filter"><option value="all">Tất cả</option><option value="registered">Đã nộp hồ sơ</option><option value="unregistered">Chưa nộp hồ sơ</option></select>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="exportResidence()"><i class="fas fa-file-export" aria-hidden="true"></i> Xuất danh sách</button>
+          </div>
         <table class="tbl">
           <thead><tr><th>Họ tên</th><th>Ngày sinh</th><th>CCCD</th><th>Quê quán</th><th>Phòng</th><th>Ngày vào</th><th>Trạng thái</th><th class="num">Số người HĐ</th><th>Tình trạng hợp đồng</th></tr></thead>
           <tbody id="residence-body">
@@ -136,7 +141,7 @@
   <script src="../shared/js/app-shell.js?v=17"></script>
   <script src="js/main.js?v=7"></script>
   <script src="js/citizens.js?v=6"></script>
-  <script src="js/residence.js?v=8"></script>
+  <script src="js/residence.js?v=9"></script>
   <script src="js/history.js?v=7"></script>
 </body>
 </html>

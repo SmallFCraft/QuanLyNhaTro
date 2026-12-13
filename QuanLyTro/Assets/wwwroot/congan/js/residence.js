@@ -24,6 +24,8 @@ function renderResidence() {
     keys: ['hoTen', 'ngaySinh', 'cccd', 'queQuan', 'soPhong', 'ngayBatDauTamTru', 'daDangKyTamTru', 'soNguoiHopDong', 'trangThaiHopDong'], filters: residenceFilters, row: residenceRow,
     onData: result => renderPoliceKpis(result.summary)
   });
+  const tools = document.getElementById('residence-tools');
+  if (tools) document.querySelector('#ptab-residence .dt-search')?.after(tools);
   window.AppTables.bind(handle, ['#p-res-room-filter', '#p-res-status-filter']);
 }
 

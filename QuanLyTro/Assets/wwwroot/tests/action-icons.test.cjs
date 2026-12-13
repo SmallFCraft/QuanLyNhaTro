@@ -92,7 +92,7 @@ test('nút khách thuê giữ chữ và handler cả sau cập nhật DOM', () =
   let ready, mutate;
   const classes = new Set();
   const button = { textContent: 'Đặt lịch xem phòng', dataset: {}, onclick: () => 42,
-    matches: () => false, closest: selector => selector === '.tenant-page' ? {} : null,
+    matches: () => false, closest: selector => selector.includes('.tenant-page') ? {} : null,
     querySelector: () => ({ tagName: 'svg' }), getAttribute() {}, setAttribute() {},
     classList: { add: x => classes.add(x), remove: x => classes.delete(x) } };
   const handler = button.onclick;
@@ -109,6 +109,35 @@ test('nút khách thuê giữ chữ và handler cả sau cập nhật DOM', () =
     assert.equal(button.onclick, handler);
     assert.equal(button.textContent, label);
   }
+});
+
+test('nút đăng ký giữ chữ khi gửi mã, gửi lại và xác nhận tạo tài khoản', () => {
+  let ready, mutate;
+  const classes = new Set();
+  const button = { textContent: 'Gửi mã xác minh', dataset: {}, onclick: () => 42,
+    matches: () => false, closest: selector => selector.includes('#formRegister') ? {} : null,
+    getAttribute() {}, setAttribute() {},
+    classList: { add: x => classes.add(x), remove: x => classes.delete(x) } };
+  const handler = button.onclick;
+  const ctx = { window: { location: { search: '' } }, document: {
+    addEventListener: (type, fn) => { if (fn.name === 'observeActionButtons') ready = fn; },
+    querySelectorAll: () => [button], documentElement: {}
+  }, MutationObserver: class { constructor(fn) { mutate = fn; } observe() {} } };
+  runInNewContext(readFileSync(join(__dirname, '../shared/js/app-shell.js'), 'utf8'), ctx);
+  ready();
+  for (const label of ['Gửi mã xác minh', 'Đang xử lý…', 'Gửi lại sau 30s', 'Gửi lại mã', 'Xác nhận mã và tạo tài khoản']) {
+    button.textContent = label; mutate();
+    assert.equal(classes.has('action-icon'), false, label);
+    assert.equal(classes.has('icon-btn'), false, label);
+    assert.equal(button.dataset.actionIcon, undefined, label);
+    assert.equal(button.textContent, label);
+    assert.equal(button.onclick, handler);
+  }
+});
+
+test('trang đăng ký nạp đúng phiên bản đã bỏ icon hóa nút', () => {
+  const html = readFileSync(join(__dirname, '../auth/index.html'), 'utf8');
+  assert.match(html, /shared\/js\/app-shell\.js\?v=18/);
 });
 
 test('mọi loại icon sinh ra có glyph CSS, không ẩn nút điều hướng', () => {

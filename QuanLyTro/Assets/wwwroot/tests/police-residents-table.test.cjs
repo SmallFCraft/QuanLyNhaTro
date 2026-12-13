@@ -69,6 +69,24 @@ for (const [file, render, exportName, prefix, columns] of [
   });
 }
 
+test('residence keeps the original filters and export next to the table search across reloads', () => {
+  const tools = {}, row = [];
+  const search = { after(node) { row.push(node); } };
+  let handle;
+  const ctx = {
+    document: {
+      getElementById: id => id === 'residence-tools' ? tools : null,
+      querySelector: selector => selector === '#ptab-residence .dt-search' ? search : {},
+    },
+    window: { AppTables: { get: () => handle, rows: () => (handle = { reload() {} }), bind() {} } },
+  };
+  runInNewContext(readFileSync(join(__dirname, '../congan/js/residence.js'), 'utf8'), ctx);
+  ctx.renderResidence();
+  ctx.renderResidence();
+  assert.equal(row.length, 1);
+  assert.equal(row[0], tools);
+});
+
 test('police periodic refresh keeps room totals and the current page', async () => {
   let initialize, refresh;
   const fields = { ptitle: { textContent: '' } };
