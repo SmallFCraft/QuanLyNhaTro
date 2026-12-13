@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=6" />
   <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css" />
   <link rel="stylesheet" href="../shared/css/tables.css?v=7" />
-  <link rel="stylesheet" href="khachthue.css?v=22" />
+  <link rel="stylesheet" href="khachthue.css?v=23" />
   <script src="../shared/js/date-format.js?v=11" defer></script>
   <link rel="stylesheet" href="../shared/css/contract-documents.css?v=3" />
   <link rel="icon" type="image/png" href="../assets/logo.png" />
@@ -48,7 +48,7 @@
           <div class="tenant-headline-row">
             <div><h1 id="thead-title">Sổ phòng của tôi</h1><p class="tenant-intro" id="thead-badge">Xem hóa đơn, theo dõi điện nước và thông tin phòng thuê.</p></div>
             <div class="tenant-actions">
-              <button type="button" class="btn btn-secondary" data-contract-workspace>Tài liệu hợp đồng</button>
+              <button type="button" class="btn btn-secondary" id="btnTenantContractDocs" data-contract-workspace hidden>Tài liệu hợp đồng</button>
               <button type="button" class="btn btn-secondary" id="btnTenantDocs" onclick="TamTruFiles.open({ canEdit: true })">Hồ sơ tạm trú</button>
               <button type="button" class="btn btn-secondary" id="btnTenantReportIssue"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-alert"/></svg>Báo sự cố</button>
               <button type="button" class="btn btn-secondary" id="btnShowCheckin"><svg class="tenant-icon" aria-hidden="true"><use href="#ti-qr"/></svg>Nhận phòng QR/PIN</button>
@@ -181,9 +181,9 @@
   <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/charts.js?v=5"></script>
   <script src="../shared/js/tam-tru-files.js?v=3"></script>
-  <script src="../shared/js/app-shell.js?v=18"></script>
+  <script src="../shared/js/app-shell.js?v=19"></script>
   <script src="../shared/js/vendor/jsqr.min.js?v=2"></script>
-  <script src="js/khach_thue.js?v=28"></script>
+  <script src="js/khach_thue.js?v=29"></script>
   <script src="../shared/js/contract-documents.js?v=4"></script>
 </body>
 </html>

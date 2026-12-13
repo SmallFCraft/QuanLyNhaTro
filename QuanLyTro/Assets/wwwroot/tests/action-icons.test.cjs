@@ -88,6 +88,29 @@ test('nút động giữ nội dung và handler, cập nhật icon khi đổi tr
   assert.equal(attrs.title, 'Đang lưu…');
 });
 
+test('nút khách thuê giữ chữ và handler cả sau cập nhật DOM', () => {
+  let ready, mutate;
+  const classes = new Set();
+  const button = { textContent: 'Đặt lịch xem phòng', dataset: {}, onclick: () => 42,
+    matches: () => false, closest: selector => selector === '.tenant-page' ? {} : null,
+    querySelector: () => ({ tagName: 'svg' }), getAttribute() {}, setAttribute() {},
+    classList: { add: x => classes.add(x), remove: x => classes.delete(x) } };
+  const handler = button.onclick;
+  const ctx = { window: { location: { search: '' } }, document: {
+    addEventListener: (type, fn) => { if (fn.name === 'observeActionButtons') ready = fn; },
+    querySelectorAll: () => [button], documentElement: {}
+  }, MutationObserver: class { constructor(fn) { mutate = fn; } observe() {} } };
+  runInNewContext(readFileSync(join(__dirname, '../shared/js/app-shell.js'), 'utf8'), ctx);
+  ready();
+  for (const label of ['Đặt lịch xem phòng', 'Hồ sơ tạm trú', 'Xác nhận nhận phòng', 'Đồng ý điều khoản']) {
+    button.textContent = label; mutate();
+    assert.equal(classes.has('action-icon'), false, label);
+    assert.equal(classes.has('icon-btn'), false, label);
+    assert.equal(button.onclick, handler);
+    assert.equal(button.textContent, label);
+  }
+});
+
 test('mọi loại icon sinh ra có glyph CSS, không ẩn nút điều hướng', () => {
   const js = readFileSync(join(__dirname, '../shared/js/app-shell.js'), 'utf8');
   const css = readFileSync(join(__dirname, '../shared/css/base.css'), 'utf8');

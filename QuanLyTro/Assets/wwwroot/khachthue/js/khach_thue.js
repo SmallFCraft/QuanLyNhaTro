@@ -22,6 +22,7 @@ let tenantLoadError = false;
 
 async function loadTenantInvoices() {
   const previousRoom = tenantRoomId;
+  const documentsButton = document.getElementById('btnTenantContractDocs');
   if (!tenantLoaded) renderTenantLoading();
   try {
     await loadTenantHistoryPage(tenantHistoryPage, tenantHistoryPageSize);
@@ -33,6 +34,7 @@ async function loadTenantInvoices() {
       await loadTenantOnboarding();
       return;
     }
+    if (documentsButton) documentsButton.hidden = !tenantHopDong?.id;
     document.getElementById('tenant-onboarding')?.setAttribute('hidden', '');
     document.getElementById('btnTenantReportIssue')?.removeAttribute('hidden');
     if (previousRoom !== tenantRoomId || !document.getElementById('tab-nhan-phong')?.classList.contains('active')) {
@@ -40,6 +42,7 @@ async function loadTenantInvoices() {
     }
     announceTenant(`Đã tải ${currentTenantInvoices.length} trên tổng số ${tenantHistoryTotal} kỳ cước`);
   } catch (err) {
+    if (documentsButton) documentsButton.hidden = true;
     toast(err.message, 'err');
     announceTenant('Không tải được dữ liệu: ' + err.message);
     tenantLoadError = true;
@@ -54,7 +57,10 @@ async function loadTenantInvoices() {
 
 async function loadTenantOnboarding() {
   const host = document.getElementById('tenant-onboarding');
+  const documentsButton = document.getElementById('btnTenantContractDocs');
+  if (documentsButton) documentsButton.hidden = true;
   const contract = await window.bridge.call('HOP_DONG_CUA_TOI', {});
+  if (documentsButton) documentsButton.hidden = !contract?.id;
   const pending = contract?.trangThai === 'ChoNhanPhong';
   showCheckinScreen(true);
   host.hidden = false;

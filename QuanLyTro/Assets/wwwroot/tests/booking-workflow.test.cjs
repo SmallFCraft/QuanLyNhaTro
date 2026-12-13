@@ -97,7 +97,7 @@ test('Trang đặt lịch công khai hỏi số người dự kiến và gửi k
 function tenant(contract, bookings = [], rooms = []) {
   const els = {};
   const element = id => els[id] ||= { style: {}, hidden: false, textContent: '', innerHTML: '',
-    setAttribute() {}, closest: () => null, classList: { contains: () => false, toggle() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+    setAttribute() {}, removeAttribute() {}, closest: () => null, classList: { contains: () => false, toggle() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
   const calls = [];
   const ctx = { document: { addEventListener() {}, getElementById: element, querySelector: () => null, querySelectorAll: () => [] },
     window: { bridge: { call: async action => { calls.push(action); if (action === 'HOP_DONG_CUA_TOI') return contract;
@@ -134,6 +134,38 @@ test('Lịch cá nhân ưu tiên trạng thái từ chối và hợp đồng đ�
   assert.match(els['tenant-bookings'].innerHTML, /Lịch bị từ chối/);
   assert.match(els['tenant-bookings'].innerHTML, /Hợp đồng đã chấm dứt/);
   assert.doesNotMatch(els['tenant-bookings'].innerHTML, /chờ hợp đồng/);
+});
+
+test('Tài liệu chỉ hiện khi tải được hợp đồng của khách và ẩn lại khi hợp đồng mất hoặc tải lỗi', async () => {
+  const { ctx, els } = tenant(null);
+  ctx.document.getElementById('btnTenantContractDocs');
+  await ctx.loadTenantOnboarding();
+  assert.equal(els.btnTenantContractDocs.hidden, true);
+  ctx.window.bridge.call = async action => action === 'HOP_DONG_CUA_TOI'
+    ? { id: 7, trangThai: 'ChoNhanPhong', soPhong: 'T1' } : [];
+  await ctx.loadTenantOnboarding();
+  assert.equal(els.btnTenantContractDocs.hidden, false);
+  ctx.window.bridge.call = async action => action === 'HOP_DONG_CUA_TOI' ? null : [];
+  await ctx.loadTenantOnboarding();
+  assert.equal(els.btnTenantContractDocs.hidden, true);
+
+  ctx.window.bridge.call = async () => { throw Error('offline'); };
+  els.btnTenantContractDocs.hidden = false;
+  await assert.rejects(ctx.loadTenantOnboarding(), /offline/);
+  assert.equal(els.btnTenantContractDocs.hidden, true);
+
+  ctx.loadTenantHistoryPage = async () => { runInNewContext('tenantRoomId = 5; tenantHopDong = { id: 7 };', ctx); };
+  ctx.refreshTenantSummary = async () => {};
+  ctx.loadPaymentConfig = async () => {};
+  await ctx.loadTenantInvoices();
+  assert.equal(els.btnTenantContractDocs.hidden, false);
+  ctx.loadTenantHistoryPage = async () => { runInNewContext('tenantHopDong = null', ctx); };
+  await ctx.loadTenantInvoices();
+  assert.equal(els.btnTenantContractDocs.hidden, true);
+  els.btnTenantContractDocs.hidden = false;
+  ctx.loadTenantHistoryPage = async () => { throw Error('offline'); };
+  await ctx.loadTenantInvoices();
+  assert.equal(els.btnTenantContractDocs.hidden, true);
 });
 
 test('Hợp đồng chờ nhận hiện thông tin hợp đồng và cách nhập QR/PIN', async () => {

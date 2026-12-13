@@ -12,7 +12,7 @@
 .tenant-page h3 { font-size: 15px; font-weight: 700; line-height: 1.5; }
 .tenant-page .tenant-muted, .tenant-page .helper-text { color: var(--tenant-muted); font-size: 12px; line-height: 1.7; }
 .tenant-page .mono, .tenant-page .amount { font-family: inherit; font-variant-numeric: tabular-nums; }
-.tenant-page .btn { min-height: 42px; gap: 8px; white-space: normal; text-align: center; }
+.tenant-page .btn { min-height: 44px; gap: 8px; white-space: normal; text-align: center; }
 .tenant-page .btn-ghost { color: var(--accent); background: transparent; }
 .tenant-page .btn-ghost:hover { background: var(--accent-soft); }
 .tenant-page .btn-outline { color: var(--text); border-color: var(--tenant-line); background: #fff; }
