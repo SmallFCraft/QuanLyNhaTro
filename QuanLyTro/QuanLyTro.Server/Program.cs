@@ -42,6 +42,8 @@ public static class Program
         }
 
         var db = new Database(opts.ConnectionString);
+        // Cấu hình gửi email: bản lưu trong CSDL (nếu có) ghi đè .env; đọc sau khi schema sẵn sàng.
+        var emailSettings = new EmailSettingsService(smtp);
         try
         {
             await EnsureDatabaseExistsAsync(opts.ConnectionString);
@@ -49,6 +51,7 @@ public static class Program
             await new SchemaInitializer(db).InitializeAsync();
             ServerLog.Write("INFO", "Schema OK.");
             await SeedDemoAsync(db);
+            await emailSettings.LoadAsync(db);
         }
         catch (Exception ex) when (ex is SocketException or MySqlConnector.MySqlException { ErrorCode: MySqlConnector.MySqlErrorCode.UnableToConnectToHost })
         {
@@ -66,10 +69,10 @@ public static class Program
         var siteRepo = new SiteRepository(db);
         var roomRepo = new RoomRepository(db);
         var tenantRepo = new TenantRepository(db);
-        var sender = new SmtpEmailSender(smtp);
+        var sender = new SmtpEmailSender(() => emailSettings.Current);
         await using var emailQueue = new EmailQueue(sender);
         var emailVerification = new EmailVerification(sender);
-        var router = new RequestRouter(db, sessions, siteRepo, roomRepo, tenantRepo, emailVerification, emailQueue);
+        var router = new RequestRouter(db, sessions, siteRepo, roomRepo, tenantRepo, emailVerification, emailQueue, emailSettings: emailSettings);
 
         var server = new TcpServer(opts, router.HandleAsync, sessions);
         await server.StartAsync(stop);

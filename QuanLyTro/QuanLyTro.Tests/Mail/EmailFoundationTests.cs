@@ -115,6 +115,37 @@ public class EmailFoundationTests
         Assert.IsFalse(queue.TryEnqueue(message));
     }
 
+    [TestMethod]
+    public void IsValid_RequiresCompleteAndWellFormedSettings()
+    {
+        var valid = new SmtpOptions { Host = "smtp.example.com", Port = 587, User = "u@example.com", Password = "p", FromAddress = "u@example.com", FromName = "Sender" };
+        Assert.IsTrue(valid.IsValid);
+        foreach (var broken in new[]
+        {
+            new SmtpOptions { Host = valid.Host, User = valid.User, FromAddress = valid.FromAddress },
+            new SmtpOptions { Host = valid.Host, Port = 0, User = valid.User, Password = "p", FromAddress = valid.FromAddress },
+            new SmtpOptions { Host = valid.Host, Port = 70000, User = valid.User, Password = "p", FromAddress = valid.FromAddress },
+            new SmtpOptions { Host = "smtp example.com", Port = 587, User = valid.User, Password = "p", FromAddress = valid.FromAddress },
+            new SmtpOptions { Host = valid.Host, Port = 587, User = valid.User, Password = "p", FromAddress = "Ten <u@example.com>" },
+            new SmtpOptions { Host = valid.Host, Port = 587, User = valid.User, Password = "p", FromAddress = valid.FromAddress, FromName = "A\nB" },
+        })
+            Assert.IsFalse(broken.IsValid);
+    }
+
+    [TestMethod]
+    public async Task Sender_ReadsProviderOnEverySend_WithoutOpeningNetwork()
+    {
+        var message = EmailTemplates.Verification("a@example.com", "012345");
+        var fixedError = await Assert.ThrowsExceptionAsync<BusinessRuleException>(() => new SmtpEmailSender(new SmtpOptions()).SendAsync(message));
+        StringAssert.Contains(fixedError.Message, "Chưa cấu hình");
+
+        var current = new SmtpOptions();
+        var sender = new SmtpEmailSender(() => current);
+        StringAssert.Contains((await Assert.ThrowsExceptionAsync<BusinessRuleException>(() => sender.SendAsync(message))).Message, "Chưa cấu hình");
+        current = new SmtpOptions { Host = "smtp.example.com", User = "u", Password = "p", FromAddress = "khong-phai-email" };
+        StringAssert.Contains((await Assert.ThrowsExceptionAsync<BusinessRuleException>(() => sender.SendAsync(message))).Message, "không hợp lệ");
+    }
+
     private sealed class BlockingSender : IEmailSender
     {
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

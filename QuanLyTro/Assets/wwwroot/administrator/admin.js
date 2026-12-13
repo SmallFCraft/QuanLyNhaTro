@@ -35,7 +35,7 @@ async function checkAdminStatus() {
 }
 
 async function selectAdminPane(pane) {
-  if (!['nhat_ky', 'accounts', 'perms', 'cai_dat'].includes(pane)) return;
+  if (!['nhat_ky', 'accounts', 'perms', 'cai_dat', 'email'].includes(pane)) return;
   _currentTab = pane;
   document.querySelectorAll('#admin-panes > section, #admin-panes > div').forEach(el => { el.hidden = el.id !== `tab-${pane}`; });
   document.querySelectorAll('[data-pane]').forEach(button => {
@@ -50,6 +50,7 @@ async function selectAdminPane(pane) {
   if (pane === 'accounts') await loadAdminAccounts();
   if (pane === 'perms') await loadPerms();
   if (pane === 'cai_dat') await loadCaiDat();
+  if (pane === 'email') await loadCauHinhEmail();
   adminEl(`tab-${pane}`).querySelector('h1,button,input')?.focus();
 }
 
@@ -139,6 +140,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       adminEl('cfg-api_token').value = '';
       adminEl('username').focus();
     } catch (error) { toast(error.message, 'err'); }
+    finally { resetCauHinhEmail(); } // Xoá mật khẩu SMTP đang gõ dở kể cả khi đăng xuất lỗi.
   });
   document.querySelectorAll('[data-pane]').forEach(button => button.addEventListener('click', () => selectAdminPane(button.dataset.pane)));
   adminEl('account-refresh').addEventListener('click', loadAdminAccounts);

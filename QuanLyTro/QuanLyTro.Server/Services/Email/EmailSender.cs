@@ -13,14 +13,21 @@ public interface IEmailSender
     Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default);
 }
 
-public sealed class SmtpEmailSender(SmtpOptions options) : IEmailSender
+public sealed class SmtpEmailSender : IEmailSender
 {
+    private readonly Func<SmtpOptions> _options;
+
+    public SmtpEmailSender(SmtpOptions options) : this(() => options) { }
+
+    // Nhận provider để mỗi lần gửi lấy cấu hình hiện tại: lưu/xoá ở trang "Gửi email" có hiệu lực ngay.
+    public SmtpEmailSender(Func<SmtpOptions> options) => _options = options;
+
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
     {
+        var options = _options();
         if (string.IsNullOrWhiteSpace(options.Host))
             throw new BusinessRuleException("Chưa cấu hình gửi email. Vui lòng liên hệ quản lý.");
-        if (!options.IsConfigured || options.Port is < 1 or > 65535 || options.Host.Any(char.IsWhiteSpace)
-            || !EmailAddress.TryNormalize(options.FromAddress, out var from) || options.FromName.Any(char.IsControl))
+        if (!options.IsValid || !EmailAddress.TryNormalize(options.FromAddress, out var from))
             throw new BusinessRuleException("Cấu hình gửi email không hợp lệ. Vui lòng liên hệ quản lý.");
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(TimeSpan.FromSeconds(8));

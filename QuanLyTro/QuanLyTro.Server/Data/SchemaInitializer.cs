@@ -156,6 +156,18 @@ public sealed class SchemaInitializer
     ngay_cap_nhat DATETIME NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
+        // Cấu hình SMTP lưu từ trang "Gửi email" của Quản trị server: có dòng id=1 là ghi đè .env.
+        await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS cau_hinh_email (
+    id INT NOT NULL PRIMARY KEY,
+    host VARCHAR(255) NOT NULL,
+    port INT NOT NULL,
+    nguoi_dung VARCHAR(254) NOT NULL,
+    mat_khau VARCHAR(500) NOT NULL,
+    dia_chi_gui VARCHAR(254) NOT NULL,
+    ten_gui VARCHAR(100) NOT NULL,
+    ngay_cap_nhat DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
         // M3: hợp đồng thuê phòng
         await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS hop_dong (
     id INT AUTO_INCREMENT PRIMARY KEY,

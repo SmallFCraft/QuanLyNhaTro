@@ -19,6 +19,9 @@ public static class ActionNames
     public const string CAU_HINH_LAY = "CAU_HINH_LAY";
     public const string CAU_HINH_DAY_DU = "CAU_HINH_DAY_DU";
     public const string CAU_HINH_CAP_NHAT = "CAU_HINH_CAP_NHAT";
+    public const string CAU_HINH_EMAIL_LAY = "CAU_HINH_EMAIL_LAY";
+    public const string CAU_HINH_EMAIL_LUU = "CAU_HINH_EMAIL_LUU";
+    public const string CAU_HINH_EMAIL_XOA = "CAU_HINH_EMAIL_XOA";
 
     // M2 - khu tro / phong / nguoi thue
     public const string KHU_TRO_LAY_TAT_CA = "KHU_TRO_LAY_TAT_CA";
