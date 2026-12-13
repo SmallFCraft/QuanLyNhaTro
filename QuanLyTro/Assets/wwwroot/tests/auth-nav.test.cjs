@@ -123,7 +123,8 @@ test('Đăng ký giữ số 0 đầu và không nhắc tới mã QR/PIN khi thà
   assert.match(input('regHoTen'), /maxlength="100"/);
   assert.match(input('regSdt'), /maxlength="10"/);
   assert.match(input('regSdt'), /inputmode="tel"/);
-  assert.match(input('regSdt'), /aria-describedby="regSdtHint registerError"/);
+  assert.match(input('regSdt'), /aria-describedby="registerError"/);
+  assert.doesNotMatch(html, /regSdtHint/, 'Không giữ gợi ý trùng với thông báo lỗi của trình kiểm tra');
   assert.match(input('regQueQuan'), /maxlength="200"/);
   assert.match(input('regMatKhau'), /maxlength="200"/);
 });
