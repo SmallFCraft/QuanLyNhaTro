@@ -42,7 +42,7 @@ public sealed class AdministratorRouterTests
         var owner = await router.HandleAsync(ownerLogin, new ClientContext("tcp"));
         var ownerToken = JsonSerializer.SerializeToElement(owner.Data, JsonDefaults.Options).GetProperty("token").GetString();
         foreach (var action in new[] { ActionNames.NhatKyLay, ActionNames.CAU_HINH_DAY_DU, ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO,
-            ActionNames.CAU_HINH_EMAIL_LAY, ActionNames.CAU_HINH_EMAIL_LUU, ActionNames.CAU_HINH_EMAIL_XOA })
+            ActionNames.CAU_HINH_EMAIL_LAY, ActionNames.CAU_HINH_EMAIL_LUU, ActionNames.CAU_HINH_EMAIL_XOA, ActionNames.CAU_HINH_EMAIL_XAC_THUC })
             Assert.IsFalse((await router.HandleAsync(RequestPacket.Create(action, ownerToken), new ClientContext("tcp"))).Success, action);
         Assert.IsFalse((await router.HandleAsync(RequestPacket.Create(ActionNames.TAI_KHOAN_TAO, ownerToken, new { tenDangNhap = "elevated", matKhau = "TestPasswordOnly123!", hoTen = "Denied", vaiTro = "Administrator" }), new ClientContext("tcp"))).Success);
         Assert.IsTrue((await router.HandleAsync(RequestPacket.Create(ActionNames.TAI_KHOAN_TAO, ownerToken, new { tenDangNhap = "employee", matKhau = "TestPasswordOnly123!", hoTen = "Employee", vaiTro = "NhanVien", chuyenMon = "KyThuat" }), new ClientContext("tcp"))).Success);

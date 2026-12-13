@@ -24,7 +24,8 @@ const PERMISSION_GROUPS = [
   ['Phân quyền & cấu hình', {
     PHAN_QUYEN_CUA_TOI: 'Xem quyền thao tác của mình', PHAN_QUYEN_LAY_MA_TRAN: 'Xem phân quyền các vai trò', PHAN_QUYEN_CAP_NHAT_VAI_TRO: 'Cập nhật quyền của vai trò',
     CAU_HINH_LAY: 'Xem cấu hình công khai', CAU_HINH_DAY_DU: 'Xem cấu hình đầy đủ', CAU_HINH_CAP_NHAT: 'Cập nhật cấu hình',
-    CAU_HINH_EMAIL_LAY: 'Xem cấu hình gửi email', CAU_HINH_EMAIL_LUU: 'Lưu cấu hình gửi email', CAU_HINH_EMAIL_XOA: 'Xoá cấu hình gửi email đã lưu'
+    CAU_HINH_EMAIL_LAY: 'Xem cấu hình SMTP', CAU_HINH_EMAIL_LUU: 'Lưu cấu hình SMTP', CAU_HINH_EMAIL_XOA: 'Xoá cấu hình SMTP đã lưu',
+    CAU_HINH_EMAIL_XAC_THUC: 'Bật / tắt xác thực email khi đăng ký'
   }, 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4ZM8 12l3 3 5-6'],
   ['Khu trọ', {
     KHU_TRO_LAY_TAT_CA: 'Xem danh sách khu trọ', KHU_TRO_THEM: 'Thêm khu trọ', KHU_TRO_CAP_NHAT: 'Cập nhật khu trọ',
@@ -37,7 +38,7 @@ const PERMISSION_GROUPS = [
     PHONG_THEM: 'Thêm phòng', PHONG_CAP_NHAT: 'Cập nhật phòng', PHONG_XOA: 'Xóa phòng'
   }, 'M4 21V3h13v18M2 21h20M13 12h.01'],
   ['Khách thuê', {
-    KHACH_THUE_GUI_MA_EMAIL: 'Gửi mã xác minh email', KHACH_THUE_DANG_KY: 'Đăng ký khách thuê', KHACH_THUE_THEM: 'Thêm khách thuê', KHACH_THUE_CAP_NHAT: 'Cập nhật khách thuê',
+    KHACH_THUE_GUI_MA_EMAIL: 'Gửi mã xác minh email', KHACH_THUE_DANG_KY: 'Đăng ký khách thuê', KHACH_THUE_DANG_KY_TRANG_THAI: 'Xem trạng thái xác thực email khi đăng ký', KHACH_THUE_THEM: 'Thêm khách thuê', KHACH_THUE_CAP_NHAT: 'Cập nhật khách thuê',
     KHACH_THUE_CHUYEN_PHONG: 'Chuyển phòng cho khách thuê', KHACH_THUE_TRA_PHONG: 'Trả phòng cho khách thuê',
     KHACH_THUE_XOA: 'Xóa khách thuê', KHACH_THUE_TIM_KIEM: 'Tìm kiếm khách thuê',
     KHACH_THUE_HO_SO_CUA_TOI: 'Xem hồ sơ của mình', KHACH_THUE_CAP_NHAT_LIEN_HE: 'Cập nhật thông tin liên hệ khách thuê',

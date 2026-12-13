@@ -8,50 +8,52 @@ using QuanLyTro.Shared.Models;
 namespace QuanLyTro.Server.Services.Email;
 
 /// <summary>
-/// Cấu hình SMTP đang hiệu lực: bản lưu trong cau_hinh_email nếu có, không thì fallback đọc từ .env lúc khởi động.
-/// Lưu/xoá ghi CSDL rồi nạp lại nên thư kế tiếp dùng cấu hình mới, không cần khởi động lại server.
-/// Mật khẩu không bao giờ rời khỏi server qua lớp này.
+/// Cấu hình email đang hiệu lực: bản lưu trong cau_hinh_email nếu có, không thì fallback đọc từ .env lúc khởi động;
+/// cùng cờ "xác thực email khi đăng ký" lưu trong cau_hinh_he_thong.
+/// Trạng thái là một ảnh chụp phát hành nguyên khối: lưu, xoá hay đổi cờ xong là lần gửi/đăng ký kế tiếp dùng trạng thái mới,
+/// không cần khởi động lại server. Mật khẩu không bao giờ rời khỏi server qua lớp này.
 /// </summary>
 public sealed class EmailSettingsService(SmtpOptions fallback)
 {
-    private SmtpOptions _current = fallback;
+    private sealed record State(SmtpOptions Current, bool IsSaved, DateTime? SavedAt, bool YeuCauXacThuc);
 
-    public SmtpOptions Current => Volatile.Read(ref _current);
-    public bool IsSaved { get; private set; }
-    public DateTime? SavedAt { get; private set; }
+    private State _state = new(fallback, false, null, true);
 
-    /// <summary>Đường đọc duy nhất: lúc khởi động và sau mỗi lần lưu/xoá. Bảng rỗng là tình huống bình thường.</summary>
+    public SmtpOptions Current => Volatile.Read(ref _state).Current;
+    public bool IsSaved => Volatile.Read(ref _state).IsSaved;
+    public DateTime? SavedAt => Volatile.Read(ref _state).SavedAt;
+
+    /// <summary>Khi tắt, khách tự đăng ký không cần mã email (email vẫn bắt buộc). Mặc định bật.</summary>
+    public bool YeuCauXacThuc => Volatile.Read(ref _state).YeuCauXacThuc;
+
+    /// <summary>Chỉ chạy lúc khởi động. Bảng rỗng là tình huống bình thường.</summary>
     public async Task LoadAsync(Database db)
     {
-        var rows = await db.QueryAsync("SELECT host, port, nguoi_dung, mat_khau, dia_chi_gui, ten_gui, ngay_cap_nhat FROM cau_hinh_email WHERE id = 1");
-        var row = rows.SingleOrDefault();
-        if (row is null)
-        {
-            SavedAt = null;
-            IsSaved = false;
-            Volatile.Write(ref _current, fallback);
-            return;
-        }
-        SavedAt = row["ngay_cap_nhat"] is null or DBNull ? null : Convert.ToDateTime(row["ngay_cap_nhat"]);
-        IsSaved = true;
-        Volatile.Write(ref _current, new SmtpOptions
-        {
-            Host = (string)row["host"]!,
-            Port = Convert.ToInt32(row["port"]),
-            User = (string)row["nguoi_dung"]!,
-            Password = (string)row["mat_khau"]!,
-            FromAddress = (string)row["dia_chi_gui"]!,
-            FromName = (string)row["ten_gui"]!,
-        });
+        var row = (await db.QueryAsync("SELECT host, port, nguoi_dung, mat_khau, dia_chi_gui, ten_gui, ngay_cap_nhat FROM cau_hinh_email WHERE id = 1")).SingleOrDefault();
+        var flag = (await db.QueryAsync("SELECT xac_thuc_email FROM cau_hinh_he_thong WHERE id = 1")).SingleOrDefault();
+        Volatile.Write(ref _state, new State(
+            row is null ? fallback : new SmtpOptions
+            {
+                Host = (string)row["host"]!,
+                Port = Convert.ToInt32(row["port"]),
+                User = (string)row["nguoi_dung"]!,
+                Password = (string)row["mat_khau"]!,
+                FromAddress = (string)row["dia_chi_gui"]!,
+                FromName = (string)row["ten_gui"]!,
+            },
+            row is not null,
+            row is null || row["ngay_cap_nhat"] is null or DBNull ? null : Convert.ToDateTime(row["ngay_cap_nhat"]),
+            flag is null || Convert.ToInt32(flag["xac_thuc_email"]) != 0));
     }
 
     public object View(SessionInfo session)
     {
         RequireAdministrator(session);
-        var current = Current;
+        var state = Volatile.Read(ref _state);
+        var current = state.Current;
         return new
         {
-            daLuu = IsSaved,
+            daLuu = state.IsSaved,
             dangHoatDong = current.IsValid,
             host = current.Host,
             port = current.Port,
@@ -59,8 +61,24 @@ public sealed class EmailSettingsService(SmtpOptions fallback)
             diaChiGui = current.FromAddress,
             tenGui = current.FromName,
             coMatKhau = current.Password.Length > 0,
-            ngayCapNhat = SavedAt?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            ngayCapNhat = state.SavedAt?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            xacThucEmail = state.YeuCauXacThuc,
         };
+    }
+
+    /// <summary>Đổi cờ "xác thực email khi đăng ký": có hiệu lực ngay và sống qua khởi động lại.</summary>
+    public async Task<object> SetVerificationAsync(SessionInfo session, Database db, JsonElement data)
+    {
+        RequireAdministrator(session);
+        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("bat", out var element)
+            || element.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ValidationException("Trạng thái xác thực email không hợp lệ.");
+        var bat = element.ValueKind == JsonValueKind.True;
+        await db.ExecuteAsync(
+            "INSERT INTO cau_hinh_he_thong (id, xac_thuc_email) VALUES (1, @bat) ON DUPLICATE KEY UPDATE xac_thuc_email=@bat",
+            new { bat = bat ? 1 : 0 });
+        Volatile.Write(ref _state, Volatile.Read(ref _state) with { YeuCauXacThuc = bat });
+        return View(session);
     }
 
     public async Task<object> SaveAsync(SessionInfo session, Database db, JsonElement data)
@@ -96,7 +114,11 @@ public sealed class EmailSettingsService(SmtpOptions fallback)
             ON DUPLICATE KEY UPDATE host=@host, port=@port, nguoi_dung=@nguoiDung, mat_khau=@matKhau,
                 dia_chi_gui=@diaChiGui, ten_gui=@tenGui, ngay_cap_nhat=NOW()",
             new { host, port, nguoiDung = user, matKhau = password, diaChiGui = fromAddress, tenGui = fromName });
-        await LoadAsync(db);
+        // Dùng ngay bộ giá trị vừa ghi, không đọc lại CSDL: không còn cửa sổ "ghi xong nhưng nạp lại lỗi".
+        Volatile.Write(ref _state, new State(new SmtpOptions
+        {
+            Host = host, Port = port, User = user, Password = password, FromAddress = fromAddress, FromName = fromName,
+        }, true, DateTime.Now, Volatile.Read(ref _state).YeuCauXacThuc));
         return View(session);
     }
 
@@ -104,7 +126,7 @@ public sealed class EmailSettingsService(SmtpOptions fallback)
     {
         RequireAdministrator(session);
         await db.ExecuteAsync("DELETE FROM cau_hinh_email WHERE id = 1");
-        await LoadAsync(db);
+        Volatile.Write(ref _state, new State(fallback, false, null, Volatile.Read(ref _state).YeuCauXacThuc));
         return View(session);
     }
 
@@ -127,8 +149,9 @@ public sealed class EmailSettingsService(SmtpOptions fallback)
     private static bool TryReadPassword(JsonElement data, out string password)
     {
         password = "";
-        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("matKhau", out var element)
-            || element.ValueKind != JsonValueKind.String) return false;
+        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("matKhau", out var element)) return false;
+        // Có mặt mà không phải chuỗi là dữ liệu lỗi: từ chối, không coi là "giữ mật khẩu cũ".
+        if (element.ValueKind != JsonValueKind.String) throw new ValidationException("Mật khẩu SMTP không hợp lệ.");
         password = element.GetString() ?? "";
         return password.Length > 0;
     }

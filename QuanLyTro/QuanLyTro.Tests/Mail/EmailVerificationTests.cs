@@ -141,6 +141,31 @@ public class EmailVerificationTests
     }
 
     [TestMethod]
+    public void Admission_CapsAtSixtyPerHour_AndResetsAfterHour()
+    {
+        var clock = new FakeClock();
+        var service = new EmailVerification(new FakeSender(), clock);
+        for (var i = 0; i < 60; i++) Assert.IsTrue(service.TryAdmitRegistration());
+        Assert.IsFalse(service.TryAdmitRegistration());
+        clock.Advance(TimeSpan.FromHours(1));
+        Assert.IsTrue(service.TryAdmitRegistration());
+    }
+
+    [TestMethod]
+    public async Task Admission_SharesProcessBudgetWithCodeRequests()
+    {
+        var codeFirst = new EmailVerification(new FakeSender { Fail = true }, new FakeClock());
+        for (var i = 0; i < 60; i++)
+            await Assert.ThrowsExceptionAsync<BusinessRuleException>(() => codeFirst.RequestCodeAsync($"user{i}@example.com"));
+        Assert.IsFalse(codeFirst.TryAdmitRegistration());
+
+        var admissionFirst = new EmailVerification(new FakeSender(), new FakeClock());
+        for (var i = 0; i < 60; i++) Assert.IsTrue(admissionFirst.TryAdmitRegistration());
+        var denied = await Assert.ThrowsExceptionAsync<BusinessRuleException>(() => admissionFirst.RequestCodeAsync("last@example.com"));
+        Assert.AreEqual("Bạn đã yêu cầu mã quá nhiều lần. Vui lòng thử lại sau.", denied.Message);
+    }
+
+    [TestMethod]
     public async Task PendingSend_DoesNotActivateCodeOrBlockOtherEmails_AndReservesCooldown()
     {
         var sender = new FakeSender { Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };

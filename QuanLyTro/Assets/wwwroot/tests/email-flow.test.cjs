@@ -51,9 +51,12 @@ test('SMTP and registration failures preserve entered data; resend honors server
 });
 test('Send response after switching to login keeps challenge without stealing focus', async () => {
   let finish;
-  const a = auth(() => new Promise(resolve => { finish = resolve; }));
+  // Mở tab đăng ký hỏi trạng thái xác thực trước; chỉ lời xin mã mới cần treo trong test này.
+  const a = auth(action => action === 'KHACH_THUE_DANG_KY_TRANG_THAI' ? { xacThucEmail: true } : new Promise(resolve => { finish = resolve; }));
   a.ctx.switchAuthTab('register');
   const pending = a.ctx.doRegister();
+  // doRegister chờ lời hỏi trạng thái (microtask) rồi mới gửi yêu cầu xin mã.
+  await new Promise(setImmediate);
   a.ctx.switchAuthTab('login');
   finish(challenge); await pending;
   assert.equal(a.el('regVerification').hidden, false);
