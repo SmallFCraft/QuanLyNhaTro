@@ -124,7 +124,9 @@ public class UiContractTests
         var html = File.ReadAllText(Path.Combine(FindWwwroot(), "chutro", "index.html"));
         StringAssert.Contains(html, "id=\"tab-dash\"");
         StringAssert.Contains(html, "id=\"tab-phong\"");
-        StringAssert.Contains(html, "id=\"phong-body\"");
+        StringAssert.Contains(html, "id=\"room-groups\"");
+        StringAssert.Contains(html, "id=\"room-groups-status\"");
+        Assert.IsFalse(html.Contains("id=\"phong-body\""));
         StringAssert.Contains(html, "js/main.js");
         StringAssert.Contains(html, "js/phong.js");
     }

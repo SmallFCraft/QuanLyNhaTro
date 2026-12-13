@@ -58,33 +58,6 @@
     message.setAttribute('role', 'status');
     const retry = document.createElement('button');
     retry.type = 'button'; retry.className = 'btn btn-secondary btn-sm'; retry.textContent = 'Thử lại'; retry.hidden = true;
-    const reset = document.createElement('button');
-    reset.type = 'button'; reset.className = 'btn btn-secondary btn-sm table-order-reset'; reset.textContent = 'Thứ tự mặc định';
-    reset.addEventListener('click', () => api.order([]).page(0).draw());
-    const sorting = document.createElement('div');
-    sorting.className = 'table-sorting';
-    const sortLabel = document.createElement('label');
-    sortLabel.textContent = 'Sắp xếp theo';
-    const sortColumn = document.createElement('select');
-    sortColumn.className = 'inp table-sort-column';
-    sortColumn.add(new Option('Thứ tự mặc định', ''));
-    options.columns.forEach((column, index) => {
-      if (column.orderable !== false && column.name)
-        sortColumn.add(new Option(table.tHead?.rows[0]?.cells[index]?.textContent.trim() || column.name, String(index)));
-    });
-    sortLabel.append(sortColumn);
-    const directionLabel = document.createElement('label');
-    directionLabel.textContent = 'Chiều sắp xếp';
-    const sortDirection = document.createElement('select');
-    sortDirection.className = 'inp table-sort-direction';
-    sortDirection.add(new Option('Tăng dần', 'asc'));
-    sortDirection.add(new Option('Giảm dần', 'desc'));
-    sortDirection.disabled = true;
-    directionLabel.append(sortDirection);
-    sorting.append(sortLabel, directionLabel, reset);
-    const applyOrder = () => api.order(sortColumn.value === '' ? [] : [[Number(sortColumn.value), sortDirection.value]]).page(0).draw();
-    sortColumn.addEventListener('change', applyOrder);
-    sortDirection.addEventListener('change', applyOrder);
     const filters = document.createElement('div');
     filters.className = 'table-filters';
     const filterControls = options.filterControls || (options.action === 'DE_XUAT_LAY_TAT_CA' ? [
@@ -102,7 +75,7 @@
       label.append(select);
       filters.append(label);
     });
-    status.append(message, retry, filters, sorting);
+    status.append(message, retry, filters);
     const visible = () => !document.hidden && table.isConnected && !table.closest('[hidden]') && table.getClientRects().length > 0;
     const interacting = () => document.querySelector('#appModal.open, #modal-root .modal, details.lich-more[open]') ||
       /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
@@ -125,7 +98,7 @@
     api = new global.DataTable(table, {
       serverSide: options.client !== true, processing: true, pageLength: 25, lengthChange: false,
       searchDelay: 300, order: [], orderMulti: false, autoWidth: false, language: { ...language, ...options.language },
-      layout: { topStart: status, topEnd: options.search === false ? null : 'search', bottomStart: 'info', bottomEnd: 'paging' },
+      layout: { topStart: options.search === false ? status : ['search', status], topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
       columns,
       ajax: async (request, callback, settings) => {
         const current = ++generation;
@@ -165,12 +138,6 @@
         if (restoreScroll?.node.isConnected) { restoreScroll.node.scrollTop = restoreScroll.top; restoreScroll.node.scrollLeft = restoreScroll.left; }
         options.onDraw?.(this.api());
       }
-    });
-    api.on('order.dt', () => {
-      const order = api.order()[0];
-      sortColumn.value = order ? String(order[0]) : '';
-      sortDirection.disabled = !order;
-      if (order) sortDirection.value = order[1];
     });
     retry.addEventListener('click', () => refresh(true));
     const change = event => {

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="../shared/css/tokens.css">
 <link rel="stylesheet" href="../shared/css/base.css?v=25">
 <link rel="stylesheet" href="../shared/css/contract-documents.css?v=3">
-<script src="../shared/js/date-format.js?v=1" defer></script>
+<script src="../shared/js/date-format.js?v=11" defer></script>
 </head>
 <body>
 <section class="screen-view"><h1>Kiểm thử tài liệu hợp đồng — dữ liệu cô lập</h1><p id="result" role="status">Đang chạy…</p><button id="start">Mở tài liệu</button></section>
@@ -50,11 +50,13 @@ async function checks(){
   $('[data-compose-new]').click();await settle();checkLayout();
   const handover=$('[name=ngayBanGiao]');
   assert(handover.type==='date','Ngày bàn giao chưa dùng ô ngày');
-  for(const name of ['ngayLap','ngayBatDau','ngayKetThuc']){const input=$('[name='+name+']');assert(input.type==='date'&&input.readOnly&&input.value,'Ngày từ hồ sơ không giữ kiểu ngày/readonly');}
+  assert(handover.parentElement.classList.contains('date-picker-control'),'Ngày bàn giao chưa nhận picker chung');
+  for(const name of ['ngayLap','ngayBatDau','ngayKetThuc']){const input=$('[name='+name+']');assert(input.type==='date'&&input.readOnly&&input.value,'Ngày từ hồ sơ không giữ kiểu ngày/readonly');assert(input.parentElement.querySelector('button').disabled,'Picker cho sửa ngày từ hồ sơ');}
   const deadline=$('[name=hanThanhToan]');assert(deadline.type==='text','Hạn thanh toán định kỳ bị ép thành ngày cụ thể');
   type('[name=hanThanhToan]','Ngày 05 hằng tháng');assert($('[data-live-document]').textContent.includes('Ngày 05 hằng tháng'),'Mất thỏa thuận hạn thanh toán');
-  handover.value='2026-12-20';handover.dispatchEvent(new Event('input',{bubbles:true}));await settle();
-  assert(handover.value==='2026-12-20'&&$('[data-live-document]').textContent.includes('2026-12-20'),'Ngày ISO không cập nhật xem trước');
+  handover.nextElementSibling.click();assert($('.date-picker[open]'),'Không mở picker bàn giao trong modal');
+  const draft=$('.date-picker[open] input[type=date]');draft.value='2026-12-20';$('.date-picker[open] .date-picker-confirm').click();await settle();
+  assert(handover.value==='2026-12-20'&&$('[data-live-document]').textContent.includes('2026-12-20'),'Picker không cập nhật ngày ISO và xem trước');
   assert($('.contract-doc-modal'),'Picker đóng mất form hợp đồng');
   type('[name=thietBi]','Nội dung chưa lưu');allowDiscard=false;
   await choose('[data-contract]','2');assert($('[data-contract]').value==='1'&&$('[name=thietBi]').value==='Nội dung chưa lưu','Đổi hợp đồng làm mất bản nháp');

@@ -27,3 +27,23 @@ for (const role of ['LeTan', 'NhanVien', 'QuanLy']) {
     assert.ok(!calls.includes('HOA_DON_LAY_TAT_CA'));
   });
 }
+
+for (const initial of ['', '2026-09']) {
+  test(`invoice period defaults only when blank (${initial || 'empty'})`, async () => {
+    const fields = { 'hoa_don-body': {}, 'inv-month': { value: initial }, 'inv-room': { value: '' } };
+    let options;
+    const ctx = {
+      document: { addEventListener() {}, getElementById: id => fields[id] },
+      window: { AppTables: { get: () => null, bind() {}, rows: (_, config) => { options = config; } },
+        bridge: { call: async action => action === 'PHAN_QUYEN_CUA_TOI' ? { vaiTro: 'QuanLy', quyen: [] } : [] } },
+      currentBillingMonth: () => '2026-12', toBillingMonth: value => value, toast() {}
+    };
+    runInNewContext(readFileSync(join(__dirname, '../chutro/js/hoa_don.js'), 'utf8'), ctx);
+    await ctx.loadInvoices();
+    assert.equal(fields['inv-month'].value, initial || '2026-12');
+    assert.equal(options.filters().kyCuoc, initial || '2026-12');
+    fields['inv-month'].value = '2026-08';
+    await ctx.loadInvoices();
+    assert.equal(options.filters().kyCuoc, '2026-08');
+  });
+}

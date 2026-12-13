@@ -33,4 +33,13 @@ test('police history mounts SQL paging while CSV retains the same filters withou
   assert.equal(calls.length, 1);
   assert.equal(JSON.stringify(calls[0].params), JSON.stringify(options.filters()));
   assert.equal(calls[0].params.table, undefined);
+  fields['p-from'].value = '';
+  fields['p-to'].value = '';
+  assert.equal(options.filters().from, '');
+  assert.equal(options.filters().to, '');
+  fields['p-to'].value = '2026-12-10';
+  assert.equal(options.filters().from, '');
+  await ctx.exportHistory();
+  assert.equal(calls[1].params.from, '');
+  assert.equal(calls[1].params.to, '2026-12-10');
 });

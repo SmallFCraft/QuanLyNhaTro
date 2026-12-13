@@ -189,6 +189,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('nhatKyClear')?.addEventListener('click', () => {
     clearTimeout(debounce);
     for (const id of [...NHAT_KY_FILTERS, 'nhatKySearch']) document.getElementById(id).value = '';
+    window.DatePicker?.refresh();
     document.getElementById('anDocNen').checked = false;
     _nhatKyKeyword = '';
     applyNhatKyFilter('');

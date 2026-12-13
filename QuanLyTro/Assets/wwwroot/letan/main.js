@@ -52,7 +52,6 @@ async function napLich() {
 function lichRow(l) {
   const id = Number(l.id);
   const bookingId = Number(l.datLichId);
-  const room = esc(`${l.tenKhu || 'Chưa rõ khu'} / ${l.soPhong || '\u2014'}`);
   const time = l.thoiGian ? new Date(l.thoiGian) : new Date(NaN);
   const pad = n => String(n).padStart(2, '0');
   const when = isNaN(time) ? '\u2014' : `<time datetime="${time.toISOString()}" title="${time.getFullYear()}">${pad(time.getDate())}/${pad(time.getMonth() + 1)} · ${pad(time.getHours())}:${pad(time.getMinutes())}</time>`;
@@ -76,17 +75,14 @@ function lichRow(l) {
       action = primary(`doiChieu(${bookingId})`, 'Đối chiếu CCCD');
     }
   }
-  const more = reject ? `<details class="lich-more" name="lich-more">
-    <summary aria-label="Thao tác khác · ${room} · ${esc(l.hoTen)}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary>
-    <button type="button" class="btn btn-reject btn-sm" onclick="moNhanh(this); tuChoiLich(${id})">${reject}</button>
-  </details>` : '';
+  const rejectButton = reject ? `<button type="button" class="btn btn-reject btn-sm" onclick="tuChoiLich(${id})">${reject}</button>` : '';
   return `<tr>
     <td data-label="Phòng"><div><strong>${esc(l.soPhong || '\u2014')}</strong><small>${esc(l.tenKhu)}</small></div></td>
     <td data-label="Khách"><div><strong>${esc(l.hoTen || '\u2014')}</strong>${l.soDienThoai ? `<small class="tabular">${esc(l.soDienThoai)}</small>` : ''}${l.email ? `<small>${esc(l.email)}</small>` : ''}${lyDo ? `<small class="lich-note">Lý do từ chối: ${esc(lyDo)}</small>` : ''}${ketQua ? `<small class="lich-note">Kết quả: ${esc(ketQua)}</small>` : ''}</div></td>
     <td data-label="Thời gian"><span class="tabular">${when}</span></td>
     <td data-label="Trạng thái"><span class="pill ${tag}">${label}</span></td>
     <td data-label="Phụ trách"><div>${l.nhanVienTen ? esc(l.nhanVienTen) : l.trangThai === 'DaDuyet' ? 'Chờ quản lý phân công' : '—'}</div></td>
-    <td data-label="Thao tác"><div class="lich-actions">${action || more ? action + more : '\u2014'}</div></td>
+    <td data-label="Thao tác"><div class="lich-actions">${action || rejectButton ? action + rejectButton : '\u2014'}</div></td>
   </tr>`;
 }
 
@@ -94,12 +90,6 @@ function locLich(filter) {
   _lichLoc = filter;
   document.querySelectorAll('#ltab-loc button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lich === filter)));
   return window.AppTables.get(document.getElementById('ltab-lich')?.querySelector('tbody'))?.reload();
-}
-
-function moNhanh(button) {
-  const details = button.closest('details');
-  details.open = false;
-  details.querySelector('summary').focus();
 }
 
 async function duyetLich(id) {
@@ -182,14 +172,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('ltab-loc').addEventListener('click', event => {
     const filter = event.target.closest('button[data-lich]');
     if (filter) locLich(filter.dataset.lich);
-  });
-  document.addEventListener('click', event => {
-    if (!event.target.closest('#ltab-lich details')) {
-      document.querySelectorAll('#ltab-lich details[open]').forEach(details => { details.open = false; });
-    }
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') document.querySelectorAll('#ltab-lich details[open]').forEach(details => moNhanh(details.querySelector('summary')));
   });
   loadLeTanTab('schedule');
   napSuCo();

@@ -46,6 +46,8 @@ function invoiceFilters() {
 async function loadInvoices() {
   const body = invEl('hoa_don-body');
   if (!body) return;
+  const month = invEl('inv-month');
+  if (month && !month.value) month.value = currentBillingMonth();
   await initInvoiceRole();
   await refreshInvoiceRoomOptions();
   const existing = window.AppTables.get(body);

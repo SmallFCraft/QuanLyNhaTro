@@ -23,6 +23,7 @@
 .nk-filters > div { min-width: 0; }
 .nk-filters label { display: block; color: var(--text-secondary); font-size: 12px; margin-bottom: 6px; }
 .nk-filters .inp, #tab-nhat_ky #nhatKySearch { width: 100%; max-width: 100%; min-height: 40px; }
+#nhatKyFilters .inp, #nhatKyFilters .date-picker-trigger { height: 40px; min-height: 40px; }
 .nk-filter-actions { align-items: flex-end; }
 .nk-filters .nk-hide { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; margin: 0; }
 .nk-hide input { width: 16px; height: 16px; accent-color: var(--accent); }

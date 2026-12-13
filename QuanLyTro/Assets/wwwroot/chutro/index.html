@@ -7,11 +7,11 @@
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
   <link rel="stylesheet" href="../shared/css/base.css?v=25" />
   <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=6" />
-  <link rel="stylesheet" href="chutro.css?v=21" />
-  <script src="../shared/js/date-format.js?v=1" defer></script>
+  <link rel="stylesheet" href="chutro.css?v=25" />
+  <script src="../shared/js/date-format.js?v=11" defer></script>
   <link rel="stylesheet" href="../shared/css/contract-documents.css?v=3" />
   <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css" />
-  <link rel="stylesheet" href="../shared/css/tables.css?v=3" />
+  <link rel="stylesheet" href="../shared/css/tables.css?v=7" />
 </head>
 <body class="glass-role-compat" data-role="ChuTro">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -116,21 +116,12 @@
 
       <!-- ROOMS -->
 <div id="tab-phong" hidden>
-        <div class="toolbar">
-          <input class="inp" id="room-search" placeholder="Tìm phòng…" style="width:170px" oninput="renderRooms(_roomsCache)">
-          <select class="inp" id="room-trang_thai" onchange="renderRooms(_roomsCache)"><option value="">Tất cả trạng thái</option><option value="Trong">Trống</option><option value="DaThue">Đang thuê</option><option value="BaoTri">Bảo trì</option></select>
-          <span class="spacer"></span>
+        <div class="toolbar room-toolbar" role="group" aria-label="Bộ lọc phòng">
+          <input class="inp" id="room-search" placeholder="Tìm phòng…" aria-label="Tìm phòng" oninput="renderRooms()">
+          <select class="inp" id="room-trang_thai" aria-label="Lọc theo trạng thái" onchange="renderRooms()"><option value="">Tất cả trạng thái</option><option value="Trong">Trống</option><option value="DaThue">Đang thuê</option><option value="BaoTri">Bảo trì</option></select>
         </div>
-        <div class="tblwrap">
-        <table class="tbl">
-          <thead>
-            <tr><th>Khu</th><th>Mã số phòng</th><th class="num">Giá/tháng</th><th class="num">Sức chứa</th><th class="num">Đang ở</th><th>Trạng thái</th><th>Mô tả</th></tr>
-          </thead>
-          <tbody id="phong-body">
-            <tr><td colspan="8" style="color:var(--dim)">Đang tải phòng…</td></tr>
-          </tbody>
-        </table>
-        </div>
+        <div id="room-groups-status" class="helper-text" role="status" aria-live="polite"></div>
+        <div id="room-groups" class="room-groups" aria-label="Phòng theo khu trọ"></div>
       </div>
 
       <!-- CONTRACTS -->
@@ -285,14 +276,14 @@
       </div>
     </div>
     <div class="toolbar account-toolbar" role="group" aria-label="Bộ lọc người thuê">
-      <label class="account-field account-search-field" for="tenant-search"><span>Tìm người thuê</span>
+      <label class="account-field account-search-field" for="tenant-search">
         <input class="inp" id="tenant-search" aria-label="Tìm người thuê theo tên, CCCD hoặc SĐT" placeholder="Tên, CCCD hoặc số điện thoại…" oninput="timKiemNguoiThue(this.value)">
       </label>
-      <label class="account-field" for="tenant-room"><span>Phòng</span>
-        <select class="inp" id="tenant-room" onchange="filterTenants()"><option value="">Tất cả</option></select>
+      <label class="account-field" for="tenant-room">
+        <select class="inp" id="tenant-room" aria-label="Lọc theo phòng" onchange="filterTenants()"><option value="">Tất cả phòng</option></select>
       </label>
-      <label class="account-field" for="tenant-residence"><span>Tạm trú</span>
-        <select class="inp" id="tenant-residence" onchange="filterTenants()"><option value="">Tất cả</option><option value="true">Đã nộp</option><option value="false">Chưa nộp</option></select>
+      <label class="account-field" for="tenant-residence">
+        <select class="inp" id="tenant-residence" aria-label="Hồ sơ tạm trú" onchange="filterTenants()"><option value="">Tất cả hồ sơ tạm trú</option><option value="true">Đã nộp hồ sơ</option><option value="false">Chưa nộp hồ sơ</option></select>
       </label>
     </div>
     <section class="account-sub" aria-labelledby="tenant-active-title">
@@ -335,7 +326,7 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/vendor/datatables-3.1.8.min.js"></script>
-  <script src="../shared/js/tables.js?v=5"></script>
+  <script src="../shared/js/tables.js?v=7"></script>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/charts.js?v=1"></script>
@@ -553,7 +544,7 @@
   </script>
   <script src="js/main.js?v=9"></script>
   <script src="js/dash.js?v=4"></script>
-  <script src="js/phong.js?v=10"></script>
+  <script src="js/phong.js?v=12"></script>
   <script src="js/hop_dong.js?v=11"></script>
   <script src="js/utils.js?v=4"></script>
   <script src="js/reports.js?v=8"></script>

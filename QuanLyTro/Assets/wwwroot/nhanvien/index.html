@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  
+
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
   <link rel="stylesheet" href="../shared/css/base.css?v=24" />
   <link rel="stylesheet" href="../chutro/chutro.css?v=20" />
   <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css" />
-  <link rel="stylesheet" href="../shared/css/tables.css?v=3" />
-  <script src="../shared/js/date-format.js?v=1" defer></script>
+  <link rel="stylesheet" href="../shared/css/tables.css?v=7" />
+  <script src="../shared/js/date-format.js?v=11" defer></script>
 </head><body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
   <div class="drawer-backdrop" id="drawerBackdrop"></div>
@@ -70,8 +70,8 @@
                   <div class="toolbar">
                     <label for="inv-month">Kỳ cước</label>
                     <input class="inp" type="month" lang="vi-VN" id="inv-month" onchange="changeInvoicePeriod()">
-                    <label for="inv-room">Phòng</label>
-                    <select class="inp" id="inv-room" style="width:112px" onchange="loadInvoices()"><option value="">Tất cả</option></select>
+
+                    <select class="inp" id="inv-room" aria-label="Lọc hóa đơn theo phòng" style="width:112px" onchange="loadInvoices()"><option value="">Tất cả</option></select>
                     <span class="spacer"></span>
                     <button class="btn btn-primary btn-sm" id="inv-create-open" onclick="createInvoice()"><i class="fas fa-file-invoice"></i> Lập hóa đơn tháng</button>
                   </div>
@@ -153,12 +153,12 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/vendor/datatables-3.1.8.min.js"></script>
-  <script src="../shared/js/tables.js?v=5"></script>
+  <script src="../shared/js/tables.js?v=7"></script>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/app-shell.js?v=17"></script>
   <script src="../chutro/js/utils.js?v=4"></script>
-  <script src="../chutro/js/hoa_don.js?v=7"></script>
+  <script src="../chutro/js/hoa_don.js?v=8"></script>
   <script src="main.js?v=16"></script>
 </body>
 </html>

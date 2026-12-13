@@ -173,7 +173,7 @@ test('History CSV sends the same room and event filters as the visible preview',
   const filters = ctx.historyFilters();
   await ctx.exportHistory();
   assert.deepEqual(calls[0], { action: 'LICH_SU_CU_TRU_LAY', ...filters });
-  assert.equal(calls[0].soPhong, '101');
+  assert.equal(calls[0].phongId, 101);
   assert.equal(calls[0].loaiBienDong, 'TraPhong');
 });
 

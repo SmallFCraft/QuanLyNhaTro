@@ -37,8 +37,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       status.hidden = managerPerms !== null;
       status.textContent = managerPerms ? '' : 'Chưa tải được quyền thao tác. Hãy mở lại mục này để tải lại.';
     }
-    const note = document.getElementById('room-delete-note');
-    if (note) note.hidden = !managerSiteId() || managerCan('PHONG_XOA');
     syncManagerButtons();
   }
 

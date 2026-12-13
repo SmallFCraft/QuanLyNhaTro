@@ -1,22 +1,14 @@
 // Tab Biến động (PM-05): lịch sử theo khoảng ngày #p-from → #p-to + xuất file.
 function historyRange() {
-  const pad = n => String(n).padStart(2, '0');
-  const today = new Date();
-  // Mặc định = tháng hiện tại, không hard-code "2026-09" trong HTML.
-  const firstOfMonth = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-01`;
-  const todayIso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
-  const fromEl = document.getElementById('p-from');
-  const toEl = document.getElementById('p-to');
-  if (fromEl && !fromEl.value) fromEl.value = firstOfMonth;
-  if (toEl && !toEl.value) toEl.value = todayIso;
   return {
-    from: fromEl?.value || '',
-    to: toEl?.value || ''
+    from: document.getElementById('p-from')?.value || '',
+    to: document.getElementById('p-to')?.value || ''
   };
 }
 
 function historyFilters() {
-  return { ...historyRange(), soPhong: document.getElementById("p-hist-room")?.value || null,
+  const room = document.getElementById("p-hist-room")?.value || '';
+  return { ...historyRange(), ...( /^\d+$/.test(room) ? { phongId: Number(room) } : { soPhong: room || null }),
     loaiBienDong: document.getElementById("p-hist-type")?.value || null };
 }
 
@@ -25,6 +17,12 @@ async function loadHistory() {
   if (!body) return;
   const existing = window.AppTables.get(body);
   if (existing) return existing.reload();
+  const today = new Date();
+  const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  const from = document.getElementById('p-from'), to = document.getElementById('p-to');
+  if (from && !from.value) from.value = `${month}-01`;
+  if (to && !to.value) to.value = `${month}-${String(today.getDate()).padStart(2, '0')}`;
+  window.DatePicker?.refresh();
   const handle = window.AppTables.rows(body, {
     action: "LICH_SU_CU_TRU_LAY", topics: ["residence", "tenants", "contracts"],
     keys: ["hoTen", "soPhong", "loaiBienDong", "thoiDiem", "", "ghiChu"],
@@ -46,9 +44,7 @@ function historyRow(h) {
 async function exportHistory() {
   const { from, to } = historyRange();
   try {
-    const soPhong = document.getElementById('p-hist-room')?.value || null;
-    const loaiBienDong = document.getElementById('p-hist-type')?.value || null;
-    const rows = await window.bridge.call('LICH_SU_CU_TRU_LAY', { from, to, soPhong, loaiBienDong }) || [];
+    const rows = await window.bridge.call('LICH_SU_CU_TRU_LAY', historyFilters()) || [];
     const cell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
     const lines = [['Ho ten', 'So phong', 'Loai bien dong', 'Ngay', 'Ghi chu'].map(cell).join(',')]
       .concat(rows.map(h => [h.hoTen, h.soPhong, h.loaiBienDong ?? h.eventType, h.ngayBienDong ?? h.eventDate, h.ghiChu].map(cell).join(',')));

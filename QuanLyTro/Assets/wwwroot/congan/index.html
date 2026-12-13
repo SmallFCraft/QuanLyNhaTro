@@ -8,8 +8,8 @@
   <link rel="stylesheet" href="../shared/css/base.css?v=24" />
   <link rel="stylesheet" href="congan.css?v=5" />
   <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css?v=1" />
-  <link rel="stylesheet" href="../shared/css/tables.css?v=3" />
-  <script src="../shared/js/date-format.js?v=1" defer></script>
+  <link rel="stylesheet" href="../shared/css/tables.css?v=7" />
+  <script src="../shared/js/date-format.js?v=11" defer></script>
 </head>
 <body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -93,9 +93,7 @@
       <!-- PM-05: LỊCH SỬ BIẾN ĐỘNG + XUẤT -->
 <div id="ptab-history" hidden>
         <div class="toolbar">
-          <input class="inp mono" id="p-from" type="date" aria-label="Từ ngày">
-          <span style="color:var(--dim)">→</span>
-          <input class="inp mono" id="p-to" type="date" aria-label="Đến ngày">
+          <fieldset data-date-range><legend>Khoảng ngày biến động</legend><div><label for="p-from">Từ ngày</label><input class="inp mono" id="p-from" type="date" aria-label="Từ ngày"></div><div><label for="p-to">Đến ngày</label><input class="inp mono" id="p-to" type="date" aria-label="Đến ngày"></div></fieldset>
           <select class="inp" id="p-hist-type" style="width:190px" onchange="loadHistory()"><option value="">Tất cả biến động</option><option value="NhanPhong">Nhận phòng</option><option value="ChuyenDen">Chuyển đến</option><option value="ChuyenDi">Chuyển đi</option><option value="TraPhong">Trả phòng</option></select>
           <select class="inp" id="p-hist-room" style="width:140px" onchange="loadHistory()"><option value="">Tất cả phòng</option></select>
           <span class="spacer"></span>
@@ -123,13 +121,13 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/vendor/datatables-3.1.8.min.js"></script>
-  <script src="../shared/js/tables.js?v=5"></script>
+  <script src="../shared/js/tables.js?v=7"></script>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/app-shell.js?v=17"></script>
-  <script src="js/main.js?v=6"></script>
-  <script src="js/citizens.js?v=5"></script>
-  <script src="js/residence.js?v=7"></script>
-  <script src="js/history.js?v=4"></script>
+  <script src="js/main.js?v=7"></script>
+  <script src="js/citizens.js?v=6"></script>
+  <script src="js/residence.js?v=8"></script>
+  <script src="js/history.js?v=7"></script>
 </body>
 </html>

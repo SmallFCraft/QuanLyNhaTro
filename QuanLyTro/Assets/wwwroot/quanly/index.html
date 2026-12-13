@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="../shared/css/base.css?v=25" />
   <link rel="stylesheet" href="../shared/css/tam-tru-files.css?v=6" />
   <link rel="stylesheet" href="quanly.css?v=15" />
-  <script src="../shared/js/date-format.js?v=1" defer></script>
+  <script src="../shared/js/date-format.js?v=11" defer></script>
   <link rel="stylesheet" href="../shared/css/contract-documents.css?v=3" />
   <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css" />
-  <link rel="stylesheet" href="../shared/css/tables.css?v=3" />
+  <link rel="stylesheet" href="../shared/css/tables.css?v=7" />
 </head>
 <body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -97,7 +97,6 @@
                   <button type="button" class="btn btn-outline btn-sm" id="btn-edit-room" onclick="editSelectedManagerRoom()" hidden disabled title="Chọn một phòng trong bảng để sửa"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg> Sửa</button>
                   <button type="button" class="btn btn-danger btn-sm" id="btn-del-room" onclick="deleteSelectedManagerRoom()" hidden disabled title="Chọn một phòng trong bảng để xóa"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg> Xóa</button>
                 </div>
-                <p class="helper-text" id="room-delete-note" hidden>Administrator phải cấp quyền để bạn có thể xóa phòng.</p>
                 <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách phòng">
                 <table class="tbl">
                   <thead>
@@ -112,10 +111,8 @@
               <div class="manager-pane legacy-panes" id="tab-khach_thue" hidden>
                 <div class="page-header"><div><h1 class="page-title" tabindex="-1">Người thuê khu tôi</h1><p class="page-subtitle">Xem và cập nhật người thuê trong khu được phân công theo quyền Administrator cấp.</p></div></div>
                 <div class="toolbar">
-                  <label for="tenant-room">Phòng</label>
-                  <select class="inp" id="tenant-room" style="width:170px" onchange="renderManagerTenants()"></select>
-                  <label for="tenant-tam-tru">Tạm trú</label>
-                  <select class="inp" id="tenant-tam-tru" onchange="renderManagerTenants()"><option value="">Tất cả</option><option value="true">Đã nộp</option><option value="false">Chưa nộp</option></select>
+                  <select class="inp" id="tenant-room" aria-label="Lọc theo phòng" onchange="renderManagerTenants()"></select>
+                  <select class="inp" id="tenant-tam-tru" aria-label="Hồ sơ tạm trú" onchange="renderManagerTenants()"><option value="">Tất cả hồ sơ tạm trú</option><option value="true">Đã nộp hồ sơ</option><option value="false">Chưa nộp hồ sơ</option></select>
                   <input class="inp" id="tenant-search" aria-label="Tìm người thuê" placeholder="Tìm tên / CCCD / SĐT…" style="width:220px" oninput="renderManagerTenants()">
                 </div>
                 <div class="tblwrap" tabindex="0" role="region" aria-label="Danh sách người thuê">
@@ -172,7 +169,7 @@
  <div class="page-header"><div><h1 class="page-title" tabindex="-1">Điện nước &amp; hóa đơn</h1><p class="page-subtitle">Ghi chỉ số và xem hóa đơn trong khu phụ trách. Lễ tân thu tiền mặt; chuyển khoản do đối soát ngân hàng xác nhận.</p></div></div>
  <div id="tab-hoa_don" class="legacy-panes"><div class="toolbar">
  <label for="inv-month">Kỳ cước</label><input class="inp" type="month" id="inv-month" onchange="loadInvoices()">
- <label for="inv-room">Phòng</label><select class="inp" id="inv-room" onchange="loadInvoices()"><option value="">Tất cả</option></select>
+ <select class="inp" id="inv-room" aria-label="Lọc hóa đơn theo phòng" onchange="loadInvoices()"><option value="">Tất cả</option></select>
  <button type="button" class="btn btn-outline" id="inv-create-open" onclick="createInvoice()">Ghi điện nước</button>
  <button type="button" class="btn btn-outline" onclick="loadInvoices()">Tải lại</button></div>
  <div class="tblwrap"><table class="tbl"><thead><tr><th>Phòng</th><th>Tiền phòng</th><th>Điện</th><th>Nước</th><th>Khác</th><th>Tổng</th><th>Trạng thái</th><th>Phương thức / thao tác</th></tr></thead><tbody id="hoa_don-body"><tr><td colspan="8">Đang tải hóa đơn…</td></tr></tbody></table></div>
@@ -246,7 +243,7 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/vendor/datatables-3.1.8.min.js"></script>
-  <script src="../shared/js/tables.js?v=5"></script>
+  <script src="../shared/js/tables.js?v=7"></script>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/charts.js?v=1"></script>
@@ -254,8 +251,8 @@
   <script src="../shared/js/app-shell.js?v=18"></script>
   <script src="../shared/js/vendor/qrcode.min.js?v=2"></script>
   <script src="../chutro/js/utils.js?v=4"></script>
-  <script src="../chutro/js/hoa_don.js?v=7"></script>
-  <script src="main.js?v=25"></script>
+  <script src="../chutro/js/hoa_don.js?v=8"></script>
+  <script src="main.js?v=26"></script>
   <script src="../shared/js/rental-workflow.js?v=11"></script>
   <script src="../shared/js/contract-documents.js?v=4"></script>
 </body>

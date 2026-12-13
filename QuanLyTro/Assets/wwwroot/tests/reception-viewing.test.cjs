@@ -62,6 +62,17 @@ test('Bộ lọc mặc định không lẫn lịch đã duyệt, bị từ chố
   assert.doesNotMatch(html(), /(?:duyetLich|tuChoiLich)\(5\)/);
 });
 
+test('Các thao tác lịch hiện trực tiếp, không giấu nút từ chối trong menu', () => {
+  const { ctx } = reception([]);
+  for (const trangThai of ['ChoDuyet', 'DaDuyet', 'HoanThanh']) {
+    const row = ctx.lichRow({ id: 7, datLichId: 70, trangThai });
+    assert.doesNotMatch(row, /<details|<summary|moNhanh\(/);
+    assert.match(row, /onclick="tuChoiLich\(7\)"/);
+    if (trangThai === 'ChoDuyet') assert.match(row, /duyetLich\(7\)/);
+    if (trangThai === 'HoanThanh') assert.match(row, /chuyenThue\(70\)/);
+  }
+});
+
 test('Từ chối sau xem bắt buộc lý do, cắt khoảng trắng và không gửi yêu cầu rỗng', async () => {
   const app = reception([]);
   await app.ctx.tuChoiLich(2);

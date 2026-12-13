@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi-VN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kiểm thử bố cục doanh thu</title><script src="../shared/js/date-format.js?v=11" defer></script></head>
+<body><p id="result" role="status">Đang kiểm tra…</p><iframe id="screen" title="Biểu đồ Chủ trọ" style="border:0;width:100%;height:560px"></iframe>
+<script>
+(async () => {
+  const frame = document.getElementById('screen');
+  const html = await (await fetch('../chutro/index.html', {cache:'no-store'})).text();
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  const styles = [...page.querySelectorAll('link[rel="stylesheet"]')].map(link => `<link rel="stylesheet" href="${new URL(link.getAttribute('href'), new URL('../chutro/index.html', location.href))}">`).join('');
+  const card = page.getElementById('revenueChartCard').outerHTML;
+  const loaded = new Promise(resolve => frame.onload = resolve);
+  frame.srcdoc = `<!doctype html><html lang="vi-VN"><head><meta name="viewport" content="width=device-width,initial-scale=1">${styles}<script src="${new URL('../shared/js/charts.js', location.href)}"><\/script></head><body><div id="tab-dash"><div class="content">${card}<div id="following">Nội dung tiếp theo</div></div></div></body></html>`;
+  await loaded;
+  const doc = frame.contentDocument;
+  const host = doc.getElementById('revenueLineChart');
+  host.innerHTML = frame.contentWindow.AppCharts.revenue(['07','08','09','10','11'].map((month, i) => ({kyCuoc:`2026-${month}`,tongThu:(i === 4 ? 17.32 : 14.41)*1000000})), {animation:false});
+  const results = [];
+  for (const width of [375, 768, 980, 1120, 1440]) {
+    frame.style.width = `${width}px`;
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const box = host.getBoundingClientRect(), cardBox = doc.getElementById('revenueChartCard').getBoundingClientRect();
+    const marks = [...host.querySelectorAll('text, rect, polyline')];
+    const escaped = marks.filter(mark => { const r = mark.getBoundingClientRect(); return r.bottom > box.bottom + 1 || r.top < box.top - 1 || r.left < box.left - 1 || r.right > box.right + 1; });
+    results.push({width, hostHeight:box.height, svgHeight:host.querySelector('svg').getBoundingClientRect().height, escaped:escaped.map(mark => mark.textContent || mark.tagName)});
+    if (escaped.length || doc.getElementById('following').getBoundingClientRect().top < cardBox.bottom - 1) throw Error(JSON.stringify(results));
+  }
+  frame.style.width = '100%';
+  window.results = results;
+  document.getElementById('result').textContent = 'PASS — cột và nhãn tháng nằm trong khung ở 375, 768, 980, 1120 và 1440px';
+  document.getElementById('result').dataset.passed = 'true';
+})().catch(error => { document.getElementById('result').textContent = 'FAIL — '+error.message; document.getElementById('result').dataset.passed = 'false'; });
+</script></body></html>
