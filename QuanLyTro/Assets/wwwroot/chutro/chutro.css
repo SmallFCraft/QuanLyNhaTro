@@ -1,5 +1,7 @@
 /* landlord.css — khung màn hình Chủ trọ. Tokens: ../shared/css/tokens.css, reset/component: base.css */
 
+#revenueLineChart { height: auto; }
+
 /* ===== window chrome ===== */
 /* Shell cố định đúng 1 viewport, chỉ .content cuộn — userbar/headline/tabs/statusstrip luôn hiện. */
 body:has(> .win){height:100vh;overflow:hidden}

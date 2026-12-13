@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css?v=1" />
   <link rel="stylesheet" href="../shared/css/tables.css?v=3" />
   <script src="../shared/js/date-format.js?v=1" defer></script>
+<link rel="icon" type="image/png" href="../assets/logo.png" />
 </head>
 <body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -26,7 +27,7 @@
               <li><button type="button" class="nav-btn active" data-police-tab="citizens" data-nav-icon="person_search"><span>Tra cứu công dân</span></button></li>
               <li><button type="button" class="nav-btn" data-police-tab="residence" data-nav-icon="home_work"><span>Tạm trú</span></button></li>
               <li class="nav-group-label">Thống kê</li>
-              <li><button type="button" class="nav-btn" data-police-tab="citizens" data-nav-icon="analytics"><span>Thống kê phường</span></button></li>
+              <li><button type="button" class="nav-btn" data-police-tab="statistics" data-nav-icon="analytics"><span>Thống kê phường</span></button></li>
               <li><button type="button" class="nav-btn" data-police-tab="history" data-nav-icon="history"><span>Lịch sử biến động</span></button></li>
             </ul>
           </aside>
@@ -90,7 +91,15 @@
         </div>
       </div>
 
-      <!-- PM-05: LỊCH SỬ BIẾN ĐỘNG + XUẤT -->
+      <section id="ptab-statistics" hidden aria-label="Thống kê phường">
+  <p class="helper-text">Tổng hợp toàn bộ phạm vi được cấp quyền, không áp dụng bộ lọc tra cứu công dân. Trạng thái hồ sơ là ghi nhận nội bộ, không phải xác nhận đăng ký tạm trú của cơ quan có thẩm quyền.</p>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>Chỉ tiêu</th><th class="num">Số lượng</th></tr></thead>
+    <tbody id="police-statistics-body"><tr><td colspan="2">Chưa tải thống kê</td></tr></tbody>
+  </table></div>
+</section>
+
+<!-- PM-05: LỊCH SỬ BIẾN ĐỘNG + XUẤT -->
 <div id="ptab-history" hidden>
         <div class="toolbar">
           <input class="inp mono" id="p-from" type="date" aria-label="Từ ngày">
@@ -127,9 +136,9 @@
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
   <script src="../shared/js/app-shell.js?v=17"></script>
-  <script src="js/main.js?v=6"></script>
+  <script src="js/main.js?v=7"></script>
   <script src="js/citizens.js?v=5"></script>
   <script src="js/residence.js?v=7"></script>
-  <script src="js/history.js?v=4"></script>
+  <script src="js/history.js?v=5"></script>
 </body>
 </html>

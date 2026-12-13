@@ -19,7 +19,7 @@ function canPayInvoice() {
 }
 
 function paymentMethodLabel(method) {
-  if (!method) return '—';
+  if (!method) return 'Chưa ghi nhận phương thức';
   return method === 'TienMat' ? 'Tiền mặt' : method === 'ChuyenKhoan' ? 'Chuyển khoản' : method;
 }
 
@@ -49,6 +49,8 @@ async function loadInvoices() {
   await initInvoiceRole();
   await refreshInvoiceRoomOptions();
   const existing = window.AppTables.get(body);
+  const month = invEl('inv-month');
+  if (!existing && month && !month.value) month.value = currentBillingMonth();
   if (existing) return existing.reload();
   const handle = window.AppTables.rows(body, {
     action: 'HOA_DON_LAY_TAT_CA', topics: ['invoices', 'permissions'],
@@ -66,7 +68,7 @@ function invoiceRow(i) {
   const paid = (i.trangThai ?? i.trang_thai) === 'DaThu';
   const method = i.phuongThucThu ?? i.phuong_thuc_thu;
   return `<tr>
-    <td><b>${esc(i.soPhong ?? `#${i.phongId}`)}</b></td>
+    <td><b>${esc(i.soPhong ?? `#${i.phongId}`)}</b><small class="helper-text" style="display:block">Kỳ: ${esc(i.kyCuoc ?? i.ky_cuoc ?? '—')}</small></td>
     <td class="num">${fmtMoney(i.tienPhong)}</td>
     <td class="num">${fmtMoney(i.tienDien)}</td>
     <td class="num">${fmtMoney(i.tienNuoc)}</td>

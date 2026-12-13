@@ -3,6 +3,7 @@
 const POLICE_TITLES = {
   citizens: 'Tra cứu công dân',
   residence: 'Báo cáo lưu trú & tạm trú',
+  statistics: 'Thống kê phường',
   history: 'Lịch sử biến động lưu trú'
 };
 
@@ -23,6 +24,16 @@ async function loadPoliceTab(tabKey) {
   });
 
   try {
+    if (tabKey === 'statistics') {
+      const body = document.getElementById('police-statistics-body');
+      body.innerHTML = '<tr><td colspan="2">Đang tải thống kê…</td></tr>';
+      await ensurePoliceCache();
+      const result = await window.bridge.call('XUAT_HO_SO_TAM_TRU', { table: true, start: 0, length: 1 });
+      const { total, registered } = result.summary;
+      body.innerHTML = [['Tổng số phòng', policeRoomsCache.length], ['Người đang lưu trú', total],
+        ['Đã nộp hồ sơ tạm trú', registered], ['Chưa nộp hồ sơ tạm trú', total - registered]]
+        .map(([label, count]) => `<tr><th scope="row">${esc(label)}</th><td class="num">${esc(count)}</td></tr>`).join('');
+    }
     if (tabKey === 'citizens' || tabKey === 'residence') {
       await ensurePoliceCache();
       syncRoomDropdowns();
@@ -44,7 +55,7 @@ async function loadPoliceTab(tabKey) {
 
 /** Xóa mọi dòng mẫu và hiện đúng một dòng lý do cho cả 3 tab. */
 function renderPoliceError(message) {
-  const cols = { citizens: 8, residence: 9, history: 6 };
+  const cols = { citizens: 8, residence: 9, history: 6, statistics: 2 };
   for (const [tab, span] of Object.entries(cols)) {
     const body = document.querySelector(`#ptab-${tab} tbody`);
     if (body) {

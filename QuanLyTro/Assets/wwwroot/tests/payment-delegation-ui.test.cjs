@@ -20,6 +20,7 @@ function invoice(role, allowed) {
     options.load({ ...options.filters(), table: true, start: 0, length: 25 }).then(rows => { body.innerHTML = rows.map(options.row).join(''); });
     return {};
   } };
+  runInNewContext(read('chutro/js/utils.js'), ctx);
   runInNewContext(read('chutro/js/hoa_don.js'), ctx);
   return { ctx, get, calls };
 }

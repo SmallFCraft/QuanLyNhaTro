@@ -38,9 +38,10 @@ function historyRow(h) {
   const ngay = h.ngayBienDong ?? h.eventDate;
   const label = { NhanPhong: "Nhận phòng", ChuyenDen: "Chuyển đến", ChuyenDi: "Chuyển đi", TraPhong: "Trả phòng" }[loai] || loai;
   const tagClass = loai === "TraPhong" ? "warn" : (loai === "ChuyenDen" || loai === "ChuyenDi" ? "avail" : "rent");
+  const departure = loai === 'ChuyenDi' || loai === 'TraPhong';
   return `<tr><td><b>${esc(h.hoTen)}</b></td><td><b>${esc(h.soPhong)}</b></td>
-    <td><span class="tag ${tagClass}">${esc(label)}</span></td><td class="mono">${fmtDateOnly(ngay)}</td>
-    <td class="mono">—</td><td>${esc(h.ghiChu ?? h.ghi_chu ?? "—")}</td></tr>`;
+    <td><span class="tag ${tagClass}">${esc(label)}</span></td><td class="mono">${departure ? '—' : fmtDateOnly(ngay)}</td>
+    <td class="mono">${departure ? fmtDateOnly(ngay) : '—'}</td><td>${esc(h.ghiChu ?? h.ghi_chu ?? "—")}</td></tr>`;
 }
 
 async function exportHistory() {

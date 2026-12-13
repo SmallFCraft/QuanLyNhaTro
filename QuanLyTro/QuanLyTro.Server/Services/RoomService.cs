@@ -43,6 +43,7 @@ public sealed class RoomService
         var khuId = Convert.ToInt32(room["khu_tro_id"]);
         if (session.VaiTro == VaiTroNguoiDung.QuanLy && session.KhuTroId != khuId)
             throw new NotFoundOrDeniedException(); // ngoài scope: cùng thông báo như không tồn tại
+        room["so_nguoi_hien_tai"] = await _repo.CountResidentsAsync(id);
         return RoomDto(room, session.VaiTro != VaiTroNguoiDung.QuanLy);
     }
 
@@ -172,6 +173,7 @@ public sealed class RoomService
         soPhong = (string)r["so_phong"]!,
         giaThue = includePrice ? Convert.ToDecimal(r["gia_thue"]) : (decimal?)null,
         soNguoiToiDa = Convert.ToInt32(r["so_nguoi_toi_da"]),
+        soNguoiHienTai = Convert.ToInt32(r["so_nguoi_hien_tai"]),
         trangThai = (string)r["trang_thai"]!,
         moTa = r["mo_ta"] as string,
     };

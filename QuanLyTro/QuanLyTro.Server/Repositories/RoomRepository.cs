@@ -9,8 +9,8 @@ public sealed class RoomRepository
 
     public Task<List<Dictionary<string, object?>>> RoomsAsync(int? khuTroId) =>
         khuTroId is null
-            ? _db.QueryAsync("SELECT * FROM phong ORDER BY khu_tro_id, so_phong")
-            : _db.QueryAsync("SELECT * FROM phong WHERE khu_tro_id = @k ORDER BY so_phong", new { k = khuTroId });
+            ? _db.QueryAsync("SELECT p.*, (SELECT COUNT(*) FROM ho_so_khach_thue hs WHERE hs.phong_id=p.id) AS so_nguoi_hien_tai FROM phong p ORDER BY khu_tro_id, so_phong")
+            : _db.QueryAsync("SELECT p.*, (SELECT COUNT(*) FROM ho_so_khach_thue hs WHERE hs.phong_id=p.id) AS so_nguoi_hien_tai FROM phong p WHERE khu_tro_id = @k ORDER BY so_phong", new { k = khuTroId });
 
     public Task<Dictionary<string, object?>?> RoomByIdAsync(int id) =>
         _db.QueryAsync("SELECT * FROM phong WHERE id = @id", new { id })

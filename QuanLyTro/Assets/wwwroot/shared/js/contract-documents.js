@@ -132,6 +132,7 @@ Mẫu tham khảo cho thuê phòng ở, đối chiếu Phụ lục II trong bộ
     const role = permissions.vaiTro;
     const owner = role === 'ChuTro'; const tenant = role === 'KhachThue';
     if (!['ChuTro', 'QuanLy', 'KhachThue'].includes(role)) throw new Error('Không có quyền xem tài liệu hợp đồng.');
+    if (!permissions.quyen?.includes('HOP_DONG_TAI_LIEU_LAY')) throw new Error('Tài khoản chưa được cấp quyền xem tài liệu hợp đồng. Liên hệ Administrator để kiểm tra phân quyền.');
     const host = document.createElement('div'); host.className = 'modal-back contract-doc-back';
     host.innerHTML = `<section class="modal contract-doc-modal" role="dialog" aria-modal="true" aria-labelledby="cd-title"><header class="card-header"><div><h2 id="cd-title">${owner ? 'Mẫu & kho hợp đồng' : 'Tài liệu hợp đồng'}</h2><p class="helper-text">Lưu riêng từng phiên bản. Bản xuất PDF chưa phải hợp đồng đã ký.</p></div><button class="icon-btn" type="button" data-close aria-label="Đóng tài liệu hợp đồng">✕</button></header><p role="alert" data-error hidden></p><div data-content>Đang tải…</div></section>`;
     global.getModalRoot().append(host);
