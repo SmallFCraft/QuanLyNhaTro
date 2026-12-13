@@ -13,7 +13,7 @@
 <section class="screen-view"><h1>Kiểm thử tài liệu hợp đồng — dữ liệu cô lập</h1><p id="result" role="status">Đang chạy…</p><button id="start">Mở tài liệu</button></section>
 <script src="../shared/js/ui.js"></script>
 <script>
-const template = id => ({id,ten:'Mẫu kiểm thử '+id,phienBan:id,noiDung:'Bên cho thuê: {{chuTroHoTen}}\nPhòng: {{soPhong}}\nThỏa thuận: {{thietBi}}',thongTinChuTro:{chuTroHoTen:'Bên cho thuê kiểm thử'}});
+const template = id => ({id,ten:'Mẫu kiểm thử '+id,phienBan:id,noiDung:'Bên cho thuê: {{chuTroHoTen}}\nPhòng: {{soPhong}}\nNgày lập: {{ngayLap}}\nNgày bàn giao: {{ngayBanGiao}}\nHạn thanh toán: {{hanThanhToan}}\nNgày bắt đầu: {{ngayBatDau}}\nNgày kết thúc: {{ngayKetThuc}}\nThỏa thuận: {{thietBi}}',thongTinChuTro:{chuTroHoTen:'Bên cho thuê kiểm thử'}});
 let confirmCount=0, allowDiscard=false;
 window.confirm=()=>{confirmCount++;return allowDiscard;};
 window.bridge={call:async(action)=>{
@@ -23,12 +23,12 @@ window.bridge={call:async(action)=>{
     case 'HOP_DONG_MAU_LAY':return [template(2),template(1)];
     case 'HOP_DONG_LAY_TAT_CA':return [{id:1,soPhong:'P101'},{id:2,soPhong:'P102'}];
     case 'HOP_DONG_TAI_LIEU_LAY':return [{id:1,phienBan:1,ngayTao:'12/12/2026',noiDung:'Nội dung kiểm thử',tep:[]}];
-    case 'HOP_DONG_TAI_LIEU_DU_LIEU':return {khuTroId:1,duLieu:{soPhong:'P101'}};
+    case 'HOP_DONG_TAI_LIEU_DU_LIEU':return {khuTroId:1,duLieu:{soPhong:'P101',ngayLap:'2026-12-13',ngayBatDau:'2026-06-01',ngayKetThuc:'2027-06-01'}};
     default:throw Error('Không hỗ trợ thao tác ghi: '+action);
   }
 }};
 </script>
-<script src="../shared/js/contract-documents.js"></script>
+<script src="../shared/js/contract-documents.js?v=4"></script>
 <script>
 const $=selector=>document.querySelector(selector);
 const assert=(value,message)=>{if(!value)throw Error(message);};
@@ -48,6 +48,14 @@ async function checks(){
   $('[data-close]').click();assert($('.contract-doc-modal'),'Đóng làm mất bản nháp khi hủy');
   allowDiscard=true;$('[data-mode="documents"]').click();await settle();await choose('[data-contract]','1');
   $('[data-compose-new]').click();await settle();checkLayout();
+  const handover=$('[name=ngayBanGiao]');
+  assert(handover.type==='date','Ngày bàn giao chưa dùng ô ngày');
+  for(const name of ['ngayLap','ngayBatDau','ngayKetThuc']){const input=$('[name='+name+']');assert(input.type==='date'&&input.readOnly&&input.value,'Ngày từ hồ sơ không giữ kiểu ngày/readonly');}
+  const deadline=$('[name=hanThanhToan]');assert(deadline.type==='text','Hạn thanh toán định kỳ bị ép thành ngày cụ thể');
+  type('[name=hanThanhToan]','Ngày 05 hằng tháng');assert($('[data-live-document]').textContent.includes('Ngày 05 hằng tháng'),'Mất thỏa thuận hạn thanh toán');
+  handover.value='2026-12-20';handover.dispatchEvent(new Event('input',{bubbles:true}));await settle();
+  assert(handover.value==='2026-12-20'&&$('[data-live-document]').textContent.includes('2026-12-20'),'Ngày ISO không cập nhật xem trước');
+  assert($('.contract-doc-modal'),'Picker đóng mất form hợp đồng');
   type('[name=thietBi]','Nội dung chưa lưu');allowDiscard=false;
   await choose('[data-contract]','2');assert($('[data-contract]').value==='1'&&$('[name=thietBi]').value==='Nội dung chưa lưu','Đổi hợp đồng làm mất bản nháp');
   await choose('[data-template]','1');assert($('[data-template]').value==='2'&&$('[name=thietBi]').value==='Nội dung chưa lưu','Đổi mẫu làm mất bản nháp');
