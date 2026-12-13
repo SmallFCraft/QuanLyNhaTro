@@ -13,6 +13,10 @@ public sealed class SmtpOptions
 
     public bool IsConfigured => Host.Length > 0 && User.Length > 0 && Password.Length > 0 && FromAddress.Length > 0;
 
+    // Định nghĩa "cấu hình hợp lệ" dùng chung cho lúc gửi thư và trang cấu hình gửi email.
+    public bool IsValid => IsConfigured && Port is >= 1 and <= 65535 && !Host.Any(char.IsWhiteSpace)
+        && Services.Email.EmailAddress.TryNormalize(FromAddress, out _) && !FromName.Any(char.IsControl);
+
     public static SmtpOptions FromEnvironment(IReadOnlyDictionary<string, string>? fileValues = null)
     {
         string Get(string key) =>

@@ -23,7 +23,8 @@ const PERMISSION_GROUPS = [
   }, 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M19 8v6m-3-3h6'],
   ['Phân quyền & cấu hình', {
     PHAN_QUYEN_CUA_TOI: 'Xem quyền thao tác của mình', PHAN_QUYEN_LAY_MA_TRAN: 'Xem phân quyền các vai trò', PHAN_QUYEN_CAP_NHAT_VAI_TRO: 'Cập nhật quyền của vai trò',
-    CAU_HINH_LAY: 'Xem cấu hình công khai', CAU_HINH_DAY_DU: 'Xem cấu hình đầy đủ', CAU_HINH_CAP_NHAT: 'Cập nhật cấu hình'
+    CAU_HINH_LAY: 'Xem cấu hình công khai', CAU_HINH_DAY_DU: 'Xem cấu hình đầy đủ', CAU_HINH_CAP_NHAT: 'Cập nhật cấu hình',
+    CAU_HINH_EMAIL_LAY: 'Xem cấu hình gửi email', CAU_HINH_EMAIL_LUU: 'Lưu cấu hình gửi email', CAU_HINH_EMAIL_XOA: 'Xoá cấu hình gửi email đã lưu'
   }, 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4ZM8 12l3 3 5-6'],
   ['Khu trọ', {
     KHU_TRO_LAY_TAT_CA: 'Xem danh sách khu trọ', KHU_TRO_THEM: 'Thêm khu trọ', KHU_TRO_CAP_NHAT: 'Cập nhật khu trọ',

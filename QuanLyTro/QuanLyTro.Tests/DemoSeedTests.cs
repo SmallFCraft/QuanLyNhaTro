@@ -144,6 +144,7 @@ public class DemoSeedTests
         Assert.AreEqual(0, await Count(@"SELECT COUNT(*) FROM de_xuat d JOIN tai_khoan t ON t.id=d.nguoi_gui_id
             WHERE t.vai_tro<>'QuanLy' OR t.khu_tro_id<>d.khu_tro_id"));
         Assert.AreEqual(0, await Count("SELECT COUNT(*) FROM cau_hinh_he_thong"), "Never invent a payment destination");
+        Assert.AreEqual(0, await Count("SELECT COUNT(*) FROM cau_hinh_email"), "Never invent SMTP settings");
         Assert.AreEqual(0, await Count(@"SELECT COUNT(*) FROM dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id
             WHERE d.so_nguoi < 1 OR d.so_nguoi > p.so_nguoi_toi_da"));
         Assert.AreEqual(0, await Count(@"SELECT COUNT(*) FROM hop_dong h JOIN phong p ON p.id=h.phong_id

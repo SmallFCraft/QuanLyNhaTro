@@ -1,3 +1,4 @@
+using QuanLyTro.Server.Config;
 using QuanLyTro.Server.Data;
 using QuanLyTro.Server.Security;
 using QuanLyTro.Server.Services;
@@ -75,6 +76,7 @@ public sealed class RequestRouter
     private readonly TamTruFileService _tamTruFiles;
     private readonly ContractDocumentService _contractDocuments;
     private readonly EmailVerification _emailVerification;
+    private readonly EmailSettingsService _emailSettings;
 
     private static readonly HashSet<string> PublicActions = new(StringComparer.Ordinal)
     { ActionNames.DANG_NHAP, ActionNames.KHACH_THUE_DANG_KY, ActionNames.KHACH_THUE_GUI_MA_EMAIL, ActionNames.PhongLayTrongPublic, ActionNames.KhachThueDatLich, ActionNames.DatLichTraCuu };
@@ -84,7 +86,7 @@ public sealed class RequestRouter
         Repositories.RoomRepository? roomRepo = null,
         Repositories.TenantRepository? tenantRepo = null,
         EmailVerification? emailVerification = null, EmailQueue? emailQueue = null,
-        SePayClient? sePayClient = null)
+        SePayClient? sePayClient = null, EmailSettingsService? emailSettings = null)
     {
         _db = db;
         _sessions = sessions;
@@ -92,7 +94,9 @@ public sealed class RequestRouter
         siteRepo ??= new Repositories.SiteRepository(db);
         roomRepo ??= new Repositories.RoomRepository(db);
         tenantRepo ??= new Repositories.TenantRepository(db);
-        _emailVerification = emailVerification ?? new EmailVerification(new SmtpEmailSender(new()));
+        _emailVerification = emailVerification ?? new EmailVerification(new SmtpEmailSender(new SmtpOptions()));
+        // Không nhận service thì dùng bản rỗng, không chạm CSDL trong constructor.
+        _emailSettings = emailSettings ?? new EmailSettingsService(new SmtpOptions());
         _sites = new SiteService(siteRepo, roomRepo, sessions);
         _rooms = new RoomService(roomRepo, siteRepo);
         _tenants = new TenantService(tenantRepo, roomRepo, siteRepo, _emailVerification, emailQueue);
@@ -205,6 +209,9 @@ public sealed class RequestRouter
                 ActionNames.CAU_HINH_LAY => await _accounts.GetConfigAsync(session!, withSecret: false),
                 ActionNames.CAU_HINH_DAY_DU => await _accounts.GetConfigAsync(session!, withSecret: true),
                 ActionNames.CAU_HINH_CAP_NHAT => await _accounts.UpdateConfigAsync(session!, packet.Data),
+                ActionNames.CAU_HINH_EMAIL_LAY => _emailSettings.View(session!),
+                ActionNames.CAU_HINH_EMAIL_LUU => await _emailSettings.SaveAsync(session!, _db, packet.Data),
+                ActionNames.CAU_HINH_EMAIL_XOA => await _emailSettings.DeleteAsync(session!, _db),
                 // M2: khu trọ
                 ActionNames.KHU_TRO_LAY_TAT_CA => await _sites.ListAsync(session!, packet.Data),
                 ActionNames.KHU_TRO_THEM => await _sites.CreateAsync(session!, packet.Data),

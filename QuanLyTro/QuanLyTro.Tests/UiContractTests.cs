@@ -627,7 +627,7 @@ public class UiContractTests
                 new[] { "person_search", "home_work", "analytics", "history" },
                 new[] { "Tra cứu", "Thống kê" }),
             ("administrator", "data-pane",
-                new[] { "monitor_heart", "manage_accounts", "admin_panel_settings", "settings" },
+                new[] { "monitor_heart", "manage_accounts", "admin_panel_settings", "settings", "mail" },
                 new[] { "Hệ thống" }),
         };
         foreach (var (shell, attr, icons, groups) in roles)

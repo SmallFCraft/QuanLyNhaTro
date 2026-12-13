@@ -14,16 +14,18 @@ function admin() {
     return nodes.get(id);
   };
   const calls = [];
+  const emailLoads = [], emailResets = [];
   let modal;
   const ctx = { document: { getElementById: get, addEventListener(type, handler) { if (type === 'DOMContentLoaded') ready = handler; }, querySelectorAll: () => [] },
     window: { bridge: { call: async (action, data) => { calls.push({ action, data }); return { rows: [{ id: 9, tenDangNhap: 'staff', hoTen: '<Staff>', vaiTro: 'NhanVien', chuyenMon: 'KyThuat' }], page: 1, total: 1 }; } } },
     esc: s => String(s ?? '').replaceAll('<', '&lt;'), openModal: value => { modal = value; }, confirmDialog: async () => true,
-    stopNhatKyAutoRefresh() {}, startNhatKyAutoRefresh() {}, loadNhatKy: async () => {}, loadPerms: async () => {}, loadCaiDat: async () => {} };
+    stopNhatKyAutoRefresh() {}, startNhatKyAutoRefresh() {}, loadNhatKy: async () => {}, loadPerms: async () => {}, loadCaiDat: async () => {},
+    loadCauHinhEmail: async () => { emailLoads.push(1); }, resetCauHinhEmail() { emailResets.push(1); } };
   ctx.window.AppTables = require('./account-table-harness.cjs')(ctx);
   runInNewContext(read('administrator/admin.js'), ctx);
   const load = ctx.loadAdminAccounts;
   ctx.loadAdminAccounts = async () => { await load(); await ctx.window.AppTables.get(get('admin-accounts'))?.ready; };
-  return { ctx, get, calls, modal: () => modal, start: () => ready() };
+  return { ctx, get, calls, modal: () => modal, start: () => ready(), emailLoads, emailResets };
 }
 
 test('Administrator loads real bridge adapter and modal helpers before business scripts', () => {
@@ -52,6 +54,18 @@ test('Administrator destroys the account table and clears cached accounts on log
   assert.equal(view.ctx.window.AppTables.get(view.get('admin-accounts')), undefined);
   assert.equal(runInNewContext('adminAccounts.length', view.ctx), 0);
   assert.equal(view.get('admin-accounts').innerHTML, '');
+});
+
+test('Administrator opens the email pane and clears the typed SMTP password on logout', async () => {
+  const view = admin();
+  await view.start();
+  const panes = ['tab-email', 'tab-cai_dat', 'tab-nhat_ky', 'tab-accounts', 'tab-perms'].map(id => Object.assign(view.get(id), { id }));
+  view.ctx.document.querySelectorAll = selector => selector.includes('#admin-panes') ? panes : [];
+  await view.ctx.selectAdminPane('email');
+  assert.equal(view.emailLoads.length, 1, 'Mở pane Gửi email phải nạp cấu hình');
+  assert.deepEqual(panes.map(pane => pane.hidden), [false, true, true, true, true]);
+  await view.get('logout').listeners.click();
+  assert.equal(view.emailResets.length, 1, 'Đăng xuất phải xoá ô mật khẩu SMTP');
 });
 
 test('Administrator startup distinguishes first account, login and unavailable server', async () => {

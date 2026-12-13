@@ -27,7 +27,8 @@ public sealed class AdministratorBoundaryTests
     {
         Assert.IsTrue(Enum.TryParse<VaiTroNguoiDung>("Administrator", out var admin));
         foreach (var action in new[] { ActionNames.NhatKyLay, ActionNames.TAI_KHOAN_TAO,
-            ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, ActionNames.CAU_HINH_CAP_NHAT })
+            ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, ActionNames.CAU_HINH_CAP_NHAT,
+            ActionNames.CAU_HINH_EMAIL_LAY, ActionNames.CAU_HINH_EMAIL_LUU, ActionNames.CAU_HINH_EMAIL_XOA })
             Assert.IsTrue(DefaultPermissions.Allowed(admin, action), action);
         foreach (var action in new[] { ActionNames.HOA_DON_THANH_TOAN, ActionNames.HopDongTao,
             ActionNames.DeXuatDuyet, ActionNames.KHACH_THUE_CHUYEN_PHONG })
@@ -39,6 +40,7 @@ public sealed class AdministratorBoundaryTests
     {
         foreach (var action in new[] { ActionNames.NhatKyLay, ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO,
             ActionNames.CAU_HINH_DAY_DU, ActionNames.CAU_HINH_CAP_NHAT,
+            ActionNames.CAU_HINH_EMAIL_LAY, ActionNames.CAU_HINH_EMAIL_LUU, ActionNames.CAU_HINH_EMAIL_XOA,
             ActionNames.HOA_DON_THANH_TOAN, ActionNames.HOA_DON_TAO,
             ActionNames.HopDongTao, ActionNames.KHACH_THUE_CHUYEN_PHONG,
             ActionNames.SuCoCapNhatTrangThai })

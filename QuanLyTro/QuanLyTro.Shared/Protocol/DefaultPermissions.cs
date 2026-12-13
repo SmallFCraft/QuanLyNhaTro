@@ -75,6 +75,7 @@ public static class DefaultPermissions
             ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, ActionNames.CAU_HINH_LAY,
             ActionNames.CAU_HINH_DAY_DU, ActionNames.CAU_HINH_CAP_NHAT,
             ActionNames.NhatKyLay,
+            ActionNames.CAU_HINH_EMAIL_LAY, ActionNames.CAU_HINH_EMAIL_LUU, ActionNames.CAU_HINH_EMAIL_XOA,
         };
 
         // QuanLy: nghiệp vụ khu/phòng/người thuê, hóa đơn và tác vụ trong khu được gán;
