@@ -550,7 +550,7 @@ body:has(> .screen-view) {
 #modal-root #inv-create .inp { width: 100%; min-height: 44px; }
 #inv-create .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #inv-cs-fee { max-width: 240px; }
-#inv-create input[readonly] { background: var(--canvas); color: var(--muted); }
+#modal-root #inv-create .inp[readonly] { background: var(--surface-canvas); color: var(--text-secondary); cursor: not-allowed; }
 #inv-create output { display: block; margin-top: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #inv-create-status, #inv-create .inv-note { color: var(--muted); line-height: 1.5; margin: 4px 0 12px; }
 #inv-create-error { color: var(--red-text); margin: 0; }
