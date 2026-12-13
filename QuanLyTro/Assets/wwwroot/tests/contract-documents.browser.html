@@ -18,7 +18,7 @@ let confirmCount=0, allowDiscard=false;
 window.confirm=()=>{confirmCount++;return allowDiscard;};
 window.bridge={call:async(action)=>{
   switch(action){
-    case 'PHAN_QUYEN_CUA_TOI':return {vaiTro:'ChuTro'};
+    case 'PHAN_QUYEN_CUA_TOI':return {vaiTro:'ChuTro',quyen:['HOP_DONG_TAI_LIEU_LAY']};
     case 'KHU_TRO_LAY_TAT_CA':return [{id:1,tenKhuTro:'Khu A'},{id:2,tenKhuTro:'Khu B'}];
     case 'HOP_DONG_MAU_LAY':return [template(2),template(1)];
     case 'HOP_DONG_LAY_TAT_CA':return [{id:1,soPhong:'P101'},{id:2,soPhong:'P102'}];
