@@ -71,6 +71,18 @@ test('Invoice keyboard focus wraps and busy writes cannot be dismissed', async (
   ctx.closeInvoiceForm();
 });
 
+test('Invoice status is muted with a root token and the dialog renders no helper note', () => {
+  const css = read('chutro/chutro.css');
+  const status = css.match(/#inv-create-status\s*\{([^}]+)\}/)?.[1];
+  assert.ok(status, 'Dòng trạng thái cần rule riêng sau khi bỏ ghi chú');
+  assert.match(status, /color:\s*var\(--text-secondary\)/);
+  const dialogRules = (css.match(/#inv-create[^{]*\{[^}]*\}/g) ?? []).join('\n');
+  assert.doesNotMatch(dialogRules, /var\(--(?:muted|canvas)\)/, 'Token của .legacy-panes không có giá trị trong #modal-root');
+  for (const role of ['letan', 'nhanvien', 'quanly']) {
+    assert.doesNotMatch(read(`${role}/index.html`), /inv-note/, `${role}: hộp thoại không còn ghi chú tạm tính`);
+  }
+});
+
 test('Locked opening readings have a muted style that overrides modal input defaults', () => {
   const css = read('chutro/chutro.css');
   const rule = css.match(/#modal-root #inv-create \.inp\[readonly\]\s*\{([^}]+)\}/)?.[1];

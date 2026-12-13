@@ -552,13 +552,13 @@ body:has(> .screen-view) {
 #inv-cs-fee { max-width: 240px; }
 #modal-root #inv-create .inp[readonly] { background: var(--surface-canvas); color: var(--text-secondary); cursor: not-allowed; }
 #inv-create output { display: block; margin-top: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-#inv-create-status, #inv-create .inv-note { color: var(--muted); line-height: 1.5; margin: 4px 0 12px; }
+#inv-create-status { color: var(--text-secondary); line-height: 1.5; margin: 4px 0 12px; }
 #inv-create-error { color: var(--red-text); margin: 0; }
 #inv-create fieldset:disabled { opacity: .65; }
 #inv-create .btn { min-height: 44px; }
 .inv-reading-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 24px; margin: 20px 0; }
 .inv-reading-grid legend { font-weight: 600; }
-.inv-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.inv-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .perm-item-blocked { cursor: not-allowed; }
 .perm-item-blocked:hover { background: var(--base); }
 .perm-item-blocked input[type="checkbox"] { cursor: not-allowed; }
