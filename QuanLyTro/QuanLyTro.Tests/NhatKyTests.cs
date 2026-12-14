@@ -183,6 +183,31 @@ public class NhatKyTests
     }
 
     [TestMethod]
+    public void Table_LoiMoiNhat_KhopBoLocTruocKhiSapXepVaPhanTrang()
+    {
+        var dir = NewLogDir();
+        try
+        {
+            WriteLog(dir, "2026-12-11",
+                "2026-12-11 08:00:00.000 ERROR c1 | HOADON_TAO | Thất bại",
+                "2026-12-11 08:00:01.000 INFO  c1 | HOADON_TAO | OK | 2 ms",
+                "2026-12-11 08:00:02.000 ERROR c2 | HOADON_TAO | Thất bại",
+                "2026-12-11 08:00:03.000 ERROR c3 | DANG_NHAP | Thất bại");
+            var service = new NhatKyService(dir);
+            var page = Doc(service.List(Doc(new { table = true, search = "hoadon", start = 1, length = 1, sortKey = "taoLuc", sortDir = "asc" })));
+            Assert.AreEqual("INFO", page.GetProperty("data")[0].GetProperty("mucDo").GetString());
+            Assert.AreEqual(3, page.GetProperty("soError").GetInt32());
+            Assert.IsTrue(page.TryGetProperty("loiMoiNhat", out var latest), "Thiếu mốc lỗi của bộ lọc hiện tại.");
+            Assert.AreEqual("2026-12-11 08:00:02.000", latest.GetString());
+            Assert.AreEqual(2, page.GetProperty("soLoiKhop").GetInt32());
+            var info = Doc(service.List(Doc(new { table = true, mucDo = "INFO" })));
+            Assert.AreEqual("", info.GetProperty("loiMoiNhat").GetString());
+            Assert.AreEqual(0, info.GetProperty("soLoiKhop").GetInt32());
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [TestMethod]
     public void List_KhongCoThuMucLog_TraDanhSachRong()
     {
         var log = Doc(new NhatKyService(NewLogDir()).List(Doc(new { })));

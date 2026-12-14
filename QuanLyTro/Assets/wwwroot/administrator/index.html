@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="vi-VN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quản trị server — Quản lý nhà trọ</title><link rel="stylesheet" href="../shared/css/tokens.css?v=3"><link rel="stylesheet" href="../shared/css/base.css?v=25"><link rel="stylesheet" href="../auth/auth.css?v=8"><link rel="stylesheet" href="../chutro/chutro.css?v=20"><link rel="stylesheet" href="admin.css?v=9"><link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css"><link rel="stylesheet" href="../shared/css/tables.css?v=7"><script src="../shared/js/date-format.js?v=11" defer></script><link rel="icon" type="image/png" href="../assets/logo.png" />
+<!DOCTYPE html><html lang="vi-VN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quản trị server — Quản lý nhà trọ</title><link rel="stylesheet" href="../shared/css/tokens.css?v=3"><link rel="stylesheet" href="../shared/css/base.css?v=25"><link rel="stylesheet" href="../auth/auth.css?v=8"><link rel="stylesheet" href="../chutro/chutro.css?v=20"><link rel="stylesheet" href="admin.css?v=10"><link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css"><link rel="stylesheet" href="../shared/css/tables.css?v=7"><script src="../shared/js/date-format.js?v=11" defer></script><link rel="icon" type="image/png" href="../assets/logo.png" />
 </head><body class="glass-role-compat">
 <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div><div class="drawer-backdrop" id="drawerBackdrop"></div><section id="login-panel" class="screen-view active"><div class="login-page"><div class="login-stack"><div class="login-card-outer"><div class="login-card-inner">
 <img class="login-logo" src="../assets/logo.png" alt="Quản lý nhà trọ" width="120" height="120">
@@ -11,42 +11,51 @@
 </div></div></div></div></section><section id="workspace" class="screen-view active" hidden><div class="app-shell"><aside class="sidebar" id="admin-sidebar" aria-label="Menu quản trị"><div class="sidebar-brand"><div class="brand-left"><img src="../assets/logo.png" width="36" height="36" alt=""><div><div class="brand-text-title">QUẢN LÝ NHÀ TRỌ</div><div class="brand-text-sub">Quản trị server</div></div></div><button class="sidebar-close-btn" data-close-drawer="true" aria-label="Đóng menu">×</button></div><ul class="sidebar-nav"><li class="nav-group-label">Hệ thống</li><li><button type="button" class="nav-btn" data-pane="nhat_ky" data-nav-icon="monitor_heart"><span>Giám sát máy chủ</span></button></li><li><button type="button" class="nav-btn" data-pane="accounts" data-nav-icon="manage_accounts"><span>Tài khoản</span></button></li><li><button type="button" class="nav-btn" data-pane="perms" data-nav-icon="admin_panel_settings"><span>Phân quyền</span></button></li><li><button type="button" class="nav-btn" data-pane="cai_dat" data-nav-icon="settings"><span>Cấu hình</span></button></li><li><button type="button" class="nav-btn" data-pane="email" data-nav-icon="mail"><span>SMTP</span></button></li></ul></aside><div class="shell-main"><header class="userbar"><div class="userbar-left"><button class="menu-toggle-btn" data-open-drawer="admin-sidebar" aria-label="Mở menu"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="user-name">Quản trị server</span></div><div class="userbar-right"><span class="user-name" id="admin-name">Administrator</span><button class="btn btn-secondary btn-sm" id="logout" hidden>Đăng xuất</button></div></header><main class="legacy-panes"><div id="admin-panes"><section id="tab-accounts" hidden><div class="page-header"><div><h1 class="page-title">Tài khoản hệ thống</h1><p class="page-subtitle">Quản lý nhân sự, vai trò và trạng thái tài khoản.</p></div></div><div class="toolbar"><label for="account-keyword">Tìm tài khoản</label><input id="account-keyword" class="inp" type="search" maxlength="50"><button class="btn btn-outline" id="account-refresh">Tải lại</button><button class="btn btn-primary" id="account-create">Tạo tài khoản</button></div><div class="tblwrap"><table class="tbl"><thead><tr><th>Đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="admin-accounts"></tbody></table></div><p id="account-error" role="alert"></p></section>
 <div id="tab-nhat_ky" hidden>
   <div class="page-header">
-    <div><h1 class="page-title">Giám sát máy chủ</h1><p class="page-subtitle">Trạng thái vận hành và nhật ký kỹ thuật của server. Thời gian nhật ký theo máy chủ.</p></div>
+    <div><h1 class="page-title" tabindex="-1">Giám sát máy chủ</h1><p class="nk-note" id="nhatKyLive" data-state="loading" role="status">Đang kiểm tra…</p></div>
     <div class="nk-controls"><button type="button" class="btn btn-outline" id="nhatKyRefresh">Tải lại</button><button type="button" class="btn btn-outline" id="nhatKyPause" aria-pressed="false">Tạm dừng cập nhật</button></div>
   </div>
   <section class="nk-overview" aria-label="Trạng thái máy chủ tại lần kiểm tra gần nhất">
     <dl class="nk-health">
       <div><dt>TCP server</dt><dd id="nkStatus">Chưa xác minh</dd></div>
       <div><dt>Cơ sở dữ liệu</dt><dd id="nkDatabase">Chưa xác minh</dd></div>
-      <div><dt>Khởi động lúc</dt><dd id="nkStarted">—</dd></div>
-      <div><dt>Cổng TCP</dt><dd id="nkPort">—</dd></div>
-      <div><dt>IP LAN</dt><dd id="nkLan">—</dd></div>
       <div><dt>Client đang kết nối</dt><dd id="nkConnections">—</dd></div>
     </dl>
-    <p class="nk-note" id="nhatKyLive" role="status">Đang tải trạng thái…</p>
+    <details class="nk-connection"><summary>Thông tin kết nối</summary><dl><div><dt>Khởi động lúc</dt><dd id="nkStarted">—</dd></div><div><dt>Cổng TCP</dt><dd id="nkPort">—</dd></div><div><dt>IP LAN</dt><dd id="nkLan">—</dd></div></dl></details>
   </section>
-  <div class="nk-section-heading"><h2>Nhật ký máy chủ</h2><span class="nk-note">Mới nhất trước · 25 dòng / trang</span></div>
+  <h2 class="nk-section-heading">Nhật ký máy chủ</h2>
   <form id="nhatKyFilters" class="nk-filters">
-    <div class="nk-search"><label for="nhatKySearch">Tìm nội dung / request ID</label><input class="inp" id="nhatKySearch" type="search" maxlength="100" placeholder="Nội dung, mã kết nối, request ID…" autocomplete="off"></div>
-    <fieldset data-date-range><legend>Khoảng ngày (giờ máy chủ)</legend><div><label for="tuNgay">Từ ngày</label><input class="inp" id="tuNgay" type="date"></div><div><label for="denNgay">Đến ngày</label><input class="inp" id="denNgay" type="date"></div></fieldset>
-    <div><label for="loai">Loại sự kiện</label><select class="inp" id="loai"><option value="">Tất cả loại</option value="server">Máy chủ</option><option value="connection">Kết nối</option><option value="request">Request</option><option value="auth">Xác thực</option><option value="database">Cơ sở dữ liệu</option><option value="error">Lỗi hệ thống</option></select></div>
-    <div><label for="hanhDong">Hành động</label><input class="inp" id="hanhDong" maxlength="100" placeholder="VD: DANG_NHAP" autocomplete="off"></div>
-    <div><label for="clientIp">IP client</label><input class="inp" id="clientIp" maxlength="45" placeholder="IPv4 hoặc IPv6" autocomplete="off"></div>
-    <div><label for="ketQua">Kết quả</label><select class="inp" id="ketQua"><option value="">Tất cả kết quả</option value="OK">Thành công</option><option value="Thất bại">Thất bại</option><option value="Phiên không hợp lệ">Phiên không hợp lệ</option></select></div>
-    <div class="nk-filter-actions"><button class="btn btn-primary" type="submit">Áp dụng bộ lọc</button><button class="btn btn-outline" id="nhatKyClear" type="button">Bỏ lọc</button></div>
-    <label class="nk-hide"><input type="checkbox" id="anDocNen"> Ẩn lần đọc nền thành công <span>(phòng trống / tải nhật ký; vẫn giữ cảnh báo và lỗi)</span></label>
+    <div class="nk-filter-primary">
+      <div class="nk-search"><label for="nhatKySearch">Tìm trong nhật ký</label><input class="inp" id="nhatKySearch" type="search" maxlength="100" placeholder="Nội dung, mã kết nối, request ID…" autocomplete="off"></div>
+      <button class="btn btn-outline" type="button" id="nhatKyToggle" aria-controls="nhatKyAdvanced" aria-expanded="false">Nâng cao</button>
+      <button class="btn btn-outline" id="nhatKyClear" type="button">Bỏ lọc</button>
+    </div>
+    <div class="nk-advanced" id="nhatKyAdvanced" hidden>
+      <fieldset data-date-range><legend>Khoảng ngày (giờ máy chủ)</legend><div><label for="tuNgay">Từ ngày</label><input class="inp" id="tuNgay" type="date"></div><div><label for="denNgay">Đến ngày</label><input class="inp" id="denNgay" type="date"></div></fieldset>
+      <div><label for="loai">Loại sự kiện</label><select class="inp" id="loai"><option value="">Tất cả loại</option><option value="server">Máy chủ</option><option value="connection">Kết nối</option><option value="request">Request</option><option value="auth">Xác thực</option><option value="database">Cơ sở dữ liệu</option><option value="error">Lỗi hệ thống</option></select></div>
+      <div><label for="hanhDong">Hành động</label><input class="inp" id="hanhDong" maxlength="100" placeholder="VD: DANG_NHAP" autocomplete="off"></div>
+      <div><label for="clientIp">IP client</label><input class="inp" id="clientIp" maxlength="45" placeholder="IPv4 hoặc IPv6" autocomplete="off"></div>
+      <div><label for="ketQua">Kết quả</label><select class="inp" id="ketQua"><option value="">Tất cả kết quả</option><option value="OK">Thành công</option><option value="Thất bại">Thất bại</option><option value="Phiên không hợp lệ">Phiên không hợp lệ</option></select></div>
+      <div class="nk-filter-actions">
+        <label class="nk-hide"><input type="checkbox" id="anDocNen"> Ẩn lượt đọc nền thành công</label>
+        <button class="btn btn-primary" type="submit">Áp dụng</button>
+      </div>
+    </div>
   </form>
   <div class="nk-log-toolbar"><div class="nk-seg" id="nhatKyFilter" role="group" aria-label="Lọc theo mức">
-    <button type="button" class="nk-chip on" data-level="" aria-pressed="true">Tất cả <span class="nk-n" id="nhatKyCountAll">0</span></button>
+    <button type="button" class="nk-chip" data-level="" aria-pressed="false">Tất cả <span class="nk-n" id="nhatKyCountAll">0</span></button>
     <button type="button" class="nk-chip" data-level="INFO" aria-pressed="false">INFO <span class="nk-n" id="nhatKyCountInfo">0</span></button>
     <button type="button" class="nk-chip" data-level="WARN" aria-pressed="false">Cảnh báo <span class="nk-n" id="nhatKyCountWarn">0</span></button>
-    <button type="button" class="nk-chip" data-level="ERROR" aria-pressed="false">Lỗi <span class="nk-n" id="nhatKyCountError">0</span></button>
-  </div><span class="nk-note">Số đếm theo ngày, loại, IP và kết quả đã chọn.</span></div>
+    <button type="button" class="nk-chip on" data-level="ERROR" aria-pressed="true">Lỗi <span class="nk-n" id="nhatKyCountError">0</span></button>
+  </div>
+    <div class="nk-update">
+      <span class="nk-note" id="nhatKyUpdated">Chưa kiểm tra</span>
+      <button type="button" class="nk-new-alert" id="nhatKyNew" hidden>Có lỗi mới · Xem</button>
+    </div>
+  </div>
   <div class="tblwrap" tabindex="0" role="region" aria-label="Nhật ký kỹ thuật máy chủ">
     <table class="tbl nhat-ky-tbl"><thead><tr><th scope="col">Thời gian</th><th scope="col">Mức / loại</th><th scope="col">IP client</th><th scope="col">Hành động</th><th scope="col">Kết quả</th><th scope="col" class="num">Xử lý</th><th scope="col">Sự kiện / chi tiết</th></tr></thead><tbody id="nhatKyBody"><tr><td colspan="7">Đang tải nhật ký…</td></tr></tbody></table>
   </div>
   <div class="tblfoot"><span id="nhatKyFoot" role="status">—</span></div>
-  <p class="nk-note">Tự cập nhật mỗi 5 giây ở trang đầu khi không lọc và không mở chi tiết. Tạm dừng chỉ dừng màn hình; server vẫn ghi log.</p>
 </div><div id="tab-perms" hidden><div class="page-header"><div><h1 class="page-title">Phân quyền</h1><p class="page-subtitle">Quyền thao tác theo vai trò, giới hạn tại máy chủ.</p></div>
           <div class="perms-hanh_dong" role="group" aria-label="Thao tác phân quyền">
             <button type="button" class="btn" onclick="resetPermsDraft()"><i class="fas fa-rotate-left"></i> Hoàn tác</button>
@@ -172,4 +181,4 @@
             </div>
           </div>
         </div>
-      </div></div><p id="notice" role="status"></p></main></div></div></section><script src="../shared/js/bridge.js"></script><script src="../shared/js/ui.js?v=13"></script><script src="../shared/js/app-shell.js?v=17"></script><script src="../shared/js/vendor/datatables-3.1.8.min.js"></script><script src="../shared/js/tables.js?v=7"></script><script src="admin.js?v=5"></script><script src="../chutro/js/nhat_ky.js?v=4"></script><script src="../chutro/js/perms.js?v=2"></script><script src="../chutro/js/cai_dat.js"></script><script src="../chutro/js/cau_hinh_email.js?v=3"></script></body></html>
+      </div></div><p id="notice" role="status"></p></main></div></div></section><script src="../shared/js/bridge.js"></script><script src="../shared/js/ui.js?v=13"></script><script src="../shared/js/app-shell.js?v=17"></script><script src="../shared/js/vendor/datatables-3.1.8.min.js"></script><script src="../shared/js/tables.js?v=7"></script><script src="admin.js?v=5"></script><script src="../chutro/js/nhat_ky.js?v=5"></script><script src="../chutro/js/perms.js?v=2"></script><script src="../chutro/js/cai_dat.js"></script><script src="../chutro/js/cau_hinh_email.js?v=3"></script></body></html>

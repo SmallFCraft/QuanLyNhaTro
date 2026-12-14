@@ -81,8 +81,18 @@ public sealed class NhatKyService
             };
             var ordered = query.SortKey.Length == 0 || query.SortDir == "desc" ? rows.OrderByDescending(key) : rows.OrderBy(key);
             var start = Math.Min(query.Start, Math.Max(0, (rows.Length - 1) / pageSize * pageSize));
+            // Mốc thông báo phải theo cả từ khóa và mức, không phụ thuộc trang hoặc thứ tự đang xem.
+            var loiMoiNhat = "";
+            var soLoiKhop = 0;
+            foreach (var row in rows)
+            {
+                if (row.MucDo != "ERROR") continue;
+                soLoiKhop++;
+                if (string.CompareOrdinal(row.TaoLuc, loiMoiNhat) > 0) loiMoiNhat = row.TaoLuc;
+            }
             return new
             {
+                loiMoiNhat, soLoiKhop,
                 draw = query.Draw, recordsTotal = entries.Count, recordsFiltered = rows.Length, start,
                 data = ordered.ThenByDescending(e => e.TaoLuc).Skip(start).Take(pageSize).ToArray(), total = rows.Length,
                 soInfo = all.Count(e => e.MucDo == "INFO"), soWarn = all.Count(e => e.MucDo == "WARN"),

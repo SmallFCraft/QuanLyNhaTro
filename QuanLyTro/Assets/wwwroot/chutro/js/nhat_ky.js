@@ -1,8 +1,10 @@
 // Nhật ký kỹ thuật: dữ liệu do máy chủ ghi, không tạo sự kiện từ thao tác điều hướng UI.
 let _nhatKyPage = 1;
-let _nhatKyLevel = '';
+let _nhatKyLevel = 'ERROR';
 let _nhatKyKeyword = '';
-let _nhatKyTotal = 0;
+let _nhatKyApplied;
+let _nhatKySeen;
+let _nhatKyLastUpdate = '';
 let _nhatKyTimer = null;
 let _nhatKyRequest = 0;
 let _nhatKyLifecycle = 0;
@@ -43,12 +45,15 @@ function nhatKyRow(e) {
     : '<span class="nk-dash">—</span>';
   const fields = [
     ['Thời điểm (giờ máy chủ)', e.taoLuc], ['Loại', NHAT_KY_TYPES[e.loai]],
+    ['Địa chỉ IP client', e.clientIp], ['Hành động', e.hanhDong], ['Kết quả', e.ketQua],
+    ['Thời gian xử lý', Number.isFinite(e.thoiGianMs) ? `${e.thoiGianMs} ms` : null],
     ['Kết nối', e.connectionId], ['Request ID', e.requestId],
     ['Client endpoint', e.clientEndpoint], ['Server endpoint', e.serverEndpoint],
     ['Kích thước request', Number.isFinite(e.bytes) ? `${e.bytes} bytes` : null]
   ];
   const detail = `<details class="nk-details"><summary>Chi tiết sự kiện</summary><dl>${fields.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value ?? '—')}</dd></div>`).join('')}</dl><pre>${esc(e.noiDung || '—')}</pre></details>`;
-  const time = fmtDate(e.taoLuc) + (e.taoLuc?.match?.(/\d{2}:\d{2}:(\d{2})/) ? `:${e.taoLuc.match(/\d{2}:\d{2}:(\d{2})/)[1]}` : '');
+  const stamp = String(e.taoLuc ?? '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2}:\d{2})/);
+  const time = stamp ? `${stamp[3]}/${stamp[2]}/${stamp[1]} ${stamp[4]}` : fmtDate(e.taoLuc);
   return `<tr>
     <td class="mono nk-time">${esc(time)}</td>
     <td><span class="nk-muc ${muc}">${esc(NHAT_KY_LEVEL[muc] || muc || '—')}</span><span class="nk-kind">${esc(NHAT_KY_TYPES[e.loai] || 'Máy chủ')}</span></td>
@@ -56,17 +61,48 @@ function nhatKyRow(e) {
     <td class="nk-action mono">${esc(e.hanhDong || 'Sự kiện máy chủ')}</td>
     <td>${ketQua}</td>
     <td class="num">${ms}</td>
-    <td><div class="nhat-ky-content">${esc(nhatKyDetail(e) || '—')}</div>${detail}</td>
+    <td><div class="nhat-ky-content">${esc(nhatKyDetail(e) || '—')}</div><div class="nk-compact"><span>${esc([e.hanhDong, e.ketQua].filter(Boolean).join(' · ') || e.noiDung || 'Sự kiện máy chủ')}</span>${e.clientIp ? `<span class="mono">${esc(e.clientIp)}</span>` : ''}</div>${detail}</td>
   </tr>`;
 }
 
-function nhatKyQuery(params) {
+function nhatKyFilters() {
   const filters = Object.fromEntries(NHAT_KY_FILTERS.map(id => [id, document.getElementById(id)?.value?.trim() || undefined]));
+  return { ...filters, anDocNen: document.getElementById('anDocNen')?.checked || false };
+}
+
+function nhatKyQuery(params) {
   return window.bridge.call('NHAT_KY_LAY', {
-    ...filters, anDocNen: document.getElementById('anDocNen')?.checked || false,
-    mucDo: _nhatKyLevel || undefined, tuKhoa: _nhatKyKeyword || undefined,
+    ..._nhatKyApplied, mucDo: _nhatKyLevel || undefined, tuKhoa: _nhatKyKeyword || undefined,
     ...params, search: _nhatKyKeyword
   });
+}
+
+function nhatKyReading(body, params) {
+  return params.start > 0 || (params.sortKey && !(params.sortKey === 'taoLuc' && params.sortDir === 'desc')) ||
+    body.closest?.('.legacy-panes')?.scrollTop > 0 || body.closest?.('.tblwrap')?.scrollTop > 0 ||
+    document.querySelector?.('#nhatKyBody details[open]') || body.contains?.(document.activeElement);
+}
+
+function nhatKyStatus(text, state) {
+  const live = document.getElementById('nhatKyLive');
+  if (live.textContent !== text) live.textContent = text;
+  live.setAttribute?.('data-state', state);
+}
+
+function nhatKySnapshot(data, hold) {
+  const latest = { time: data.loiMoiNhat || '', count: data.soLoiKhop ?? data.soError ?? 0 };
+  const notice = document.getElementById('nhatKyNew');
+  if (hold && _nhatKySeen) {
+    notice.hidden = !(latest.time > _nhatKySeen.time || latest.count > _nhatKySeen.count);
+  } else {
+    _nhatKySeen = latest;
+    notice.hidden = true;
+  }
+  nhatKyServerState(data.mayChu);
+  _nhatKyLastUpdate = new Date().toLocaleTimeString('vi-VN');
+  document.getElementById('nhatKyUpdated').textContent = `Kiểm tra lúc ${_nhatKyLastUpdate}`;
+  if (_nhatKyPaused) nhatKyStatus('Đã tạm dừng', 'paused');
+  else nhatKyStatus(hold ? 'Đang theo dõi · Giữ nguyên bảng' : 'Đang theo dõi · 5 giây/lần', 'live');
 }
 
 function applyNhatKyCounts(data) {
@@ -95,9 +131,15 @@ function nhatKyServerState(snapshot) {
 async function loadNhatKy(reset = true, quiet = false) {
   const body = document.getElementById('nhatKyBody');
   if (!body) return;
+  _nhatKyApplied ??= nhatKyFilters();
+  if (reset) {
+    ++_nhatKyRequest;
+    _nhatKySeen = null;
+    document.getElementById('nhatKyNew').hidden = true;
+  }
   _nhatKyQuiet = quiet;
   const existing = window.AppTables.get(body);
-  if (existing) return reset ? existing.reload() : existing.refresh(!quiet);
+  if (existing) return reset ? existing.reload() : existing.refresh(true);
   const handle = window.AppTables.rows(body, {
     keys: ['taoLuc', 'mucDo', 'clientIp', 'hanhDong', 'ketQua', 'thoiGianMs', 'noiDung'],
     search: false, poll: false, topics: [],
@@ -106,36 +148,41 @@ async function loadNhatKy(reset = true, quiet = false) {
       zeroRecords: 'Không có sự kiện phù hợp. Thử bỏ bớt bộ lọc hoặc mở rộng khoảng ngày.' },
     load: async params => {
       const request = ++_nhatKyRequest;
+      const background = _nhatKyQuiet;
+      _nhatKyQuiet = false;
       _nhatKyLoading = true;
       try {
-        const background = _nhatKyQuiet;
         const data = await nhatKyQuery(params);
-        if (request !== _nhatKyRequest || (background && document.querySelector?.('#nhatKyBody details[open]'))) return;
+        if (request !== _nhatKyRequest || (background && document.hidden)) return;
+        // Kiểm tra lại sau khi chờ máy chủ: người xem có thể vừa mở chi tiết.
+        if (background && nhatKyReading(body, params)) {
+          window.AppTables.validate?.(data);
+          nhatKySnapshot(data, true);
+          return; // Không gọi draw: giữ chính các dòng đang đọc, không chỉ vị trí cuộn.
+        }
         return data;
+      } catch (error) {
+        if (request === _nhatKyRequest) throw error;
       } finally { if (request === _nhatKyRequest) _nhatKyLoading = false; }
     },
     onData: data => {
       applyNhatKyCounts(data);
-      nhatKyServerState(data.mayChu);
-      _nhatKyTotal = data.recordsFiltered;
-      document.getElementById('nhatKyLive').textContent = `${_nhatKyPaused ? 'Đã tạm dừng' : 'Đã cập nhật'} · ${new Date().toLocaleTimeString('vi-VN')}`;
+      nhatKySnapshot(data, false);
     },
     onDraw: api => {
       const page = api.page.info();
-      _nhatKyPage = page.page + 1;
       document.getElementById('nhatKyFoot').textContent = `${page.recordsDisplay} sự kiện`;
     },
     onError: () => {
       nhatKyServerState(null);
-      document.getElementById('nhatKyLive').textContent = 'Không làm mới được. Dữ liệu đang hiển thị có thể đã cũ.';
+      nhatKyStatus('Không thể cập nhật · Dữ liệu có thể đã cũ', 'error');
     }
   });
   return handle.ready;
 }
 
 function refreshNhatKyLive() {
-  if (_nhatKyPaused || document.hidden || _nhatKyLevel || _nhatKyKeyword || _nhatKyPage !== 1 || _nhatKyLoading ||
-      NHAT_KY_FILTERS.some(id => document.getElementById(id)?.value) || document.querySelector?.('#nhatKyBody details[open]')) return;
+  if (_nhatKyPaused || document.hidden || _nhatKyLoading || !window.AppTables.get(document.getElementById('nhatKyBody'))) return;
   return loadNhatKy(false, true);
 }
 
@@ -150,6 +197,9 @@ function stopNhatKyAutoRefresh() {
   ++_nhatKyLifecycle;
   ++_nhatKyRequest;
   _nhatKyLoading = false;
+  _nhatKyQuiet = false;
+  _nhatKySeen = null;
+  document.getElementById('nhatKyNew').hidden = true;
   const body = document.getElementById('nhatKyBody');
   window.AppTables.get(body)?.destroy();
 }
@@ -180,22 +230,46 @@ document.addEventListener('DOMContentLoaded', () => {
       loadNhatKy(true);
     }, 300);
   });
-  document.getElementById('nhatKyFilters')?.addEventListener('submit', ev => {
-    ev.preventDefault();
+  const advanced = document.getElementById('nhatKyAdvanced');
+  const toggle = document.getElementById('nhatKyToggle');
+  toggle?.addEventListener('click', () => {
+    advanced.hidden = !advanced.hidden;
+    toggle.setAttribute('aria-expanded', String(!advanced.hidden));
+  });
+  function applyFilters() {
     clearTimeout(debounce);
     _nhatKyKeyword = document.getElementById('nhatKySearch').value.trim();
+    _nhatKyApplied = nhatKyFilters();
+    const { tuNgay, denNgay, ...others } = _nhatKyApplied;
+    const active = Object.values(others).filter(Boolean).length + (tuNgay || denNgay ? 1 : 0);
+    toggle.textContent = active ? `Nâng cao (${active})` : 'Nâng cao';
     loadNhatKy(true);
+  }
+  document.getElementById('nhatKyFilters')?.addEventListener('submit', ev => {
+    ev.preventDefault();
+    applyFilters();
   });
   document.getElementById('nhatKyClear')?.addEventListener('click', () => {
-    clearTimeout(debounce);
     for (const id of [...NHAT_KY_FILTERS, 'nhatKySearch']) document.getElementById(id).value = '';
     window.DatePicker?.refresh();
     document.getElementById('anDocNen').checked = false;
-    _nhatKyKeyword = '';
     applyNhatKyFilter('');
+    applyFilters();
+  });
+  document.getElementById('nhatKyNew')?.addEventListener('click', () => {
+    const body = document.getElementById('nhatKyBody');
+    const table = window.AppTables.get(body);
+    if (!table) return;
+    table.api.order?.([]);
+    applyNhatKyFilter('ERROR');
+    document.querySelector?.('#nhatKyFilter [data-level="ERROR"]')?.focus?.({ preventScroll: true });
+    for (const selector of ['.legacy-panes', '.tblwrap']) {
+      const parent = body.closest?.(selector);
+      if (parent) parent.scrollTop = 0;
+    }
     loadNhatKy(true);
   });
-  document.getElementById('nhatKyPause')?.addEventListener('click', ev => {
+  document.getElementById('nhatKyPause')?.addEventListener('click', () => {
     _nhatKyPaused = !_nhatKyPaused;
     clearTimeout(debounce);
     ++_nhatKyLifecycle;
@@ -204,8 +278,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const button = document.getElementById('nhatKyPause');
     button.textContent = _nhatKyPaused ? 'Tiếp tục theo dõi' : 'Tạm dừng cập nhật';
     button.setAttribute?.('aria-pressed', String(_nhatKyPaused));
-    document.getElementById('nhatKyLive').textContent = _nhatKyPaused ? 'Đã tạm dừng · giữ nguyên trang đang xem' : 'Đang tải…';
-    if (!_nhatKyPaused) loadNhatKy(false);
+    nhatKyStatus(_nhatKyPaused ? 'Đã tạm dừng' : 'Đang kiểm tra…', _nhatKyPaused ? 'paused' : 'loading');
+    if (!_nhatKyPaused) refreshNhatKyLive();
   });
   document.getElementById('nhatKyRefresh')?.addEventListener('click', () => loadNhatKy(false));
   window.addEventListener('focus', () => { if (_currentTab === 'nhat_ky') refreshNhatKyLive(); });

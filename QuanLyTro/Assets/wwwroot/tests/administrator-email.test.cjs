@@ -68,7 +68,7 @@ test('Xác thực email khi đăng ký chỉ là một công tắc: không mô t
   assert.ok(html.indexOf('id="tab-email"') < html.indexOf('id="email-xac-thuc"'), 'Công tắc nằm trong trang SMTP');
   assert.ok(html.indexOf('id="email-xac-thuc"') < html.indexOf('id="email-state"'), 'Công tắc đứng trước dòng trạng thái SMTP');
   assert.match(read('shared/css/base.css'), /\.fa-verified\s*[{,]/);
-  assert.match(html, /admin\.css\?v=9/);
+  assert.match(html, /admin\.css\?v=10\b/);
   assert.match(read('administrator/admin.css'), /\.xac-thuc-switch input:checked \+ span \{ background: var\(--accent\); \}/);
 });
 
