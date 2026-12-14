@@ -156,7 +156,7 @@ public sealed class SchemaInitializer
     ngay_cap_nhat DATETIME NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-        // Cấu hình SMTP lưu từ trang "Gửi email" của Quản trị server: có dòng id=1 là ghi đè .env.
+        // Cấu hình SMTP lưu từ trang "SMTP" của Quản trị server: có dòng id=1 là ghi đè .env.
         await _db.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS cau_hinh_email (
     id INT NOT NULL PRIMARY KEY,
     host VARCHAR(255) NOT NULL,

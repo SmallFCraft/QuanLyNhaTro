@@ -98,7 +98,7 @@ Tự đăng ký khách thuê cần SMTP hoạt động: điền đầy đủ bi�
 
 Administrator cũng có thể lưu cấu hình SMTP ngay trong ứng dụng ở **Quản trị server → SMTP**. Chưa lưu gì thì server dùng `.env` hoặc biến môi trường như trên; đã lưu thì bản lưu trong CSDL ghi đè `.env` và **có hiệu lực ngay, không cần khởi động lại**. Bấm **Xoá cấu hình đã lưu** để quay về `.env`. Mật khẩu SMTP không hiển thị lại: để trống ô mật khẩu khi lưu là giữ mật khẩu đang dùng; đổi máy chủ hoặc tài khoản thì phải nhập lại. Mật khẩu SMTP lưu **dạng rõ** trong MySQL; bản sao lưu CSDL chứa nó. Nếu vai trò Administrator đang dùng phân quyền tuỳ chỉnh, tích thêm bốn quyền `CAU_HINH_EMAIL_LAY`, `CAU_HINH_EMAIL_LUU`, `CAU_HINH_EMAIL_XOA`, `CAU_HINH_EMAIL_XAC_THUC` trong trang Phân quyền.
 
-Ở cùng trang, **Xác thực email khi đăng ký** cho phép tắt bước nhập mã: khách tự đăng ký chỉ cần điền biểu mẫu (email vẫn bắt buộc). Mặc định là bật. Khi tắt, mọi người trong mạng đều đăng ký được mà không cần mã, email họ nhập không được kiểm chứng — kể cả việc tự gắn lịch đặt xem phòng — và server giữ trần 60 đăng ký/giờ. Chỉ nên dùng khi chạy thử. Thay đổi có hiệu lực ngay và được ghi vào CSDL.
+Ở cùng trang, **Xác thực email khi đăng ký** cho phép tắt bước nhập mã: khách tự đăng ký chỉ cần điền biểu mẫu (email vẫn bắt buộc). Mặc định là bật. Khi tắt, mọi người trong mạng đều đăng ký được mà không cần mã, email họ nhập không được kiểm chứng — kể cả việc tự gắn lịch đặt xem phòng — và server giữ trần 60 lượt/giờ cho cả server, chung bộ đếm với xin mã; khởi động lại server thì đếm lại. Chỉ nên dùng khi chạy thử. Thay đổi có hiệu lực ngay và được ghi vào CSDL.
 
 | Biến | Ý nghĩa |
 | :--- | :--- |
@@ -261,7 +261,7 @@ Các test này đọc tệp nguồn chứ không mở cửa sổ WebView2. Ngoà
 | Cách chạy | Nội dung |
 | :--- | :--- |
 | [RealServerE2E.cs](QuanLyTro/QuanLyTro.Tests/E2E/RealServerE2E.cs) | Kiểm thử qua server TCP thật; bị bỏ qua mặc định, chạy thủ công khi cần |
-| `node --test "QuanLyTro/Assets/wwwroot/tests/*.test.cjs"` | 483 bài test JavaScript cho logic giao diện, chỉ cần Node.js |
+| `node --test "QuanLyTro/Assets/wwwroot/tests/*.test.cjs"` | 488 bài test JavaScript cho logic giao diện, chỉ cần Node.js |
 
 ## Cấu trúc thư mục
 

@@ -56,6 +56,8 @@ function taiTrangThaiDangKy() {
 }
 
 function dienXacThucDangKy() {
+  // Tắt xác thực thì bỏ mã đang dở: trang không giữ trạng thái của một bước không còn.
+  if (!yeuCauXacThuc && emailChallenge) changeRegistrationEmail();
   $('regLegendEmail').textContent = yeuCauXacThuc ? 'Email xác minh' : 'Email';
   $('regVerification').hidden = !yeuCauXacThuc || !emailChallenge;
   updateRegistrationButtons();
@@ -145,6 +147,8 @@ async function sendRegistrationCode() {
   try {
     const result = await window.bridge.call('KHACH_THUE_GUI_MA_EMAIL', { email: data.email });
     if (revision !== emailRevision || data.email !== $('regEmail').value.trim()) return;
+    // Xác thực vừa bị tắt trong lúc chờ: bỏ mã này, trang đang ở hướng không mã.
+    if (!yeuCauXacThuc) return changeRegistrationEmail();
     if (!result?.yeuCauId) throw new Error('Không nhận được yêu cầu xác minh. Vui lòng thử lại.');
     emailChallenge = { email: data.email, yeuCauId: result.yeuCauId };
     resendAt = Date.now() + Math.max(60, Number(result.guiLaiSauGiay) || 60) * 1000;
@@ -159,6 +163,9 @@ async function sendRegistrationCode() {
     if (revision !== emailRevision) return;
     $('registerStatus').textContent = '';
     showError('registerError', err.message || 'Không gửi được mã. Vui lòng thử lại.');
+    // Administrator có thể vừa tắt xác thực: hỏi lại, đã đổi hướng thì bỏ lỗi gửi mã cũ.
+    await taiTrangThaiDangKy();
+    if (!yeuCauXacThuc) showError('registerError');
   } finally {
     regSubmitting = false;
     updateRegistrationButtons();

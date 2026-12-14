@@ -49,7 +49,7 @@ test('Quản trị server có trang SMTP riêng với tệp lệnh và icon đã
   }
   // Ô mật khẩu không nhận mật khẩu đăng nhập được trình duyệt tự điền.
   assert.match(html, /<input[^>]*id="email-mat_khau"[^>]*type="password"[^>]*autocomplete="new-password"/);
-  assert.match(html, /<script src="admin\.js\?v=5"><\/script>[\s\S]*<script src="\.\.\/chutro\/js\/cau_hinh_email\.js\?v=2"><\/script>/);
+  assert.match(html, /<script src="admin\.js\?v=5"><\/script>[\s\S]*<script src="\.\.\/chutro\/js\/cau_hinh_email\.js\?v=3"><\/script>/);
   assert.match(html, /<script src="\.\.\/chutro\/js\/perms\.js\?v=2"><\/script>/);
   assert.match(html, /shared\/css\/base\.css\?v=25/);
   assert.match(css, /\.nav-btn\[data-nav-icon="mail"\]/);
@@ -57,13 +57,19 @@ test('Quản trị server có trang SMTP riêng với tệp lệnh và icon đã
   assert.doesNotMatch(read('chutro/index.html'), /id="tab-email"|data-tab="email"/, 'Chủ trọ không có trang kỹ thuật này');
 });
 
-test('Thẻ bật/tắt xác thực đứng trên dòng trạng thái, hai nút chữ không icon', () => {
+test('Xác thực email khi đăng ký chỉ là một công tắc: không mô tả, không nút chữ, không dòng ghi chú', () => {
   const html = read('administrator/index.html');
-  assert.match(html, /<button type="button" class="btn btn-primary" id="email-xac-thuc-bat"[^>]*aria-pressed="true"[^>]*>Bật<\/button>/);
-  assert.match(html, /<button type="button" class="btn btn-outline" id="email-xac-thuc-tat"[^>]*aria-pressed="false"[^>]*>Tắt<\/button>/);
-  assert.ok(html.indexOf('id="email-xac-thuc-tat"') < html.indexOf('id="email-state"'), 'Thẻ xác thực đứng trước dòng trạng thái');
-  assert.match(html, /<i class="fas fa-verified"><\/i> Xác thực email khi đăng ký/);
+  const card = html.match(/<div class="card">\s*<div class="hdr xac-thuc-hdr">[\s\S]*?<\/div>\s*<\/div>/)?.[0];
+  assert.ok(card, 'Thẻ xác thực đóng gọn trong một thẻ');
+  assert.match(card, /<span><i class="fas fa-verified" aria-hidden="true"><\/i> Xác thực email khi đăng ký<\/span>/);
+  assert.match(card, /<label class="xac-thuc-switch">\s*<input type="checkbox" role="switch" id="email-xac-thuc" aria-label="Xác thực email khi đăng ký" checked disabled onchange="datXacThucEmail\(this\.checked\)">\s*<span aria-hidden="true"><\/span>\s*<\/label>/);
+  assert.equal((card.match(/<input/g) || []).length, 1, 'Đúng một ô điều khiển');
+  assert.doesNotMatch(card, /<button|email-xac-thuc-note|email-xac-thuc-label|Khách tự đăng ký phải nhập mã/);
+  assert.ok(html.indexOf('id="tab-email"') < html.indexOf('id="email-xac-thuc"'), 'Công tắc nằm trong trang SMTP');
+  assert.ok(html.indexOf('id="email-xac-thuc"') < html.indexOf('id="email-state"'), 'Công tắc đứng trước dòng trạng thái SMTP');
   assert.match(read('shared/css/base.css'), /\.fa-verified\s*[{,]/);
+  assert.match(html, /admin\.css\?v=9/);
+  assert.match(read('administrator/admin.css'), /\.xac-thuc-switch input:checked \+ span \{ background: var\(--accent\); \}/);
 });
 
 test('Nạp cấu hình điền sẵn năm ô, không bao giờ đụng ô mật khẩu', async () => {
@@ -213,60 +219,78 @@ test('Nút mắt chỉ đổi kiểu ô mật khẩu; đặt lại thì xoá ch�
   assert.equal(view.el('email-mat_khau-eye').className, 'fas fa-eye');
 });
 
-test('Nút bật/tắt và dòng ghi chú nói đúng trạng thái xác thực', async () => {
-  const cases = [
-    [{ xacThucEmail: false }, /Đang tắt: khách tự đăng ký không cần mã, email họ nhập không được kiểm chứng\./, false],
-    [{ xacThucEmail: true, dangHoatDong: true }, /Đang bật\. SMTP đang gửi được\./, true],
-    [{ xacThucEmail: true, dangHoatDong: false }, /Đang bật nhưng email chưa gửi được — đăng ký khách thuê đang bị chặn\. Cấu hình SMTP bên dưới hoặc tắt xác thực\./, true],
-  ];
-  for (const [reply, note, bat] of cases) {
+test('Công tắc phản ánh trạng thái xác thực', async () => {
+  for (const [reply, bat] of [[{ xacThucEmail: false }, false], [{ xacThucEmail: true, dangHoatDong: true }, true], [{ xacThucEmail: true, dangHoatDong: false }, true]]) {
     const view = emailPage({ ...VIEW_ENV, ...reply });
     await view.ctx.loadCauHinhEmail();
-    assert.match(view.el('email-xac-thuc-note').textContent, note);
-    const chosen = view.el(bat ? 'email-xac-thuc-bat' : 'email-xac-thuc-tat');
-    const other = view.el(bat ? 'email-xac-thuc-tat' : 'email-xac-thuc-bat');
-    assert.equal(chosen.getAttribute('aria-pressed'), 'true');
-    assert.equal(chosen.className, 'btn btn-primary');
-    assert.equal(chosen.disabled, false);
-    assert.equal(other.getAttribute('aria-pressed'), 'false');
-    assert.equal(other.className, 'btn btn-outline');
+    assert.equal(view.el('email-xac-thuc').checked, bat, JSON.stringify(reply));
+    assert.equal(view.el('email-xac-thuc').disabled, false);
   }
 });
 
-test('Bật không cần xác nhận', async () => {
+test('Bật không cần xác nhận; công tắc vẽ theo bản xem server trả kèm, không nạp lại cả form', async () => {
   const view = emailPage({ ...VIEW_ENV, xacThucEmail: false });
   await view.ctx.loadCauHinhEmail();
   let asked = 0;
   view.ctx.confirmDialog = async () => { asked++; return false; };
+  view.reply({ ...VIEW_ENV, xacThucEmail: true });
   view.calls.length = 0;
   await view.ctx.datXacThucEmail(true);
   assert.equal(asked, 0, 'Bật không hỏi lại');
-  assert.equal(view.calls[0].action, 'CAU_HINH_EMAIL_XAC_THUC');
+  assert.deepEqual(view.calls.map(c => c.action), ['CAU_HINH_EMAIL_XAC_THUC'], 'Chỉ một lời gọi, không nạp lại cả form');
   assert.deepEqual({ ...view.calls[0].data }, { bat: true });
-  assert.equal(view.calls.at(-1).action, 'CAU_HINH_EMAIL_LAY', 'Đổi xong phải nạp lại');
+  assert.equal(view.el('email-xac-thuc').checked, true);
+  assert.equal(view.el('email-xac-thuc').disabled, false);
   assert.match(view.toasts.at(-1)[0], /Đã bật xác thực email/);
   assert.equal(view.toasts.at(-1)[1], 'ok');
 });
 
-test('Tắt phải xác nhận; huỷ không gửi; đồng ý gửi bat:false rồi nạp lại', async () => {
+test('Tắt phải xác nhận; huỷ thì công tắc bật lại; đồng ý gửi bat:false rồi vẽ theo bản xem server trả kèm', async () => {
   const view = emailPage(VIEW_ENV);
   await view.ctx.loadCauHinhEmail();
   view.confirm(false);
+  view.el('email-xac-thuc').checked = false; // người dùng đã gạt công tắc
   await view.ctx.datXacThucEmail(false);
   assert.equal(view.calls.filter(c => c.action === 'CAU_HINH_EMAIL_XAC_THUC').length, 0, 'Chưa xác nhận thì không gọi');
-  assert.equal(view.el('email-xac-thuc-bat').disabled, false, 'Huỷ rồi thì mở khoá lại');
+  assert.equal(view.el('email-xac-thuc').checked, true, 'Huỷ rồi thì công tắc bật lại');
+  assert.equal(view.el('email-xac-thuc').disabled, false, 'Huỷ rồi thì mở khoá lại');
 
   view.confirm(true);
   view.reply({ ...VIEW_ENV, xacThucEmail: false });
   await view.ctx.datXacThucEmail(false);
   // So sánh qua mảng thường: đối tượng do trang tạo nằm ở realm khác nên deepEqual strict không nhận.
-  assert.deepEqual(view.calls.slice(-2).map(c => [c.action, c.data.bat]), [['CAU_HINH_EMAIL_XAC_THUC', false], ['CAU_HINH_EMAIL_LAY', undefined]]);
+  assert.deepEqual(view.calls.slice(-1).map(c => [c.action, c.data.bat]), [['CAU_HINH_EMAIL_XAC_THUC', false]], 'Không nạp lại cả form');
   assert.match(view.toasts.at(-1)[0], /Đã tắt xác thực email/);
   assert.equal(view.toasts.at(-1)[1], 'ok');
-  assert.equal(view.el('email-xac-thuc-tat').getAttribute('aria-pressed'), 'true', 'Trạng thái cuối theo bản nạp lại');
+  assert.equal(view.el('email-xac-thuc').checked, false, 'Trạng thái cuối theo bản xem server trả');
 });
 
-test('Bấm Tắt hai lần khi hộp xác nhận còn mở thì chỉ gửi một yêu cầu', async () => {
+test('Bật/tắt không ghi đè những ô SMTP đang gõ dở', async () => {
+  const view = emailPage(VIEW_ENV);
+  await view.ctx.loadCauHinhEmail();
+  fill(view, { host: 'smtpmoi.example.com', mat_khau: 'mat-khau-cua-may-moi' });
+  view.reply({ ...VIEW_ENV, xacThucEmail: false });
+  view.calls.length = 0;
+  await view.ctx.datXacThucEmail(false);
+  assert.deepEqual(view.calls.map(c => c.action), ['CAU_HINH_EMAIL_XAC_THUC'], 'Chỉ đổi công tắc, không tải lại');
+  assert.equal(view.el('email-host').value, 'smtpmoi.example.com');
+  assert.equal(view.el('email-mat_khau').value, 'mat-khau-cua-may-moi');
+  assert.equal(view.el('email-port').value, '587', 'Ô không đụng vẫn giữ giá trị đã nạp');
+  assert.equal(view.el('email-xac-thuc').checked, false);
+});
+
+test('Bản xem server trả không khớp nút vừa bấm thì nạp lại toàn bộ và không dám khẳng định đang tắt', async () => {
+  for (const reply of [{}, 'x']) {
+    const view = emailPage(reply);
+    await view.ctx.loadCauHinhEmail();
+    view.calls.length = 0;
+    await view.ctx.datXacThucEmail(false);
+    assert.deepEqual(view.calls.map(c => c.action), ['CAU_HINH_EMAIL_XAC_THUC', 'CAU_HINH_EMAIL_LAY'], String(reply));
+    assert.equal(view.el('email-xac-thuc').checked, true, 'Thiếu dữ liệu thì coi là bật, không hiện đang tắt');
+  }
+});
+
+test('Bấm công tắc hai lần khi hộp xác nhận còn mở thì chỉ gửi một yêu cầu', async () => {
   const view = emailPage(VIEW_ENV);
   await view.ctx.loadCauHinhEmail();
   let answer;
@@ -274,15 +298,15 @@ test('Bấm Tắt hai lần khi hộp xác nhận còn mở thì chỉ gửi m�
   view.ctx.confirmDialog = () => { asked++; return new Promise(resolve => { answer = resolve; }); };
   const first = view.ctx.datXacThucEmail(false);
   const second = view.ctx.datXacThucEmail(false);
-  assert.equal(view.el('email-xac-thuc-bat').disabled, true, 'Đang hỏi thì khoá cả hai nút');
+  assert.equal(view.el('email-xac-thuc').disabled, true, 'Đang hỏi thì khoá công tắc');
   answer(true);
   await Promise.all([first, second]);
   assert.equal(asked, 1);
   assert.equal(view.calls.filter(c => c.action === 'CAU_HINH_EMAIL_XAC_THUC').length, 1);
-  assert.equal(view.el('email-xac-thuc-bat').disabled, false);
+  assert.equal(view.el('email-xac-thuc').disabled, false);
 });
 
-test('Khi đang gửi thì khoá cả hai nút và không gửi lần hai', async () => {
+test('Khi đang gửi thì khoá công tắc và không gửi lần hai', async () => {
   const view = emailPage(VIEW_ENV);
   await view.ctx.loadCauHinhEmail();
   let release;
@@ -295,34 +319,31 @@ test('Khi đang gửi thì khoá cả hai nút và không gửi lần hai', asyn
   const first = view.ctx.datXacThucEmail(true);
   const second = view.ctx.datXacThucEmail(true);
   assert.equal(view.calls.filter(c => c.action === 'CAU_HINH_EMAIL_XAC_THUC').length, 1, 'Đang gửi thì không gửi lần hai');
-  assert.equal(view.el('email-xac-thuc-bat').disabled, true);
-  assert.equal(view.el('email-xac-thuc-tat').disabled, true);
+  assert.equal(view.el('email-xac-thuc').disabled, true);
   release();
   await Promise.all([first, second]);
-  assert.equal(view.calls.at(-1).action, 'CAU_HINH_EMAIL_LAY');
-  assert.equal(view.el('email-xac-thuc-bat').disabled, false);
-  assert.equal(view.el('email-xac-thuc-tat').disabled, false);
+  assert.equal(view.calls.length, 1, 'Không nạp lại cả form');
+  assert.equal(view.el('email-xac-thuc').disabled, false);
 });
 
-test('Server từ chối thì báo lỗi và mở khoá lại hai nút', async () => {
+test('Server từ chối thì báo lỗi, công tắc bật lại và mở khoá', async () => {
   const view = emailPage(VIEW_ENV);
   await view.ctx.loadCauHinhEmail();
   view.ctx.window.bridge.call = async action => {
     if (action === 'CAU_HINH_EMAIL_XAC_THUC') throw new Error('Trạng thái xác thực email không hợp lệ.');
     return VIEW_ENV;
   };
+  view.el('email-xac-thuc').checked = false; // người dùng đã gạt
   await view.ctx.datXacThucEmail(false);
   assert.deepEqual(view.toasts.at(-1), ['Trạng thái xác thực email không hợp lệ.', 'err']);
-  assert.equal(view.el('email-xac-thuc-bat').disabled, false);
-  assert.equal(view.el('email-xac-thuc-tat').disabled, false);
+  assert.equal(view.el('email-xac-thuc').checked, true, 'Về trạng thái thật của server');
+  assert.equal(view.el('email-xac-thuc').disabled, false);
 });
 
-test('Không tải được cấu hình thì khoá hai nút', async () => {
+test('Không tải được cấu hình thì khoá công tắc', async () => {
   const view = emailPage(new Error('X'));
   await view.ctx.loadCauHinhEmail();
-  assert.equal(view.el('email-xac-thuc-bat').disabled, true);
-  assert.equal(view.el('email-xac-thuc-tat').disabled, true);
-  assert.equal(view.el('email-xac-thuc-note').textContent, 'Không tải được trạng thái xác thực email.');
+  assert.equal(view.el('email-xac-thuc').disabled, true);
   view.calls.length = 0;
   await view.ctx.datXacThucEmail(false);
   assert.equal(view.calls.length, 0, 'Chưa biết trạng thái thì không gửi');
@@ -337,10 +358,6 @@ test('Đặt lại xoá hết sáu ô, dòng trạng thái và về mặc địn
   for (const id of ['host', 'port', 'nguoi_dung', 'mat_khau', 'dia_chi_gui', 'ten_gui']) assert.equal(view.el('email-' + id).value, '', id);
   assert.equal(view.el('email-state-text').textContent, '');
   assert.equal(view.el('email-xoa').disabled, true);
-  assert.equal(view.el('email-xac-thuc-bat').getAttribute('aria-pressed'), 'true');
-  assert.equal(view.el('email-xac-thuc-bat').className, 'btn btn-primary');
-  assert.equal(view.el('email-xac-thuc-bat').disabled, true);
-  assert.equal(view.el('email-xac-thuc-tat').getAttribute('aria-pressed'), 'false');
-  assert.equal(view.el('email-xac-thuc-tat').className, 'btn btn-outline');
-  assert.equal(view.el('email-xac-thuc-note').textContent, '');
+  assert.equal(view.el('email-xac-thuc').checked, true, 'Về mặc định bật');
+  assert.equal(view.el('email-xac-thuc').disabled, true, 'Chưa nạp lại thì khoá');
 });

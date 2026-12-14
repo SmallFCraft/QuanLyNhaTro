@@ -50,21 +50,12 @@ function hienTrangEmail(thongDiep) {
 
 // Chỉ `xacThucEmail === false` mới là tắt: phản hồi thiếu trường hoặc lạ được coi là bật (an toàn hơn).
 function dienXacThucEmail() {
-  const bat = _emailCauHinh?.xacThucEmail !== false;
+  const congTac = document.getElementById('email-xac-thuc');
+  if (!congTac) return;
+  // Vẽ theo trạng thái của server, không theo vị trí người dùng vừa gạt: huỷ hộp xác nhận hay lỗi mạng đều về đúng chỗ.
+  congTac.checked = _emailCauHinh?.xacThucEmail !== false;
   // Chưa tải được cấu hình, hoặc đang gửi, thì không cho đổi tiếp.
-  const khoa = _xacThucDangGui || !_emailCauHinh;
-  for (const [id, chon] of [['email-xac-thuc-bat', bat], ['email-xac-thuc-tat', !bat]]) {
-    const nut = document.getElementById(id);
-    if (!nut) continue;
-    nut.setAttribute('aria-pressed', chon ? 'true' : 'false');
-    nut.className = chon ? 'btn btn-primary' : 'btn btn-outline';
-    nut.disabled = khoa;
-  }
-  const ghiChu = document.getElementById('email-xac-thuc-note');
-  if (ghiChu) ghiChu.textContent = !_emailCauHinh ? 'Không tải được trạng thái xác thực email.'
-    : !bat ? 'Đang tắt: khách tự đăng ký không cần mã, email họ nhập không được kiểm chứng.'
-    : _emailCauHinh.dangHoatDong ? 'Đang bật. SMTP đang gửi được.'
-    : 'Đang bật nhưng email chưa gửi được — đăng ký khách thuê đang bị chặn. Cấu hình SMTP bên dưới hoặc tắt xác thực.';
+  congTac.disabled = _xacThucDangGui || !_emailCauHinh;
 }
 
 function dienFormEmail() {
@@ -117,8 +108,11 @@ async function datXacThucEmail(bat) {
   dienXacThucEmail();
   try {
     if (!bat && !await confirmDialog('Tắt xác thực email? Mọi người trong mạng đều tự đăng ký được mà không cần mã, và email họ nhập không được kiểm chứng (kể cả việc tự gắn lịch đặt xem phòng). Chỉ nên dùng khi chạy thử.')) return;
-    await window.bridge.call('CAU_HINH_EMAIL_XAC_THUC', { bat });
-    await loadCauHinhEmail(); // nạp lại: trạng thái cuối theo server, không theo nút vừa bấm
+    const view = await window.bridge.call('CAU_HINH_EMAIL_XAC_THUC', { bat });
+    // Server trả kèm bản xem: chỉ vẽ lại công tắc theo nó, không ghi đè những ô SMTP đang gõ dở.
+    // Bản xem không khớp nút vừa bấm thì nạp lại toàn bộ để hình ảnh cuối vẫn theo server.
+    if (view?.xacThucEmail === bat) { _emailCauHinh = view; dienXacThucEmail(); }
+    else await loadCauHinhEmail();
     toast(bat ? 'Đã bật xác thực email. Có hiệu lực ngay.' : 'Đã tắt xác thực email. Có hiệu lực ngay.', 'ok');
   } catch (err) {
     toast(err.message, 'err');
@@ -182,13 +176,5 @@ function resetCauHinhEmail() {
   hienTrangEmail('');
   const xoa = document.getElementById('email-xoa');
   if (xoa) xoa.disabled = true;
-  const ghiChu = document.getElementById('email-xac-thuc-note');
-  if (ghiChu) ghiChu.textContent = '';
-  for (const [id, chon] of [['email-xac-thuc-bat', true], ['email-xac-thuc-tat', false]]) {
-    const nut = document.getElementById(id);
-    if (!nut) continue;
-    nut.setAttribute('aria-pressed', chon ? 'true' : 'false');
-    nut.className = chon ? 'btn btn-primary' : 'btn btn-outline';
-    nut.disabled = true;
-  }
+  dienXacThucEmail();
 }

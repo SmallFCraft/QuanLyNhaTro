@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="vi-VN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quản trị server — Quản lý nhà trọ</title><link rel="stylesheet" href="../shared/css/tokens.css?v=3"><link rel="stylesheet" href="../shared/css/base.css?v=25"><link rel="stylesheet" href="../auth/auth.css?v=8"><link rel="stylesheet" href="../chutro/chutro.css?v=20"><link rel="stylesheet" href="admin.css?v=8"><link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css"><link rel="stylesheet" href="../shared/css/tables.css?v=7"><script src="../shared/js/date-format.js?v=11" defer></script><link rel="icon" type="image/png" href="../assets/logo.png" />
+<!DOCTYPE html><html lang="vi-VN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quản trị server — Quản lý nhà trọ</title><link rel="stylesheet" href="../shared/css/tokens.css?v=3"><link rel="stylesheet" href="../shared/css/base.css?v=25"><link rel="stylesheet" href="../auth/auth.css?v=8"><link rel="stylesheet" href="../chutro/chutro.css?v=20"><link rel="stylesheet" href="admin.css?v=9"><link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css"><link rel="stylesheet" href="../shared/css/tables.css?v=7"><script src="../shared/js/date-format.js?v=11" defer></script><link rel="icon" type="image/png" href="../assets/logo.png" />
 </head><body class="glass-role-compat">
 <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div><div class="drawer-backdrop" id="drawerBackdrop"></div><section id="login-panel" class="screen-view active"><div class="login-page"><div class="login-stack"><div class="login-card-outer"><div class="login-card-inner">
 <img class="login-logo" src="../assets/logo.png" alt="Quản lý nhà trọ" width="120" height="120">
@@ -121,16 +121,11 @@
         </div>
       </div><div id="tab-email" hidden><div class="page-header"><div><h1 class="page-title">SMTP</h1><p class="page-subtitle">Máy chủ SMTP dùng để gửi mã xác minh và thư đặt lịch.</p></div></div>
         <div class="card">
-          <div class="hdr"><i class="fas fa-verified"></i> Xác thực email khi đăng ký</div>
-          <div class="calc cfg-form">
-            <div class="row">
-              <span id="email-xac-thuc-label">Khách tự đăng ký phải nhập mã gửi qua email</span>
-              <span role="group" aria-labelledby="email-xac-thuc-label">
-                <button type="button" class="btn btn-primary" id="email-xac-thuc-bat" aria-pressed="true" onclick="datXacThucEmail(true)">Bật</button>
-                <button type="button" class="btn btn-outline" id="email-xac-thuc-tat" aria-pressed="false" onclick="datXacThucEmail(false)">Tắt</button>
-              </span>
-            </div>
-            <div class="row"><span class="sub" id="email-xac-thuc-note" role="status"></span></div>
+          <div class="hdr xac-thuc-hdr"><span><i class="fas fa-verified" aria-hidden="true"></i> Xác thực email khi đăng ký</span>
+            <label class="xac-thuc-switch">
+              <input type="checkbox" role="switch" id="email-xac-thuc" aria-label="Xác thực email khi đăng ký" checked disabled onchange="datXacThucEmail(this.checked)">
+              <span aria-hidden="true"></span>
+            </label>
           </div>
         </div>
         <p class="perms-hint" id="email-state" role="status" aria-live="polite">
@@ -177,4 +172,4 @@
             </div>
           </div>
         </div>
-      </div></div><p id="notice" role="status"></p></main></div></div></section><script src="../shared/js/bridge.js"></script><script src="../shared/js/ui.js?v=13"></script><script src="../shared/js/app-shell.js?v=17"></script><script src="../shared/js/vendor/datatables-3.1.8.min.js"></script><script src="../shared/js/tables.js?v=7"></script><script src="admin.js?v=5"></script><script src="../chutro/js/nhat_ky.js?v=4"></script><script src="../chutro/js/perms.js?v=2"></script><script src="../chutro/js/cai_dat.js"></script><script src="../chutro/js/cau_hinh_email.js?v=2"></script></body></html>
+      </div></div><p id="notice" role="status"></p></main></div></div></section><script src="../shared/js/bridge.js"></script><script src="../shared/js/ui.js?v=13"></script><script src="../shared/js/app-shell.js?v=17"></script><script src="../shared/js/vendor/datatables-3.1.8.min.js"></script><script src="../shared/js/tables.js?v=7"></script><script src="admin.js?v=5"></script><script src="../chutro/js/nhat_ky.js?v=4"></script><script src="../chutro/js/perms.js?v=2"></script><script src="../chutro/js/cai_dat.js"></script><script src="../chutro/js/cau_hinh_email.js?v=3"></script></body></html>

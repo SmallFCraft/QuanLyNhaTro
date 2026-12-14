@@ -37,13 +37,16 @@ test('Late send response cannot restore challenge after email edit; duplicate se
 test('SMTP and registration failures preserve entered data; resend honors server cooldown', async () => {
   let failure = true;
   const a = auth(action => { if (failure || action === 'KHACH_THUE_DANG_KY') throw Error('Test failure'); return challenge; });
+  // Chỉ đếm lời xin mã: gửi mã thất bại thì trang hỏi lại trạng thái xác thực, lời đó không phải xin mã.
+  const xinMa = () => a.calls.filter(c => c.action === 'KHACH_THUE_GUI_MA_EMAIL').length;
   await a.ctx.doRegister();
   assert.match(a.el('registerError').textContent, /Test failure/);
   assert.equal(a.el('regMatKhau').value, 'test-only');
+  assert.deepEqual(a.calls.map(c => c.action), ['KHACH_THUE_GUI_MA_EMAIL', 'KHACH_THUE_DANG_KY_TRANG_THAI'], 'Gửi mã thất bại thì hỏi lại trạng thái; hỏi lỗi vẫn coi là bật');
   failure = false; await a.ctx.doRegister();
-  await a.ctx.sendRegistrationCode(); assert.equal(a.calls.length, 2);
-  a.advance(60000); await a.ctx.sendRegistrationCode(); assert.equal(a.calls.length, 2);
-  a.advance(30000); await a.ctx.sendRegistrationCode(); assert.equal(a.calls.length, 3);
+  await a.ctx.sendRegistrationCode(); assert.equal(xinMa(), 2);
+  a.advance(60000); await a.ctx.sendRegistrationCode(); assert.equal(xinMa(), 2);
+  a.advance(30000); await a.ctx.sendRegistrationCode(); assert.equal(xinMa(), 3);
   a.el('regMaXacMinh').value = '001234'; await a.ctx.doRegister();
   assert.equal(a.el('regMaXacMinh').value, '001234');
   assert.equal(a.el('regMatKhau').value, 'test-only');

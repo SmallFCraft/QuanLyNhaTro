@@ -19,7 +19,7 @@ public sealed class SmtpEmailSender : IEmailSender
 
     public SmtpEmailSender(SmtpOptions options) : this(() => options) { }
 
-    // Nhận provider để mỗi lần gửi lấy cấu hình hiện tại: lưu/xoá ở trang "Gửi email" có hiệu lực ngay.
+    // Nhận provider để mỗi lần gửi lấy cấu hình hiện tại: lưu/xoá ở trang "SMTP" có hiệu lực ngay.
     public SmtpEmailSender(Func<SmtpOptions> options) => _options = options;
 
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)

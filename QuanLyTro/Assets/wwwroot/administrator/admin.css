@@ -9,11 +9,19 @@
 #admin-panes .tbl td button { margin: 2px; }
 #admin-panes .cfg-form .row > label { width: 110px; flex: 0 0 auto; color: var(--text-secondary); }
 #account-error { color: var(--red-text); }
-/* Thẻ bật/tắt xác thực email: nhãn nằm trên một dòng, hai nút chữ đứng cạnh nhau. */
+/* Thẻ xác thực email: gọn một dòng — tiêu đề bên trái, công tắc bên phải. Ô chọn phủ kín nhãn để toàn bộ công tắc bấm được. */
 #tab-email > .card { margin-bottom: 12px; }
-#tab-email #email-xac-thuc-label { width: auto; }
-#tab-email [role="group"] { display: inline-flex; gap: 8px; }
-#tab-email #email-xac-thuc-note { width: auto; flex: 0 1 auto; color: var(--dim); font-size: 11.5px; }
+#tab-email .xac-thuc-hdr { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+.xac-thuc-switch { position: relative; display: inline-block; flex: none; width: 44px; height: 28px; }
+.xac-thuc-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.xac-thuc-switch input:disabled { cursor: not-allowed; }
+.xac-thuc-switch span { position: absolute; inset: 3px 2px; border-radius: 999px; background: var(--border-strong, #CBD5E1); pointer-events: none; transition: background var(--dur-fast, .15s) var(--ease-out, ease-out); }
+.xac-thuc-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface-card, #fff); box-shadow: 0 1px 2px rgb(0 0 0 / 25%); transition: transform var(--dur-fast, .15s) var(--ease-out, ease-out); }
+.xac-thuc-switch input:checked + span { background: var(--accent); }
+.xac-thuc-switch input:checked + span::after { transform: translateX(18px); }
+.xac-thuc-switch input:disabled + span { opacity: .5; }
+.xac-thuc-switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .xac-thuc-switch span, .xac-thuc-switch span::after { transition: none; } }
 #notice { margin: 0 24px; }
 #tab-nhat_ky .page-header { align-items: flex-start; flex-wrap: wrap; gap: 16px; }
 .nk-controls, .nk-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }

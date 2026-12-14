@@ -150,6 +150,75 @@ test('Bật lại giữa chừng: gửi thất bại, hỏi lại trạng thái,
   assert.equal(a.el('regLegendEmail').textContent, 'Email xác minh');
 });
 
+test('Đang bật, gửi mã thất bại, Administrator vừa tắt: hỏi lại và chuyển sang hướng không mã', async () => {
+  let bat = true;
+  const a = auth(action => {
+    if (action === STATUS) return { xacThucEmail: bat };
+    if (action === 'KHACH_THUE_GUI_MA_EMAIL') throw new Error('Không thể gửi email xác minh lúc này. Vui lòng thử lại sau.');
+    return { soLichDaGan: 0 };
+  });
+  a.ctx.switchAuthTab('register');
+  await settle();
+  await a.ctx.doRegister();
+  assert.match(a.el('registerError').textContent, /Không thể gửi email xác minh lúc này/);
+  assert.equal(a.el('btnRegister').textContent, 'Gửi mã xác minh', 'Hỏi lại lần đầu thấy vẫn bật');
+
+  bat = false;
+  await a.ctx.doRegister();
+  assert.deepEqual(actions(a), [STATUS, 'KHACH_THUE_GUI_MA_EMAIL', STATUS, 'KHACH_THUE_GUI_MA_EMAIL', STATUS]);
+  assert.equal(a.el('btnRegister').textContent, 'Đăng ký');
+  assert.equal(a.el('btnRegister').disabled, false);
+  assert.equal(a.el('regLegendEmail').textContent, 'Email');
+  assert.equal(a.el('registerError').textContent, '', 'Đã đổi hướng thì bỏ lỗi gửi mã cũ');
+  a.calls.length = 0;
+  await a.ctx.doRegister();
+  assert.deepEqual(actions(a), ['KHACH_THUE_DANG_KY']);
+  assert.equal('yeuCauId' in a.calls[0].data, false);
+  assert.equal('maXacMinh' in a.calls[0].data, false);
+});
+
+test('Gửi mã thất bại mà vẫn bật: hỏi lại nhưng giữ lỗi và hướng có mã', async () => {
+  const a = auth(action => {
+    if (action === STATUS) return { xacThucEmail: true };
+    if (action === 'KHACH_THUE_GUI_MA_EMAIL') throw new Error('Không thể gửi email xác minh lúc này. Vui lòng thử lại sau.');
+    return challenge;
+  });
+  a.ctx.switchAuthTab('register');
+  await settle();
+  await a.ctx.doRegister();
+  assert.deepEqual(actions(a), [STATUS, 'KHACH_THUE_GUI_MA_EMAIL', STATUS]);
+  assert.equal(a.el('registerError').textContent, 'Không thể gửi email xác minh lúc này. Vui lòng thử lại sau.');
+  assert.equal(a.el('btnRegister').textContent, 'Gửi mã xác minh');
+  assert.equal(a.el('btnRegister').disabled, false);
+  assert.equal(a.el('regLegendEmail').textContent, 'Email xác minh');
+});
+
+test('Xin mã đang bay thì bị tắt: bỏ mã vừa về, đăng ký không kèm mã', async () => {
+  let bat = true, release;
+  const a = auth(action => {
+    if (action === STATUS) return { xacThucEmail: bat };
+    if (action === 'KHACH_THUE_GUI_MA_EMAIL') return new Promise(resolve => { release = resolve; });
+    return { soLichDaGan: 0 };
+  });
+  a.ctx.switchAuthTab('register');
+  await settle();
+  const dangGui = a.ctx.doRegister();
+  assert.equal(a.el('registerStatus').textContent, 'Đang gửi mã xác minh…');
+  bat = false;
+  a.ctx.switchAuthTab('register');
+  await settle();
+  release(challenge);
+  await dangGui;
+  assert.equal(a.el('regVerification').hidden, true);
+  assert.equal(a.el('registerStatus').textContent, '');
+  assert.equal(a.el('btnRegister').textContent, 'Đăng ký');
+  assert.equal(a.el('btnRegister').disabled, false);
+  a.calls.length = 0;
+  await a.ctx.doRegister();
+  assert.deepEqual(actions(a), ['KHACH_THUE_DANG_KY']);
+  assert.equal('yeuCauId' in a.calls[0].data, false);
+});
+
 test('Lỗi khác khi tắt: hiện lỗi và vẫn ở hướng không mã', async () => {
   const a = auth(action => {
     if (action === STATUS) return { xacThucEmail: false };
@@ -164,7 +233,7 @@ test('Lỗi khác khi tắt: hiện lỗi và vẫn ở hướng không mã', as
   assert.equal(a.el('btnRegister').disabled, false);
 });
 
-test('Đếm ngược còn sót không khoá nút khi tắt, và mở lại tab thì hỏi lại trạng thái', async () => {
+test('Đếm ngược còn sót không khoá nút khi tắt; mở lại tab thì hỏi lại trạng thái và dọn trạng thái mã cũ', async () => {
   let bat = true;
   const a = auth(trangThai({ get xacThucEmail() { return bat; } })(challenge));
   a.ctx.switchAuthTab('register');
@@ -173,6 +242,8 @@ test('Đếm ngược còn sót không khoá nút khi tắt, và mở lại tab 
   assert.equal(a.el('btnRegister').textContent, 'Xác nhận mã và tạo tài khoản');
   a.advance(1000);
   assert.equal(a.el('btnResendCode').disabled, true, 'Đang bật thì giữ nguyên đếm ngược gửi lại mã');
+  assert.match(a.el('registerStatus').textContent, /Kiểm tra hộp thư/, 'Khi bật còn giữ dòng hướng dẫn kiểm tra hộp thư');
+  a.el('regMaXacMinh').value = '123456';
 
   bat = false;
   a.ctx.switchAuthTab('register');
@@ -180,6 +251,10 @@ test('Đếm ngược còn sót không khoá nút khi tắt, và mở lại tab 
   assert.equal(a.el('btnRegister').disabled, false);
   assert.equal(a.el('btnRegister').textContent, 'Đăng ký');
   assert.equal(a.el('regVerification').hidden, true);
+  // Tắt thì dọn luôn trạng thái mã cũ: trang trông như chưa từng có bước nhập mã.
+  assert.equal(a.el('registerStatus').textContent, '');
+  assert.equal(a.el('regMaXacMinh').value, '');
+  assert.equal(a.el('btnResendCode').disabled, false, 'Đếm ngược gửi lại mã của hướng có mã bị bỏ');
   a.calls.length = 0;
   await a.ctx.doRegister();
   assert.deepEqual(actions(a), ['KHACH_THUE_DANG_KY']);
@@ -188,5 +263,5 @@ test('Đếm ngược còn sót không khoá nút khi tắt, và mở lại tab 
 test('Trang đăng ký khai báo id cho legend email và phiên bản auth.js', () => {
   const html = readFileSync(join(root, 'auth/index.html'), 'utf8');
   assert.match(html, /<legend id="regLegendEmail">Email xác minh<\/legend>/);
-  assert.match(html, /auth\.js\?v=11/);
+  assert.match(html, /auth\.js\?v=12/);
 });
