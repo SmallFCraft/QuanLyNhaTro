@@ -50,7 +50,7 @@ test('Quản trị server có trang SMTP riêng với tệp lệnh và icon đã
   // Ô mật khẩu không nhận mật khẩu đăng nhập được trình duyệt tự điền.
   assert.match(html, /<input[^>]*id="email-mat_khau"[^>]*type="password"[^>]*autocomplete="new-password"/);
   assert.match(html, /<script src="admin\.js\?v=5"><\/script>[\s\S]*<script src="\.\.\/chutro\/js\/cau_hinh_email\.js\?v=3"><\/script>/);
-  assert.match(html, /<script src="\.\.\/chutro\/js\/perms\.js\?v=2"><\/script>/);
+  assert.match(html, /<script src="\.\.\/chutro\/js\/perms\.js\?v=3"><\/script>/);
   assert.match(html, /shared\/css\/base\.css\?v=25/);
   assert.match(css, /\.nav-btn\[data-nav-icon="mail"\]/);
   assert.match(css, /\.fa-envelope\s*[{,]/);

@@ -15,7 +15,7 @@ public sealed class LichKiemTraRepository
     public Task<List<Dictionary<string, object?>>> ListAsync(int? khuTroId) =>
         khuTroId is null
             ? _db.QueryAsync(
-                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, d.email, d.chuyen_thue_luc, d.xac_nhan_boi, l.thoi_gian,
+                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, d.email, d.chuyen_thue_luc, d.nhu_cau_thue, d.xac_nhan_boi, l.thoi_gian,
                          l.trang_thai, l.nhan_vien_id, l.ket_qua, l.ly_do_tu_choi,
                          p.so_phong, p.khu_tro_id, k.ten_khu_tro AS ten_khu,
                          nv.ho_ten AS nhan_vien_ten, nv.chuyen_mon AS nhan_vien_chuyen_mon
@@ -27,7 +27,7 @@ public sealed class LichKiemTraRepository
                   ORDER BY FIELD(l.trang_thai, 'ChoDuyet', 'DaDuyet', 'DangLam', 'HoanThanh', 'TuChoi'),
                            l.thoi_gian DESC, l.id DESC")
             : _db.QueryAsync(
-                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, d.email, d.chuyen_thue_luc, d.xac_nhan_boi, l.thoi_gian,
+                @"SELECT l.id, l.phong_id, l.dat_lich_id, l.ho_ten, l.so_dien_thoai, d.email, d.chuyen_thue_luc, d.nhu_cau_thue, d.xac_nhan_boi, l.thoi_gian,
                          l.trang_thai, l.nhan_vien_id, l.ket_qua, l.ly_do_tu_choi,
                          p.so_phong, p.khu_tro_id, k.ten_khu_tro AS ten_khu,
                          nv.ho_ten AS nhan_vien_ten, nv.chuyen_mon AS nhan_vien_chuyen_mon
@@ -74,7 +74,7 @@ public sealed class LichKiemTraRepository
     public Task<LichKiemTraTransition> RejectWithTransitionAsync(int lichKiemTraId, int? datLichId, string? lyDoTuChoi) =>
         UpdateStatusAsync(lichKiemTraId, datLichId, "TuChoi", "ChoDuyet,DaDuyet", lyDoTuChoi, null);
 
-    /// <summary>Lễ tân từ chối khách trong lúc dẫn xem hoặc sau khi ghi kết quả (DangLam/HoanThanh → TuChoi).</summary>
+    /// <summary>Bên cho thuê từ chối khách, khác với khách không có nhu cầu thuê.</summary>
     public Task<LichKiemTraTransition> RejectViewingWithTransitionAsync(int lichKiemTraId, string lyDoTuChoi) =>
         UpdateStatusAsync(lichKiemTraId, null, "TuChoi", "DangLam,HoanThanh", lyDoTuChoi, null);
 
@@ -102,12 +102,12 @@ public sealed class LichKiemTraRepository
             {
                 await using var bookingLock = conn.CreateCommand();
                 bookingLock.Transaction = tx;
-                bookingLock.CommandText = @"SELECT d.chuyen_thue_luc, h.id FROM dat_lich_xem_phong d
+                bookingLock.CommandText = @"SELECT d.chuyen_thue_luc, h.id, d.nhu_cau_thue FROM dat_lich_xem_phong d
                     LEFT JOIN hop_dong h ON h.dat_lich_id=d.id WHERE d.id=@dl FOR UPDATE";
                 bookingLock.Parameters.AddWithValue("@dl", datLichId.Value);
                 await using var reader = await bookingLock.ExecuteReaderAsync();
-                if (!await reader.ReadAsync() || !reader.IsDBNull(0) || !reader.IsDBNull(1))
-                    throw new QuanLyTro.Shared.Models.BusinessRuleException("Yêu cầu đã chuyển quản lý hoặc đã có hợp đồng, không thể từ chối.");
+                if (!await reader.ReadAsync() || !reader.IsDBNull(0) || !reader.IsDBNull(1) || !reader.IsDBNull(2))
+                    throw new QuanLyTro.Shared.Models.BusinessRuleException("Đã ghi nhận nhu cầu, chuyển quản lý hoặc lập hợp đồng. Không thể từ chối lịch.");
             }
             await using var cmd = conn.CreateCommand();
             cmd.Transaction = tx;

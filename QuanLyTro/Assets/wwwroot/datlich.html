@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="shared/css/base.css?v=24" />
   <link rel="stylesheet" href="datlich.css?v=11" />
   <script src="datlich-nav.js?v=6" defer></script>
-  <script src="shared/js/date-format.js?v=11" defer></script>
+  <script src="shared/js/date-format.js?v=12" defer></script>
   <link rel="icon" type="image/png" href="assets/logo.png" />
 </head>
 <body class="booking-document">
@@ -110,7 +110,7 @@
               <p id="bookingFeedback" class="booking-feedback" role="alert"></p>
               <button type="submit" class="booking-pill booking-submit" id="bookingSubmit">Gửi yêu cầu</button>
             </fieldset>
-            <p class="booking-limit">Tối đa 3 yêu cầu chờ duyệt mỗi ngày cho mỗi số điện thoại và 3 lịch mỗi ngày cho mỗi email.</p>
+            <p class="booking-limit">Tối đa 3 yêu cầu chờ xác nhận mỗi ngày cho mỗi số điện thoại và 3 lịch mỗi ngày cho mỗi email.</p>
           </form>
           <div id="bookingReceipt" class="booking-receipt" role="status" hidden></div>
           <button type="button" class="booking-pill booking-pill-outline booking-view-latest" id="bookingViewLatest" hidden>Xem lịch vừa đặt <span aria-hidden="true">→</span></button>
@@ -143,7 +143,7 @@
             <ol class="booking-steps" role="list">
               <li><svg class="booking-icon booking-step-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-7 9 7M5 10v10h14V10M10 20v-6h4v6" /></svg><div><h3>Chọn phòng</h3><p>Xem giá và chọn phòng còn trống.</p></div></li>
               <li><svg class="booking-icon booking-step-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="2" /><path d="M8 4v4m8-4v4M4 11h16m-11 5 2 2 4-4" /></svg><div><h3>Gửi yêu cầu</h3><p>Điền thông tin và giờ muốn đến xem.</p></div></li>
-              <li><svg class="booking-icon booking-step-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></svg><div><h3>Chờ duyệt lịch</h3><p>Lịch hẹn sẽ được xác nhận sau khi duyệt.</p></div></li>
+              <li><svg class="booking-icon booking-step-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></svg><div><h3>Chờ xác nhận lịch</h3><p>Lễ tân sẽ xác nhận giờ hẹn với bạn.</p></div></li>
             </ol>
           </section>
 
@@ -472,7 +472,7 @@
           const res = await window.QuanLyTroBridge.invoke("KHACH_THUE_DAT_LICH", { soNguoi, phongId, hoTen, soDienThoai, email, thoiGian });
           if (!res?.success) throw new Error(res?.message || "Không thể đặt lịch xem phòng.");
           feedback.dataset.tone = "success";
-          feedback.textContent = "Đã gửi yêu cầu xem phòng " + picked.soPhong + ". Lịch đang chờ duyệt.";
+          feedback.textContent = "Đã gửi yêu cầu xem phòng " + picked.soPhong + ". Lịch đang chờ xác nhận.";
           const receipt = document.getElementById("bookingReceipt");
           if (res.data?.maTraCuu) {
             latestBookingCode = res.data.maTraCuu;
@@ -518,7 +518,9 @@
             : d.trangThai === "TuChoi" ? "Lịch bị từ chối"
             : d.daXacNhan ? "Đã xác nhận tài khoản, chờ hợp đồng"
             : d.daChuyenThue ? "Chờ quản lý xác nhận CCCD"
-            : ({ ChoDuyet: "Chờ duyệt lịch", DaDuyet: "Lịch đã duyệt", DangLam: "Đang xem phòng", HoanThanh: "Đã xem phòng" }[d.trangThai] || d.trangThai);
+            : d.nhuCauThue === "KhongThue" ? "Không thuê · Đã kết thúc"
+            : d.nhuCauThue === "ChoPhanHoi" ? "Chờ phản hồi của bạn"
+            : ({ ChoDuyet: "Chờ xác nhận lịch", DaDuyet: "Lịch đã xác nhận", DangLam: "Đang xem phòng", HoanThanh: "Đã xem phòng" }[d.trangThai] || d.trangThai);
           result.dataset.tone = "success";
           result.textContent = d.soPhong + " · " + d.tenKhu + " · " + String(d.thoiGian).replace("T", " ") + " — " + stage;
         } catch (err) {

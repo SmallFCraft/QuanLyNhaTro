@@ -98,6 +98,7 @@ public static class ActionNames
     public const string DatLichTraCuu = "DAT_LICH_TRA_CUU";
     public const string DatLichNhan = "DAT_LICH_NHAN";
     public const string DatLichCuaToi = "DAT_LICH_CUA_TOI";
+    public const string DatLichNhuCau = "DAT_LICH_NHU_CAU";
     public const string DatLichChuyenThue = "DAT_LICH_CHUYEN_THUE";
     public const string DatLichXacNhan = "DAT_LICH_XAC_NHAN";
     public const string DatLichLay = "DAT_LICH_LAY";

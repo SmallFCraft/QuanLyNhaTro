@@ -156,7 +156,7 @@ public sealed class TableListService(Database db)
                     l.ho_ten AS hoTen,l.so_dien_thoai AS soDienThoai,d.email,COALESCE(d.so_nguoi,1) AS soNguoi,
                     DATE_FORMAT(l.thoi_gian,'%Y-%m-%dT%H:%i:%s') AS thoiGian,l.trang_thai AS trangThai,l.nhan_vien_id AS nhanVienId,
                     nv.ho_ten AS nhanVienTen,nv.chuyen_mon AS nhanVienChuyenMon,l.ket_qua AS ketQua,l.ly_do_tu_choi AS lyDoTuChoi,
-                    d.chuyen_thue_luc IS NOT NULL AS daChuyenThue,d.xac_nhan_boi IS NOT NULL AS daXacNhan,d.tai_khoan_id AS taiKhoanId,
+                    d.nhu_cau_thue AS nhuCauThue,d.chuyen_thue_luc IS NOT NULL AS daChuyenThue,d.xac_nhan_boi IS NOT NULL AS daXacNhan,d.tai_khoan_id AS taiKhoanId,
                     h.id AS hopDongId,h.trang_thai AS hopDongTrangThai" + (intakePrices ? @",h.tien_coc AS tienCoc,
                     dk.phien_ban AS phienBanDieuKhoan,
                     (h.tien_coc<=0 OR EXISTS(SELECT 1 FROM hop_dong_tien_coc c WHERE c.hop_dong_id=h.id AND c.so_tien>=h.tien_coc)) AS cocDaThu,
@@ -168,6 +168,7 @@ public sealed class TableListService(Database db)
                     WHERE (@site IS NULL OR p.khu_tro_id=@site) AND (@employee=0 OR l.nhan_vien_id=@who)" + (action == ActionNames.DatLichLay ? " AND d.id IS NOT NULL" : "");
                 search = ["hoTen", "soDienThoai", "soPhong", "tenKhu", "ketQua", "nhanVienTen"];
                 sort = ["hoTen", "soPhong", "tenKhu", "thoiGian", "trangThai", "nhanVienTen", "ketQua"];
+                if (action == ActionNames.LichKiemTraLay) filters["nhuCauThue"] = "nhuCauThue";
                 filters["trangThai"] = "trangThai"; order = "FIELD(trangThai,'ChoDuyet','DaDuyet','DangLam','HoanThanh','TuChoi'),thoiGian DESC,id DESC";
                 bools.UnionWith(["daChuyenThue", "daXacNhan"]);
                 if (intakePrices) bools.Add("cocDaThu");
@@ -227,10 +228,11 @@ public sealed class TableListService(Database db)
             var group = AccountService.GetString(data, "loai");
             if (group is "daThue" or "chuaThue") conditions.Add("phongId IS " + (group == "daThue" ? "NOT " : "") + "NULL");
         }
+        const string needsAction = "(trangThai='ChoDuyet' OR (trangThai='HoanThanh' AND datLichId IS NOT NULL AND daChuyenThue=0 AND daXacNhan=0 AND hopDongId IS NULL AND (nhuCauThue IS NULL OR nhuCauThue='ChoPhanHoi')))";
         if (action == ActionNames.LichKiemTraLay && data.TryGetProperty("actionable", out var actionable))
         {
             if (actionable.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new ValidationException("Bộ lọc lịch không hợp lệ.");
-            if (actionable.GetBoolean()) conditions.Add("(trangThai='ChoDuyet' OR (trangThai='HoanThanh' AND daChuyenThue=0))");
+            if (actionable.GetBoolean()) conditions.Add(needsAction);
         }
         if (action == ActionNames.HopDongLayTatCa && AccountService.GetString(data, "sapHetHan") == "true")
             conditions.Add("trangThai='HieuLuc' AND ngayKetThuc BETWEEN CURDATE() AND DATE_ADD(CURDATE(),INTERVAL 30 DAY)");
@@ -269,6 +271,7 @@ public sealed class TableListService(Database db)
                 row["email"] = null;
                 row["daChuyenThue"] = false;
                 row["daXacNhan"] = false;
+                row.Remove("nhuCauThue");
                 row.Remove("taiKhoanId"); row.Remove("hopDongId"); row.Remove("hopDongTrangThai");
             }
         object? summary = null;
@@ -281,7 +284,10 @@ public sealed class TableListService(Database db)
         if (action == ActionNames.HopDongLayTatCa)
             summary = (await db.QueryAsync("SELECT COUNT(*) AS total,COALESCE(SUM(trangThai='ChoNhanPhong'),0) AS pending,COALESCE(SUM(trangThai='HieuLuc'),0) AS active,COALESCE(SUM(trangThai='ChamDut'),0) AS closed,COALESCE(SUM(trangThai='HieuLuc' AND ngayKetThuc BETWEEN CURDATE() AND DATE_ADD(CURDATE(),INTERVAL 30 DAY)),0) AS expiring" + (manager ? "" : ",COALESCE(SUM(CASE WHEN trangThai='HieuLuc' THEN tienCoc ELSE 0 END),0) AS deposit") + source, Params(0))).Single();
         if (action is ActionNames.DatLichLay or ActionNames.LichKiemTraLay or ActionNames.LichKiemTraCuaToi)
-            summary = (await db.QueryAsync("SELECT COUNT(*) AS total,COALESCE(SUM(trangThai='ChoDuyet'),0) AS pending,COALESCE(SUM(trangThai IN ('DaDuyet','DangLam')),0) AS assigned,COALESCE(SUM(trangThai='ChoDuyet' OR (trangThai='HoanThanh' AND daChuyenThue=0)),0) AS actionable" + source, Params(0))).Single();
+            summary = (await db.QueryAsync(@"SELECT COUNT(*) AS total,COALESCE(SUM(trangThai='ChoDuyet'),0) AS pending,
+                COALESCE(SUM(trangThai IN ('DaDuyet','DangLam')),0) AS assigned,
+                COALESCE(SUM(nhuCauThue='ChoPhanHoi'),0) AS waiting,
+                COALESCE(SUM(" + needsAction + "),0) AS actionable" + source, Params(0))).Single();
         if (action == ActionNames.XuatHoSoTamTru)
             summary = new { total, registered = await db.ScalarT<int>("SELECT COUNT(*)" + source + " WHERE daDangKyTamTru=1", Params(0)) };
         return new { draw = query.Draw, recordsTotal = total, recordsFiltered = filtered, data = rows, start, summary };

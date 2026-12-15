@@ -45,8 +45,15 @@ function app(file) {
   assert.equal(contracts.run('phuLucCache.nguoiOCung.length'), 1);
   const staff = app('nhanvien/main.js'); staff.ctx.hoanTatSuCo(1);
   assert.equal(staff.modal().fields[0].maxlength, 1000);
-  const reception = app('letan/main.js'); reception.ctx.doiChieu(1);
-  assert.equal(reception.modal().fields[0].pattern, '[0-9]{12}');
+  const reception = app('letan/main.js');
+  assert.equal(typeof reception.ctx.doiChieu, 'undefined', 'Lễ tân chỉ theo dõi hồ sơ đã chuyển quản lý');
+  let handleRental, identityForm;
+  const intake = { document: { getElementById: () => ({ dataset: { role: 'QuanLy' } }),
+    addEventListener(type, fn) { if (type === 'click') handleRental = fn; } }, window: {},
+    openModal(options) { identityForm = options; }, toast(message) { throw Error(message); } };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'shared/js/rental-workflow.js'), 'utf8'), intake);
+  await handleRental({ target: { closest: () => ({ dataset: { rental: 'confirm', id: '1' } }) } });
+  assert.equal(identityForm.fields[0].pattern, '[0-9]{12}');
   const manager = fs.readFileSync(path.join(root, 'quanly/main.js'), 'utf8');
   for (const id of ['sc-submit-btn', 'scu-submit-btn', 'dx-submit-btn']) assert.match(manager, new RegExp('data-validate-submit[^>]*id="' + id + '"|id="' + id + '"[^>]*data-validate-submit'));
   assert.match(manager, /handover\.disabled\s*=\s*fields\.hidden/);

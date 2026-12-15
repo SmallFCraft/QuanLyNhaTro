@@ -287,6 +287,7 @@ public sealed class RequestRouter
                 ActionNames.DatLichNhan => await _datLich.ClaimAsync(session!, packet.Data),
                 ActionNames.DatLichCuaToi => await _datLich.MineAsync(session!),
                 ActionNames.DatLichLay => await _datLich.ListAsync(session!),
+                ActionNames.DatLichNhuCau => await _datLich.RecordInterestAsync(session!, packet.Data),
                 ActionNames.DatLichChuyenThue => await _datLich.ForwardAsync(session!, packet.Data),
                 ActionNames.DatLichXacNhan => await _datLich.ConfirmAsync(session!, packet.Data),
                 ActionNames.LichKiemTraLay => await _lichKiemTra.ListAsync(session!),
@@ -320,6 +321,9 @@ public sealed class RequestRouter
                     int? roomId = packet.Action == ActionNames.PHONG_THEM
                         ? AccountService.GetOptionalInt(result, "phongId")
                         : AccountService.GetOptionalInt(packet.Data, "phongId");
+                    if (packet.Action is ActionNames.DatLichNhuCau or ActionNames.DatLichChuyenThue)
+                        roomId = await _db.ScalarT<int?>("SELECT phong_id FROM dat_lich_xem_phong WHERE id=@id",
+                            new { id = AccountService.GetInt(packet.Data, "datLichId") });
                     if (packet.Action == ActionNames.KHACH_THUE_CAP_NHAT_LIEN_HE && session is not null)
                     {
                         var target = session.VaiTro == VaiTroNguoiDung.KhachThue ? session.TaiKhoanId : AccountService.GetInt(packet.Data, "taiKhoanId");

@@ -116,9 +116,17 @@ public class WorkflowBookingTests
         return id;
     }
 
+    private async Task AddViewingManagerAsync()
+    {
+        var manager = await User("manager", "QuanLy");
+        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@site WHERE id=@manager", new { site = _site, manager });
+        await _sessions.AddAsync(new(manager, "manager", VaiTroNguoiDung.QuanLy, _site, null, "manager"));
+    }
+
     [TestMethod]
     public async Task ReceptionApproves_StaffViews_ReceptionConfirmsIdentityBeforeHandoff()
     {
+        await AddViewingManagerAsync();
         var booked = Data(await Book("tenant"));
         var id = booked.GetProperty("datLichId").GetInt32();
         var lichId = booked.GetProperty("lichId").GetInt32();
@@ -126,7 +134,7 @@ public class WorkflowBookingTests
         Assert.IsFalse((await Call(ActionNames.LichKiemTraNhanViec, "reception", new { lichId })).Success);
         Assert.IsFalse((await Call(ActionNames.LichKiemTraNhanViec, "staff", new { lichId })).Success,
             "Nhân viên chưa được giao không thể nhận lịch.");
-        Data(await Call(ActionNames.LichKiemTraGanNv, "owner", new { lichId, nhanVienId = _staff }));
+        Data(await Call(ActionNames.LichKiemTraGanNv, "manager", new { lichId, nhanVienId = _staff }));
         Data(await Call(ActionNames.LichKiemTraNhanViec, "staff", new { lichId }));
         Assert.IsFalse((await Call(ActionNames.DatLichChuyenThue, "reception", new { datLichId = id })).Success,
             "Phải ghi nhận khách xem xong trước khi chuyển yêu cầu thuê.");
@@ -136,24 +144,23 @@ public class WorkflowBookingTests
         var otherLich = other.GetProperty("lichId").GetInt32();
         var otherBooking = other.GetProperty("datLichId").GetInt32();
         Data(await Call(ActionNames.LichKiemTraDuyet, "reception", new { lichId = otherLich }));
-        Data(await Call(ActionNames.LichKiemTraGanNv, "owner", new { lichId = otherLich, nhanVienId = _staff }));
+        Data(await Call(ActionNames.LichKiemTraGanNv, "manager", new { lichId = otherLich, nhanVienId = _staff }));
         Data(await Call(ActionNames.LichKiemTraNhanViec, "staff", new { lichId = otherLich }));
         Data(await Call(ActionNames.LichKiemTraHoanThanh, "staff", new { lichId = otherLich, ketQua = "Khách xem nhưng không đồng ý." }));
-        Assert.IsFalse((await Call(ActionNames.LichKiemTraTuChoi, "reception", new { lichId = otherLich, lyDo = "   " })).Success,
-            "Lý do từ chối không được để trống.");
-        Data(await Call(ActionNames.LichKiemTraTuChoi, "reception", new { lichId = otherLich, lyDo = "Khách từ chối phòng sau buổi xem." }));
-        Assert.AreEqual("TuChoi", await _db.ScalarT<string>("SELECT trang_thai FROM lich_kiem_tra WHERE id=@id", new { id = otherLich }));
+        Assert.IsFalse((await Call(ActionNames.LichKiemTraTuChoi, "reception", new { lichId = otherLich, lyDo = "Khách không thuê" })).Success);
+        Data(await Call("DAT_LICH_NHU_CAU", "reception", new { datLichId = otherBooking, nhuCauThue = "KhongThue" }));
+        Assert.AreEqual("HoanThanh", await _db.ScalarT<string>("SELECT trang_thai FROM lich_kiem_tra WHERE id=@id", new { id = otherLich }));
         Assert.IsFalse((await Call(ActionNames.DatLichChuyenThue, "reception", new { datLichId = otherBooking })).Success);
 
         Data(await Call(ActionNames.LichKiemTraHoanThanh, "staff", new { lichId, ketQua = "Khách đã xem xong." }));
-        var before = Data(await Call(ActionNames.LichKiemTraLay, "reception", new { }))[0];
+        var before = Data(await Call(ActionNames.LichKiemTraLay, "reception", new { })).EnumerateArray().Single(row => row.GetProperty("datLichId").GetInt32() == id);
         Assert.AreEqual(id, before.GetProperty("datLichId").GetInt32());
         Assert.IsFalse(before.GetProperty("daChuyenThue").GetBoolean());
         Assert.IsFalse((await Call(ActionNames.DatLichXacNhan, "reception", new { datLichId = id, cccd = "100000000011" })).Success,
             "Phải chuyển yêu cầu thuê trước khi đối chiếu CCCD.");
         Data(await Call(ActionNames.DatLichChuyenThue, "reception", new { datLichId = id }));
         Data(await Call(ActionNames.DatLichXacNhan, "reception", new { datLichId = id, cccd = "100000000011" }));
-        Assert.IsTrue(Data(await Call(ActionNames.LichKiemTraLay, "reception", new { }))[0].GetProperty("daChuyenThue").GetBoolean());
+        Assert.IsTrue(Data(await Call(ActionNames.LichKiemTraLay, "reception", new { })).EnumerateArray().Single(row => row.GetProperty("datLichId").GetInt32() == id).GetProperty("daChuyenThue").GetBoolean());
         Assert.IsFalse((await Call(ActionNames.DatLichChuyenThue, "reception", new { datLichId = id })).Success);
         Assert.IsFalse((await Call(ActionNames.DatLichChuyenThue, "staff", new { datLichId = id })).Success);
         Assert.IsFalse((await Call(ActionNames.HopDongTao, "staff", new { })).Success);
@@ -442,6 +449,75 @@ public class WorkflowBookingTests
         var indexes = await _db.QueryAsync(@"SELECT INDEX_NAME, NON_UNIQUE FROM information_schema.statistics
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='hop_dong' AND COLUMN_NAME='dat_lich_id'");
         Assert.IsTrue(indexes.Any(i => Convert.ToInt32(i["NON_UNIQUE"]) == 0), "Mỗi lịch chỉ được liên kết một hợp đồng.");
+    }
+
+    [DataTestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public async Task ViewingDecision_PreservesVisitAndLocksFinalChoice(bool wait, bool rent)
+    {
+        var booked = Data(await Book("tenant"));
+        var datLichId = booked.GetProperty("datLichId").GetInt32();
+        var lichId = booked.GetProperty("lichId").GetInt32();
+        var maTraCuu = booked.GetProperty("maTraCuu").GetString();
+        await AddViewingManagerAsync();
+        Task<ResponsePacket> Decision(string nhuCauThue, string actor = "reception") =>
+            Call("DAT_LICH_NHU_CAU", actor, new { datLichId, nhuCauThue });
+        Task<ResponsePacket> Forward(string actor) => Call(ActionNames.DatLichChuyenThue, actor, new { datLichId });
+        async Task<JsonElement> Queue() => Data(await Call(ActionNames.LichKiemTraLay, "reception", new { table = true, draw = 1, start = 0, length = 25, actionable = true }));
+        async Task CheckStatus(string? expected, bool moved)
+        {
+            var receipt = Data(await Call("DAT_LICH_TRA_CUU", null, new { maTraCuu }));
+            var mine = Data(await Call("DAT_LICH_CUA_TOI", "tenant", new { }))[0];
+            var reception = Data(await Call(ActionNames.LichKiemTraLay, "reception", new { }))[0];
+            var intake = Data(await Call(ActionNames.DatLichLay, "manager", new { table = true, draw = 1, start = 0, length = 25 }));
+            foreach (var row in new[] { receipt, mine, reception, intake.GetProperty("data")[0] })
+            {
+                Assert.AreEqual("HoanThanh", row.GetProperty("trangThai").GetString());
+                Assert.AreEqual(expected, row.TryGetProperty("nhuCauThue", out var value) ? value.GetString() : null);
+                Assert.AreEqual(moved, row.GetProperty("daChuyenThue").GetBoolean());
+            }
+            Assert.IsFalse(receipt.TryGetProperty("ketQua", out _));
+            Assert.AreEqual("Đã dẫn xem", reception.GetProperty("ketQua").GetString());
+        }
+
+        Assert.IsFalse((await Decision("KhongThue")).Success);
+        Data(await Call(ActionNames.LichKiemTraDuyet, "reception", new { lichId }));
+        Data(await Call(ActionNames.LichKiemTraGanNv, "manager", new { lichId, nhanVienId = _staff }));
+        Data(await Call(ActionNames.LichKiemTraNhanViec, "staff", new { lichId }));
+        Assert.IsFalse((await Decision("ChoPhanHoi")).Success);
+        Data(await Call(ActionNames.LichKiemTraHoanThanh, "staff", new { lichId, ketQua = "Đã dẫn xem" }));
+        Assert.IsFalse((await Decision("DongYThue")).Success, "Đồng ý thuê phải đi qua thao tác chuyển hồ sơ.");
+        Assert.IsFalse((await Decision("KhongThue", "staff")).Success);
+        Assert.IsFalse((await Decision("KhongThue", "tenant")).Success);
+        Assert.AreEqual(1, (await Queue()).GetProperty("recordsFiltered").GetInt32());
+        if (wait)
+        {
+            Data(await Decision("ChoPhanHoi"));
+            await CheckStatus("ChoPhanHoi", false);
+            var queue = await Queue();
+            Assert.AreEqual(1, queue.GetProperty("summary").GetProperty("waiting").GetInt32());
+            Assert.AreEqual(1, queue.GetProperty("recordsFiltered").GetInt32());
+            var pending = Data(await Call(ActionNames.LichKiemTraLay, "reception", new { table = true, draw = 1, start = 0, length = 25, nhuCauThue = "ChoPhanHoi" }));
+            Assert.AreEqual(1, pending.GetProperty("recordsFiltered").GetInt32());
+        }
+        if (rent) Data(await Forward("reception"));
+        else Data(await Decision("KhongThue"));
+        Assert.IsFalse((await Decision("ChoPhanHoi")).Success);
+        Assert.IsFalse((await Decision("KhongThue")).Success);
+        Assert.IsFalse((await Forward("manager")).Success);
+        Assert.IsFalse((await Forward("reception")).Success);
+        Assert.IsFalse((await Call(ActionNames.LichKiemTraTuChoi, "reception", new { lichId, lyDo = "Hủy lịch" })).Success);
+        await new SchemaInitializer(_db).InitializeAsync();
+        await CheckStatus(rent ? null : "KhongThue", rent);
+        var final = await Queue();
+        Assert.AreEqual(0, final.GetProperty("recordsFiltered").GetInt32());
+        Assert.AreEqual(0, final.GetProperty("summary").GetProperty("actionable").GetInt32());
+        Assert.AreEqual(0, final.GetProperty("summary").GetProperty("waiting").GetInt32());
+        var waiting = Data(await Call(ActionNames.LichKiemTraLay, "reception", new { table = true, draw = 1, start = 0, length = 25, nhuCauThue = "ChoPhanHoi" }));
+        Assert.AreEqual(0, waiting.GetProperty("recordsFiltered").GetInt32());
     }
 
     [TestMethod]

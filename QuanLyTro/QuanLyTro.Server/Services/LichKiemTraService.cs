@@ -66,6 +66,8 @@ public sealed class LichKiemTraService
         RequireRoomScope(session, row);
 
         var trangThai = (string)row["trang_thai"]!;
+        if (session.VaiTro == VaiTroNguoiDung.LeTan && trangThai is "DangLam" or "HoanThanh")
+            throw new BusinessRuleException("Không thể từ chối lịch đã bắt đầu. Hãy ghi nhận nhu cầu sau buổi xem.");
         if (trangThai is "DangLam" or "HoanThanh")
         {
             // Từ chối khách trong/sau buổi xem: chỉ khi chưa chuyển quản lý và chưa lập hợp đồng.
@@ -240,6 +242,7 @@ public sealed class LichKiemTraService
         id = Convert.ToInt32(r["id"]),
         phongId = Convert.ToInt32(r["phong_id"]),
         datLichId = r["dat_lich_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["dat_lich_id"]),
+        nhuCauThue = withEmail && r.TryGetValue("nhu_cau_thue", out var choice) ? choice : null,
         daChuyenThue = withEmail && r.TryGetValue("chuyen_thue_luc", out var chuyenThue) && chuyenThue is not (null or DBNull),
         daXacNhan = withEmail && r.TryGetValue("xac_nhan_boi", out var confirmed) && confirmed is not (null or DBNull),
         soPhong = (string)r["so_phong"]!,

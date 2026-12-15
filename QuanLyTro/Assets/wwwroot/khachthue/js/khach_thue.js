@@ -93,7 +93,7 @@ async function loadTenantOnboarding() {
     finally { button.disabled = false; }
   });
   const bookings = await window.bridge.call('DAT_LICH_CUA_TOI', {});
-  const state = { ChoDuyet: 'Chờ duyệt lịch', DaDuyet: 'Lịch đã duyệt', DangLam: 'Đang xem phòng', HoanThanh: 'Đã xem phòng', TuChoi: 'Lịch bị từ chối' };
+  const state = { ChoDuyet: 'Chờ xác nhận lịch', DaDuyet: 'Lịch đã xác nhận', DangLam: 'Đang xem phòng', HoanThanh: 'Đã xem phòng', TuChoi: 'Lịch bị từ chối' };
   document.getElementById('tenant-bookings').innerHTML = bookings.length ? '<ul>' + bookings.map(row => {
     const status = row.hopDongTrangThai === 'HieuLuc' ? 'Đã nhận phòng'
       : row.hopDongTrangThai === 'ChoNhanPhong' ? 'Hợp đồng chờ nhận phòng'
@@ -101,6 +101,8 @@ async function loadTenantOnboarding() {
       : row.trangThai === 'TuChoi' ? state.TuChoi
       : row.daXacNhan ? 'Đã xác nhận tài khoản, chờ hợp đồng'
       : row.daChuyenThue ? 'Chờ quản lý xác nhận CCCD'
+      : row.nhuCauThue === 'KhongThue' ? 'Không thuê · Đã kết thúc'
+      : row.nhuCauThue === 'ChoPhanHoi' ? 'Chờ phản hồi của bạn'
       : state[row.trangThai] || row.trangThai;
     return `<li class="tenant-booking-row"><div><strong>Phòng ${esc(row.soPhong)}</strong><p>${esc(fmtDate(row.thoiGian))} · ${esc(row.soNguoi ?? 1)} người dự kiến</p></div><span class="tag">${esc(status)}</span></li>`;
   }).join('') + '</ul>' : (pending

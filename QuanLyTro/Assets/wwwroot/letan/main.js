@@ -1,14 +1,18 @@
 
 function setRoleKpi(id, value) { const el = document.getElementById(id); if (el) el.textContent = String(value); }
-// Lễ tân duyệt lịch, theo dõi kết quả và chuyển yêu cầu thuê.
+// Chỉ giữ trang hiện tại để đối chiếu khách và phòng khi mở hộp thoại.
+let _lichTrang = [];
 let _lichLoc = 'can';
 
 const LICH_TAG = {
-  ChoDuyet:  ['Chờ duyệt', 'pill-amber'],
-  DaDuyet:   ['Đã duyệt', 'pill-green'],
+  ChoDuyet:  ['Chờ xác nhận', 'pill-amber'],
+  DaDuyet:   ['Đã xác nhận', 'pill-green'],
   TuChoi:    ['Đã từ chối', 'pill-red'],
   DangLam:   ['Đang xem phòng', 'pill-green'],
-  HoanThanh: ['Đã xem phòng', 'pill-gray']
+  HoanThanh: ['Đã xem phòng', 'pill-gray'],
+  ChoPhanHoi: ['Chờ phản hồi', 'pill-amber'],
+  KhongThue: ['Khách không thuê', 'pill-gray'],
+  DaChuyen: ['Đã chuyển quản lý', 'pill-green']
 };
 
 let _activeTab = 'schedule';
@@ -19,7 +23,7 @@ function loadLeTanTab(key) {
   document.getElementById('pane-incidents').hidden = key !== 'incidents';
   document.getElementById('pane-billing').hidden = key !== 'billing';
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
-  if (key === 'schedule') { document.getElementById('ptitle').textContent = 'Lịch kiểm tra phòng'; return napLich(); }
+  if (key === 'schedule') return napLich();
   else if (key === 'incidents') return napSuCo();
   else if (key === 'billing') return loadInvoices();
 }
@@ -31,19 +35,24 @@ async function napLich() {
   const existing = window.AppTables.get(body);
   if (existing) return existing.refresh(true);
   el.innerHTML = `<div class="table-wrap"><table class="data-table lich-table" aria-labelledby="ptitle">
-    <thead><tr>${['Phòng', 'Khách', 'Thời gian', 'Trạng thái', 'Phụ trách', 'Thao tác'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`;
+    <thead><tr>${['Phòng', 'Khách', 'Thời gian', 'Trạng thái', 'Thao tác'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`;
   body = el.querySelector('tbody');
   window.AppTables.rows(body, {
     action: 'LICH_KIEM_TRA_LAY', topics: ['tasks', 'bookings', 'permissions'],
-    keys: ['soPhong', 'hoTen', 'thoiGian', 'trangThai', 'nhanVienTen', ''], row: lichRow,
-    filters: () => ({ actionable: _lichLoc === 'can', trangThai: ['can', 'tong'].includes(_lichLoc) ? '' : _lichLoc }),
+    keys: ['soPhong', 'hoTen', 'thoiGian', 'trangThai', ''], row: lichRow,
+    filters: () => ['ChoPhanHoi', 'KhongThue'].includes(_lichLoc)
+      ? { actionable: false, trangThai: 'HoanThanh', nhuCauThue: _lichLoc }
+      : { actionable: _lichLoc === 'can', trangThai: ['can', 'tong'].includes(_lichLoc) ? '' : _lichLoc },
     onData: result => {
+      _lichTrang = result.data || [];
+      setRoleKpi('waitingCount', result.summary?.waiting ?? '—');
       setRoleKpi('cnt-lich', result.summary?.actionable ?? '—');
       setRoleKpi('roleKpiPrimary', result.summary?.pending ?? '—');
       setRoleKpi('roleKpiAssigned', result.summary?.assigned ?? '—');
     },
     onError: () => {
-      ['cnt-lich', 'roleKpiPrimary', 'roleKpiAssigned'].forEach(id => setRoleKpi(id, '—'));
+      _lichTrang = [];
+      ['cnt-lich', 'roleKpiPrimary', 'roleKpiAssigned', 'waitingCount'].forEach(id => setRoleKpi(id, '—'));
       body.querySelectorAll('button').forEach(button => { button.disabled = true; });
     }
   });
@@ -55,34 +64,25 @@ function lichRow(l) {
   const time = l.thoiGian ? new Date(l.thoiGian) : new Date(NaN);
   const pad = n => String(n).padStart(2, '0');
   const when = isNaN(time) ? '\u2014' : `<time datetime="${time.toISOString()}" title="${time.getFullYear()}">${pad(time.getDate())}/${pad(time.getMonth() + 1)} · ${pad(time.getHours())}:${pad(time.getMinutes())}</time>`;
-  const [label, tag] = l.trangThai === 'HoanThanh' && l.daChuyenThue
-    ? ['Đã chuyển quản lý', 'pill-green'] : LICH_TAG[l.trangThai] || ['Chưa rõ', 'pill-gray'];
+  const viewed = l.trangThai === 'HoanThanh';
+  const stage = viewed ? (l.daChuyenThue ? 'DaChuyen' : l.nhuCauThue || 'HoanThanh') : l.trangThai;
+  const [label, tag] = LICH_TAG[stage] || ['Chưa rõ', 'pill-gray'];
   const lyDo = l.trangThai === 'TuChoi' ? l.lyDoTuChoi : '';
-  const ketQua = l.trangThai === 'HoanThanh' && !l.daChuyenThue ? l.ketQua : '';
-  const primary = (handler, copy) => `<button type="button" class="btn btn-primary btn-sm" onclick="${handler}">${copy}</button>`;
-  let action = '', reject = '';
+  const ketQua = viewed ? l.ketQua : '';
+  let action = '';
   if (l.trangThai === 'ChoDuyet') {
-    action = primary(`duyetLich(${id})`, 'Duyệt');
-    reject = 'Từ chối';
-  } else if (l.trangThai === 'DaDuyet') {
-    reject = 'Từ chối lịch';
-
-  } else if (l.trangThai === 'HoanThanh') {
-    if (!l.daChuyenThue) {
-      if (bookingId > 0) action = primary(`chuyenThue(${bookingId})`, 'Chuyển quản lý');
-      reject = 'Từ chối khách';
-    } else if (!l.daXacNhan && bookingId > 0) {
-      action = primary(`doiChieu(${bookingId})`, 'Đối chiếu CCCD');
-    }
+    action = `<button type="button" class="btn btn-primary btn-sm" onclick="duyetLich(${id})">Xác nhận lịch</button>` +
+      `<button type="button" class="btn btn-reject btn-sm" onclick="tuChoiLich(${id})">Từ chối lịch</button>`;
+  } else if (viewed && bookingId > 0 && !l.daXacNhan && !l.hopDongId && ['HoanThanh', 'ChoPhanHoi'].includes(stage)) {
+    const text = stage === 'ChoPhanHoi' ? 'Cập nhật nhu cầu' : 'Ghi nhận nhu cầu';
+    action = `<button type="button" class="btn btn-primary btn-sm" onclick="ghiNhanNhuCau(${bookingId})">${text}</button>`;
   }
-  const rejectButton = reject ? `<button type="button" class="btn btn-reject btn-sm" onclick="tuChoiLich(${id})">${reject}</button>` : '';
   return `<tr>
     <td data-label="Phòng"><div><strong>${esc(l.soPhong || '\u2014')}</strong><small>${esc(l.tenKhu)}</small></div></td>
     <td data-label="Khách"><div><strong>${esc(l.hoTen || '\u2014')}</strong>${l.soDienThoai ? `<small class="tabular">${esc(l.soDienThoai)}</small>` : ''}${l.email ? `<small>${esc(l.email)}</small>` : ''}${lyDo ? `<small class="lich-note">Lý do từ chối: ${esc(lyDo)}</small>` : ''}${ketQua ? `<small class="lich-note">Kết quả: ${esc(ketQua)}</small>` : ''}</div></td>
     <td data-label="Thời gian"><span class="tabular">${when}</span></td>
     <td data-label="Trạng thái"><span class="pill ${tag}">${label}</span></td>
-    <td data-label="Phụ trách"><div>${l.nhanVienTen ? esc(l.nhanVienTen) : l.trangThai === 'DaDuyet' ? 'Chờ quản lý phân công' : '—'}</div></td>
-    <td data-label="Thao tác"><div class="lich-actions">${action || rejectButton ? action + rejectButton : '\u2014'}</div></td>
+    <td data-label="Thao tác"><div class="lich-actions">${action || '—'}</div></td>
   </tr>`;
 }
 
@@ -95,7 +95,7 @@ function locLich(filter) {
 async function duyetLich(id) {
   try {
     await window.bridge.call('LICH_KIEM_TRA_DUYET', { lichId: id });
-    toast('Đã duyệt lịch và chuyển quản lý phân công.', 'ok');
+    toast('Đã xác nhận lịch. Quản lý sẽ phân công người dẫn xem.', 'ok');
     await napLich();
   } catch (err) { toast(err.message, 'err'); }
 }
@@ -116,29 +116,34 @@ async function tuChoiLich(id) {
   });
 }
 
-function doiChieu(datLichId) {
+function ghiNhanNhuCau(datLichId) {
+  const row = _lichTrang.find(l => Number(l.datLichId) === datLichId);
+  if (!row || row.trangThai !== 'HoanThanh' || row.daChuyenThue || row.nhuCauThue === 'KhongThue')
+    return toast('Lịch đã thay đổi. Vui lòng tải lại.', 'err');
+  const waiting = row.nhuCauThue === 'ChoPhanHoi';
+  const options = [
+    { value: '', label: 'Chọn quyết định của khách' },
+    { value: 'DongYThue', label: 'Đồng ý thuê — chuyển quản lý' },
+    ...waiting ? [] : [{ value: 'ChoPhanHoi', label: 'Chờ phản hồi — cập nhật sau' }],
+    { value: 'KhongThue', label: 'Khách không thuê — kết thúc lịch' }
+  ];
   openModal({
-    title: 'Đối chiếu CCCD / tài khoản',
-    description: 'Đối chiếu CCCD trực tiếp với người thuê và tài khoản đã đăng ký; không ghép theo số điện thoại.',
-    fields: [{ name: 'cccd', label: 'CCCD (12 chữ số)', required: true, minlength: 12, maxlength: 12, pattern: '[0-9]{12}', title: 'CCCD phải gồm đúng 12 chữ số.' }],
-    onSubmit: async v => {
-      const cccd = v.cccd?.trim();
-      if (!/^\d{12}$/.test(cccd || '')) throw new Error('CCCD phải đủ 12 chữ số.');
-      await window.bridge.call('DAT_LICH_XAC_NHAN', { datLichId, cccd });
-      toast('Đã xác nhận danh tính người thuê.', 'ok');
+    title: waiting ? 'Cập nhật nhu cầu thuê' : 'Ghi nhận nhu cầu thuê',
+    description: [row.hoTen, row.soPhong && `Phòng ${row.soPhong}`, row.tenKhu].filter(Boolean).join(' · '),
+    fields: [{ name: 'nhuCauThue', label: 'Sau khi xem phòng, khách quyết định thế nào?', type: 'select', required: true, options }],
+    submitLabel: 'Xác nhận lựa chọn',
+    onSubmit: async ({ nhuCauThue }) => {
+      if (!nhuCauThue || !options.some(o => o.value === nhuCauThue)) throw new Error('Vui lòng chọn quyết định của khách.');
+      if (nhuCauThue === 'DongYThue') {
+        await window.bridge.call('DAT_LICH_CHUYEN_THUE', { datLichId });
+        toast('Đã chuyển yêu cầu thuê cho quản lý.', 'ok');
+      } else {
+        await window.bridge.call('DAT_LICH_NHU_CAU', { datLichId, nhuCauThue });
+        toast(nhuCauThue === 'ChoPhanHoi' ? 'Đang chờ khách phản hồi.' : 'Đã kết thúc lịch. Khách không thuê.', 'ok');
+      }
       await napLich();
     }
   });
-}
-
-/** Chuyển yêu cầu thuê cho quản lý sau khi nhân viên ghi nhận khách xem phòng xong. */
-async function chuyenThue(datLichId) {
-  if (!await confirmDialog('Khách đã xem phòng xong và đồng ý thuê phòng này?', 'Chuyển yêu cầu thuê cho quản lý')) return;
-  try {
-    await window.bridge.call('DAT_LICH_CHUYEN_THUE', { datLichId });
-    toast('Đã chuyển yêu cầu cho quản lý.', 'ok');
-    await napLich();
-  } catch (err) { toast(err.message, 'err'); }
 }
 
 async function napSuCo() {

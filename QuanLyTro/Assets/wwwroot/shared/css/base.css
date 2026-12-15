@@ -1104,8 +1104,9 @@
 #ltab-lich .lich-table small { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
 #ltab-lich .lich-table .lich-note { margin-top: 2px; padding-left: 8px; border-left: 2px solid var(--border-strong); color: var(--text); }
 #ltab-lich .lich-table time { white-space: nowrap; }
-#ltab-lich .lich-table td[data-label="Trạng thái"], #ltab-lich .lich-table td[data-label="Thao tác"], #ltab-lich .lich-table td[data-label="Phụ trách"] > div { white-space: nowrap; }
-#ltab-lich .lich-table .lich-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+#ltab-lich .lich-table td[data-label="Trạng thái"], #ltab-lich .lich-table td[data-label="Thao tác"] { white-space: nowrap; }
+#ltab-lich .lich-table .lich-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#ltab-lich .lich-actions .btn { min-height: 40px; padding-inline: 12px; }
 #ltab-lich .lich-assignment { display: block; margin-top: 4px; padding: 1px 0; font-size: 12px; color: var(--text-secondary); background: none; border: 0; box-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
 #ltab-lich .lich-assignment:hover { color: var(--ink); }
 #ltab-lich .lich-more { position: relative; }
@@ -1124,11 +1125,10 @@
   #ltab-lich .lich-table td[data-label="Phòng"] { grid-row: 1; grid-column: 1; font-size: 15px; }
   #ltab-lich .lich-table td[data-label="Thời gian"] { grid-row: 1; grid-column: 2; text-align: right; }
   #ltab-lich .lich-table td[data-label="Khách"] { grid-column: 1 / -1; }
-  #ltab-lich .lich-table td[data-label="Trạng thái"], #ltab-lich .lich-table td[data-label="Phụ trách"] { grid-column: 1 / -1; }
-  #ltab-lich .lich-table td[data-label="Phụ trách"] > div { white-space: normal; }
+  #ltab-lich .lich-table td[data-label="Trạng thái"] { grid-column: 1 / -1; }
   #ltab-lich .lich-table td[data-label="Thao tác"] { grid-column: 1 / -1; padding-top: 6px; border-top: 1px solid var(--border); }
-  #ltab-lich .lich-table td[data-label="Phụ trách"]:has(> div:empty), #ltab-lich .lich-table td[data-label="Thời gian"]:empty { display: none; }
-  #ltab-lich .lich-actions .btn-primary { flex: 1; min-width: 0; justify-content: center; }
+  #ltab-lich .lich-table td[data-label="Thời gian"]:empty { display: none; }
+  #ltab-lich .lich-actions .btn { flex: 1 0 auto; justify-content: center; }
   #ltab-lich .lich-actions .lich-more { flex: none; }
 }
 @media (max-width: 720px) {

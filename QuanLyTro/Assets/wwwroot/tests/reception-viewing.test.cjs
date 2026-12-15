@@ -28,7 +28,8 @@ test('Lễ tân chỉ duyệt và theo dõi, không phân công hay thực hiệ
   await ctx.locLich('tong');
   const html = elements['ltab-lich'].innerHTML;
   assert.doesNotMatch(html, /onclick="(?:nhanViec|hoanThanhViec|doiNhanVien)\(/);
-  assert.match(html, /Chờ quản lý phân công/);
+  assert.match(html, /Đã xác nhận/);
+  assert.doesNotMatch(html, /Phụ trách|tuChoiLich|<button/);
   assert.equal(calls.some(c => c.action === 'LICH_KIEM_TRA_NHAN_VIEN'), false);
   assert.equal(typeof ctx.doiNhanVien, 'undefined');
   assert.equal(typeof ctx.nhanViec, 'undefined');
@@ -49,31 +50,49 @@ test('Bộ lọc mặc định không lẫn lịch đã duyệt, bị từ chố
   assert.match(html(), /duyetLich\(1\)/);
   assert.match(html(), /10\/12 · 09:05(?!:)/);
   assert.doesNotMatch(html(), /hoanThanhViec\(3\)/);
-  assert.match(html(), /chuyenThue\(40\)/);
+  assert.match(html(), /ghiNhanNhuCau\(40\)/);
   assert.match(html(), /Đã gặp khách/);
   assert.doesNotMatch(html(), /nhanViec\(2\)|Khách đổi giờ|doiChieu\(60\)/);
   await ctx.locLich('DaDuyet');
-  assert.match(html(), /Chờ quản lý phân công/);
+  assert.match(html(), /Đã xác nhận/);
   assert.doesNotMatch(html(), /duyetLich\(1\)|hoanThanhViec\(3\)/);
   await ctx.locLich('tong');
   assert.match(html(), /Khách đổi giờ/);
   assert.match(html(), /Đã chuyển quản lý/);
-  assert.match(html(), /doiChieu\(60\)/);
+  assert.doesNotMatch(html(), /doiChieu\(60\)/);
   assert.doesNotMatch(html(), /(?:duyetLich|tuChoiLich)\(5\)/);
 });
 
-test('Các thao tác lịch hiện trực tiếp, không giấu nút từ chối trong menu', () => {
+test('Chỉ lịch mới được xác nhận hay từ chối; lịch đã xem chờ quyết định riêng', () => {
   const { ctx } = reception([]);
-  for (const trangThai of ['ChoDuyet', 'DaDuyet', 'HoanThanh']) {
-    const row = ctx.lichRow({ id: 7, datLichId: 70, trangThai });
-    assert.doesNotMatch(row, /<details|<summary|moNhanh\(/);
-    assert.match(row, /onclick="tuChoiLich\(7\)"/);
-    if (trangThai === 'ChoDuyet') assert.match(row, /duyetLich\(7\)/);
-    if (trangThai === 'HoanThanh') assert.match(row, /chuyenThue\(70\)/);
+  const row = (trangThai, nhuCauThue) => ctx.lichRow({ id: 7, datLichId: 70, trangThai, nhuCauThue });
+  assert.match(row('ChoDuyet'), /Xác nhận lịch.*Từ chối lịch/);
+  assert.doesNotMatch(row('DaDuyet') + row('DangLam'), /<button/);
+  assert.match(row('HoanThanh'), /Ghi nhận nhu cầu/);
+  assert.match(row('HoanThanh', 'ChoPhanHoi'), /Chờ phản hồi[\s\S]*Cập nhật nhu cầu/);
+  assert.match(row('HoanThanh', 'KhongThue'), /Khách không thuê/);
+  assert.doesNotMatch(row('HoanThanh', 'KhongThue'), /<button|Từ chối/);
+});
+
+test('Chờ phản hồi và không thuê không được gửi như từ chối hay chuyển thuê', async () => {
+  for (const choice of ['ChoPhanHoi', 'KhongThue']) {
+    const app = reception([{ id: 7, datLichId: 70, trangThai: 'HoanThanh', soPhong: '205', hoTen: 'Khách A' }]);
+    await app.ctx.napLich();
+    app.ctx.ghiNhanNhuCau(70);
+    const form = app.modal();
+    assert.match(form.description, /205/);
+    assert.equal(form.fields[0].required, true);
+    assert.equal(form.fields[0].options[0].value, '');
+    await assert.rejects(form.onSubmit({ nhuCauThue: '' }), /chọn/i);
+    await form.onSubmit({ nhuCauThue: choice });
+    const writes = app.calls.filter(c => c.action !== 'LICH_KIEM_TRA_LAY');
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].action, 'DAT_LICH_NHU_CAU');
+    assert.deepEqual({ ...writes[0].data }, { datLichId: 70, nhuCauThue: choice });
   }
 });
 
-test('Từ chối sau xem bắt buộc lý do, cắt khoảng trắng và không gửi yêu cầu rỗng', async () => {
+test('Từ chối lịch mới bắt buộc lý do, cắt khoảng trắng và không gửi yêu cầu rỗng', async () => {
   const app = reception([]);
   await app.ctx.tuChoiLich(2);
   const form = app.modal();

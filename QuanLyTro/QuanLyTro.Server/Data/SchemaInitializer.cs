@@ -396,6 +396,7 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;" );
             ("dat_lich_xem_phong", "tai_khoan_id", "INT NULL"),
             ("dat_lich_xem_phong", "ma_tra_cuu_hash", "CHAR(64) NULL"),
             ("dat_lich_xem_phong", "chuyen_thue_luc", "DATETIME NULL"),
+            ("dat_lich_xem_phong", "nhu_cau_thue", "ENUM('ChoPhanHoi','KhongThue') NULL"),
             ("dat_lich_xem_phong", "xac_nhan_boi", "INT NULL"),
             ("hop_dong", "dat_lich_id", "INT NULL UNIQUE"),
             ("dat_lich_xem_phong", "so_nguoi", "INT NOT NULL DEFAULT 1"),

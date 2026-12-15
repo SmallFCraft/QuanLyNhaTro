@@ -6,10 +6,10 @@
 
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
   <link rel="stylesheet" href="../shared/css/base.css?v=24" />
-  <link rel="stylesheet" href="../chutro/chutro.css?v=24" />
+  <link rel="stylesheet" href="../chutro/chutro.css?v=26" />
   <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css" />
-  <link rel="stylesheet" href="../shared/css/tables.css?v=7" />
-  <script src="../shared/js/date-format.js?v=11" defer></script>
+  <link rel="stylesheet" href="../shared/css/tables.css?v=9" />
+  <script src="../shared/js/date-format.js?v=12" defer></script>
   <link rel="icon" type="image/png" href="../assets/logo.png" />
 </head><body class="glass-role-compat">
   <div class="glass-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span><span class="orb orb-4"></span></div>
@@ -68,15 +68,16 @@
               <section id="pane-billing" hidden>
                 <div class="page-header"><div><h1 class="page-title">Điện nước & hóa đơn</h1><p class="page-subtitle">Ghi chỉ số điện nước, lập và xem hóa đơn; không thu tiền.</p></div></div>
                 <div id="tab-hoa_don" class="legacy-panes">
-                  <div class="toolbar">
-                    <label for="inv-month">Kỳ cước</label>
-                    <input class="inp" type="month" lang="vi-VN" id="inv-month" onchange="changeInvoicePeriod()">
-
-                    <select class="inp" id="inv-room" aria-label="Lọc hóa đơn theo phòng" style="width:112px" onchange="loadInvoices()"><option value="">Tất cả</option></select>
-                    <span class="spacer"></span>
-                    <button class="btn btn-primary btn-sm" id="inv-create-open" onclick="createInvoice()"><i class="fas fa-file-invoice"></i> Lập hóa đơn tháng</button>
+                  <div id="invoice-tools" class="table-tools">
+                    <div><label for="inv-month">Kỳ cước</label>
+                      <input class="inp" type="month" lang="vi-VN" id="inv-month" onchange="changeInvoicePeriod()"></div>
+                    <div><label for="inv-room">Phòng</label>
+                      <select class="inp" id="inv-room" aria-label="Lọc hóa đơn theo phòng" onchange="loadInvoices()"><option value="">Tất cả</option></select></div>
+                    <span class="table-tool-actions">
+                      <button class="btn btn-primary btn-sm" id="inv-create-open" onclick="createInvoice()"><i class="fas fa-file-invoice"></i> Lập hóa đơn tháng</button>
+                    </span>
                   </div>
-                  <div class="tblwrap">
+                  <div class="tblwrap" data-table-tools="invoice-tools">
                     <table class="tbl">
                       <thead><tr><th>Phòng</th><th class="num">Tiền phòng</th><th class="num">Điện</th><th class="num">Nước</th><th class="num">Khác</th><th class="num">Tổng</th><th>Trạng thái</th><th></th></tr></thead>
                       <tbody id="hoa_don-body"><tr><td colspan="8" style="color:var(--dim)">Đang tải hóa đơn…</td></tr></tbody>
@@ -91,55 +92,82 @@
   <div id="inv-create-holder" hidden>
     <div class="modal-back" id="inv-create" hidden>
       <div class="modal invoice-modal" role="dialog" aria-modal="true" aria-labelledby="inv-create-title" aria-describedby="inv-create-status" tabindex="-1">
-        <form class="calc" onsubmit="event.preventDefault(); saveInvoiceReadings(true)" oninput="recalcInvoiceReadings()">
-          <h2 class="modal-hdr" id="inv-create-title">Lập hóa đơn tháng <span id="inv-create-period"></span></h2>
-          <p id="inv-create-status" role="status"></p>
-          <label for="inv-cs-room">Phòng</label>
-          <select class="inp" id="inv-cs-room" onchange="fillInvoiceReadings()"></select>
-          <fieldset id="inv-create-fields" disabled>
-            <legend class="sr-only">Nhập điện nước và phí khác</legend>
+        <form class="calc" onsubmit="event.preventDefault(); saveInvoiceReadings(true)" oninput="recalcInvoiceReadings()" novalidate>
+          <header class="inv-head">
+            <h2 id="inv-create-title">Lập hóa đơn tháng <span id="inv-create-period"></span></h2>
+            <button type="button" class="icon-btn" id="inv-create-close" aria-label="Đóng" onclick="closeInvoiceForm()">
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16"/></svg>
+            </button>
+          </header>
+          <div id="inv-create-body">
             <div class="inv-reading-grid">
-              <fieldset>
-                <legend>Điện</legend>
-                <label for="inv-cs-elec-old">Chỉ số cũ (kWh)</label>
-                <input class="inp mono" type="number" min="0" step="1" id="inv-cs-elec-old" required>
-                <label for="inv-cs-elec-new">Chỉ số mới (kWh)</label>
-                <input class="inp mono" type="number" min="0" step="1" id="inv-cs-elec-new" required>
-                <label for="inv-cs-elec-rate">Đơn giá điện (đ/kWh)</label>
-                <input class="inp mono" type="number" min="0" step="1" id="inv-cs-elec-rate" required>
-                <output id="inv-cs-elec-total"></output>
-              </fieldset>
-              <fieldset>
-                <legend>Nước</legend>
+              <div>
+                <label for="inv-cs-room">Phòng</label>
+                <select class="inp" id="inv-cs-room" onchange="fillInvoiceReadings()"></select>
+              </div>
+              <div>
                 <label for="inv-cs-water-mode">Cách tính nước</label>
-                <select class="inp" id="inv-cs-water-mode" onchange="recalcInvoiceReadings()">
+                <select class="inp" id="inv-cs-water-mode" disabled>
                   <option value="Khoi">Theo khối (m³)</option>
                   <option value="Nguoi">Theo người</option>
                 </select>
-                <div id="inv-cs-water-block-khoi">
-                  <label for="inv-cs-water-old">Chỉ số cũ (m³)</label>
-                  <input class="inp mono" type="number" min="0" step="1" id="inv-cs-water-old">
-                  <label for="inv-cs-water-new">Chỉ số mới (m³)</label>
-                  <input class="inp mono" type="number" min="0" step="1" id="inv-cs-water-new">
-                </div>
-                <div id="inv-cs-water-block-nguoi" hidden>
-                  <label for="inv-cs-water-people">Số người dùng nước</label>
-                  <input class="inp mono" type="number" min="1" step="1" id="inv-cs-water-people" value="1">
-                </div>
-                <label id="inv-cs-water-rate-lbl" for="inv-cs-water-rate">Đơn giá nước (đ/m³)</label>
-                <input class="inp mono" type="number" min="0" step="1" id="inv-cs-water-rate" required>
-                <output id="inv-cs-water-total"></output>
-              </fieldset>
+              </div>
             </div>
-            <label for="inv-cs-fee">Phí khác (đ)</label>
-            <input class="inp mono" type="number" min="0" step="1" id="inv-cs-fee" value="0">
-            <div class="inv-actions">
-              <button class="btn btn-primary" type="submit">Lưu &amp; lập hóa đơn</button>
+            <p id="inv-create-status" role="status"></p>
+            <p id="inv-create-error" role="alert" tabindex="-1"></p>
+            <fieldset id="inv-create-fields" disabled>
+              <legend class="sr-only">Nhập chỉ số điện nước</legend>
+              <div class="inv-reading-grid">
+                <fieldset>
+                  <legend>Điện</legend>
+                  <label for="inv-cs-elec-old">Chỉ số cũ (kWh)</label>
+                  <input class="inp mono" type="number" min="0" max="2147483647" step="1" id="inv-cs-elec-old" required>
+                  <label for="inv-cs-elec-new">Chỉ số mới (kWh)</label>
+                  <input class="inp mono" type="number" min="0" max="2147483647" step="1" id="inv-cs-elec-new" required>
+                  <label for="inv-cs-elec-rate">Đơn giá điện (đ/kWh)</label>
+                  <input class="inp mono" type="number" min="0" step="1" id="inv-cs-elec-rate" required>
+                  <div class="inv-cost">
+                    <div>Tiêu thụ <span id="inv-cs-elec-usage"></span></div>
+                    <div>Thành tiền <strong id="inv-cs-elec-total"></strong></div>
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend>Nước</legend>
+                  <div id="inv-cs-water-block-khoi">
+                    <label for="inv-cs-water-old">Chỉ số cũ (m³)</label>
+                    <input class="inp mono" type="number" min="0" max="2147483647" step="1" id="inv-cs-water-old" required>
+                    <label for="inv-cs-water-new">Chỉ số mới (m³)</label>
+                    <input class="inp mono" type="number" min="0" max="2147483647" step="1" id="inv-cs-water-new" required>
+                  </div>
+                  <div id="inv-cs-water-block-nguoi" hidden>
+                    <label for="inv-cs-water-people">Số người dùng nước</label>
+                    <input class="inp mono" type="number" min="1" max="2147483647" step="1" id="inv-cs-water-people" value="1" required>
+                  </div>
+                  <label id="inv-cs-water-rate-lbl" for="inv-cs-water-rate">Đơn giá nước (đ/m³)</label>
+                  <input class="inp mono" type="number" min="0" step="1" id="inv-cs-water-rate" required>
+                  <div class="inv-cost">
+                    <div><span id="inv-cs-water-basis">Tiêu thụ</span> <span id="inv-cs-water-usage"></span></div>
+                    <div>Thành tiền <strong id="inv-cs-water-total"></strong></div>
+                  </div>
+                </fieldset>
+              </div>
+              <div class="inv-summary">
+                <div id="inv-create-fee" class="inv-fee">
+                  <label for="inv-cs-fee">Phí khác (đ)</label>
+                  <input class="inp mono" type="number" min="0" step="1" id="inv-cs-fee" value="0" required>
+                </div>
+                <div class="inv-subtotal">Tạm tính điện nước <output id="inv-cs-total">—</output></div>
+              </div>
+            </fieldset>
+          </div>
+          <footer class="inv-actions">
+            <button class="btn btn-outline" id="inv-create-cancel" type="button" onclick="closeInvoiceForm()">Hủy</button>
+            <fieldset id="inv-create-submit" disabled>
+              <legend class="sr-only">Lưu dữ liệu</legend>
               <button class="btn btn-outline" type="button" onclick="saveInvoiceReadings(false)">Chỉ lưu chỉ số</button>
-            </div>
-          </fieldset>
-          <p id="inv-create-error" role="alert" tabindex="-1"></p>
-          <button class="btn btn-outline" id="inv-create-cancel" type="button" onclick="closeInvoiceForm()">Hủy</button>
+              <button class="btn btn-primary" type="submit">Lưu &amp; lập hóa đơn</button>
+            </fieldset>
+          </footer>
         </form>
       </div>
     </div>
@@ -152,12 +180,12 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/vendor/datatables-3.1.8.min.js"></script>
-  <script src="../shared/js/tables.js?v=7"></script>
+  <script src="../shared/js/tables.js?v=8"></script>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
-  <script src="../shared/js/app-shell.js?v=17"></script>
+  <script src="../shared/js/app-shell.js?v=21"></script>
   <script src="../chutro/js/utils.js?v=4"></script>
-  <script src="../chutro/js/hoa_don.js?v=8"></script>
+  <script src="../chutro/js/hoa_don.js?v=9"></script>
   <script src="main.js?v=16"></script>
 </body>
 </html>

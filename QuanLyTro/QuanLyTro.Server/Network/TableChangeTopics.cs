@@ -21,6 +21,7 @@ internal static class TableChangeTopics
         ActionNames.HOA_DON_TAO or ActionNames.HOA_DON_THANH_TOAN or ActionNames.DIEN_NUOC_GHI_SO or ActionNames.DOI_SOAT_CHAY => ["invoices"],
         ActionNames.DeXuatTao or ActionNames.DeXuatDuyet or ActionNames.DeXuatTuChoi => ["proposals"],
         ActionNames.SuCoTao or ActionNames.SuCoCapNhatTrangThai => ["incidents"],
+        ActionNames.DatLichNhuCau => ["bookings", "tasks"],
         ActionNames.DatLichChuyenThue or ActionNames.DatLichXacNhan or ActionNames.LichKiemTraDuyet or
         ActionNames.LichKiemTraTuChoi or ActionNames.LichKiemTraGanNv or ActionNames.LichKiemTraNhanViec or
         ActionNames.LichKiemTraHoanThanh => ["bookings", "tasks", "rooms", "tenants", "contracts"],

@@ -80,7 +80,9 @@ test('Khách giữ mã riêng và tra cứu đúng trạng thái kể cả từ 
   assert.deepEqual(Object.keys(p.bookings[0]).sort(), ['email', 'hoTen', 'phongId', 'soDienThoai', 'soNguoi', 'thoiGian']);
   e.bookingLookupCode.value = '  ' + code + '  ';
   for (const [data, expected] of [
-    [{ trangThai: 'ChoDuyet' }, /Chờ duyệt lịch/],
+    [{ trangThai: 'ChoDuyet' }, /Chờ xác nhận lịch/],
+    [{ trangThai: 'HoanThanh', nhuCauThue: 'ChoPhanHoi' }, /Chờ phản hồi/],
+    [{ trangThai: 'HoanThanh', nhuCauThue: 'KhongThue' }, /Không thuê/],
     [{ trangThai: 'TuChoi', daChuyenThue: true, daXacNhan: true }, /Lịch bị từ chối/],
     [{ trangThai: 'DaDuyet', daXacNhan: true, hopDongTrangThai: 'ChoNhanPhong' }, /Hợp đồng chờ nhận phòng/],
     [{ trangThai: 'HoanThanh', daXacNhan: true, hopDongTrangThai: 'ChamDut' }, /Hợp đồng đã chấm dứt/],
@@ -173,7 +175,7 @@ test('Đặt thành công giữ mã hiển thị và chỉ mở tra cứu khi ch
   assert.equal(p.doc.getElementById('bookingLookupPanel').hidden, false);
   assert.equal(e.bookingLookupCode.value, code);
   assert.deepEqual(p.lookups, [{ maTraCuu: code }]);
-  assert.match(e.bookingLookupResult.textContent, /Chờ duyệt lịch/);
+  assert.match(e.bookingLookupResult.textContent, /Chờ xác nhận lịch/);
   e.bookingTab.click();
   assert.ok(e.bookingReceipt.textContent.includes(code), 'Quay lại vẫn xem được mã để lưu');
 });
@@ -200,8 +202,8 @@ test('Tra cứu cũ về trễ không ghi đè lịch vừa đặt đang đượ
   resolveOld(success({ soPhong: '101', tenKhu: 'Khu B', thoiGian: '2026-12-04T09:30', trangThai: 'DaDuyet' }));
   await Promise.all([oldRequest, settle()]);
   assert.equal(input.value, code);
-  assert.match(e.bookingLookupResult.textContent, /103 · Khu A.*Chờ duyệt lịch/);
-  assert.doesNotMatch(e.bookingLookupResult.textContent, /101 · Khu B|Lịch đã duyệt/);
+  assert.match(e.bookingLookupResult.textContent, /103 · Khu A.*Chờ xác nhận lịch/);
+  assert.doesNotMatch(e.bookingLookupResult.textContent, /101 · Khu B|Lịch đã xác nhận/);
 });
 
 test('Tra cứu dùng được khi hết phòng, chặn mã trắng và gửi lặp, cho thử lại sau lỗi', async () => {
@@ -225,7 +227,7 @@ test('Tra cứu dùng được khi hết phòng, chặn mã trắng và gửi l�
   assert.match(e.bookingLookupResult.textContent, /Không tìm thấy lịch/);
   p.lookup = () => success({ soPhong: '103', tenKhu: 'Khu A', thoiGian: '2026-12-05T09:30', trangThai: 'DaDuyet' });
   await e.bookingLookupForm.submit({ preventDefault() {} });
-  assert.match(e.bookingLookupResult.textContent, /Lịch đã duyệt/);
+  assert.match(e.bookingLookupResult.textContent, /Lịch đã xác nhận/);
   assert.equal(e.bookingFields.disabled, true, 'Tra cứu không phụ thuộc phòng đang trống');
 });
 

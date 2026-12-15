@@ -80,7 +80,7 @@ public sealed class DatLichService
     }
 
     private const string BookingSelect = @"SELECT d.id AS dat_lich_id, l.id AS lich_id, d.phong_id, p.so_phong, k.ten_khu_tro AS ten_khu,
-        d.thoi_gian, l.trang_thai, d.tai_khoan_id, d.chuyen_thue_luc, d.xac_nhan_boi,
+        d.thoi_gian, l.trang_thai, d.tai_khoan_id, d.chuyen_thue_luc, d.nhu_cau_thue, d.xac_nhan_boi,
         d.ho_ten, d.so_dien_thoai, d.email, d.so_nguoi, l.nhan_vien_id, nv.ho_ten AS nhan_vien_ten,
         h.id AS hop_dong_id, h.trang_thai AS hop_dong_trang_thai
         FROM dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id JOIN khu_tro k ON k.id=p.khu_tro_id
@@ -96,6 +96,7 @@ public sealed class DatLichService
         taiKhoanId = r["tai_khoan_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["tai_khoan_id"]),
         nhanVienId = r["nhan_vien_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["nhan_vien_id"]),
         nhanVienTen = r["nhan_vien_ten"] as string,
+        nhuCauThue = r["nhu_cau_thue"],
         daChuyenThue = r["chuyen_thue_luc"] is not (null or DBNull),
         daXacNhan = r["xac_nhan_boi"] is not (null or DBNull),
         hopDongId = r["hop_dong_id"] is null or DBNull ? (int?)null : Convert.ToInt32(r["hop_dong_id"]),
@@ -110,6 +111,7 @@ public sealed class DatLichService
         return new { datLichId = Convert.ToInt32(row["dat_lich_id"]), soPhong = row["so_phong"],
             tenKhu = row["ten_khu"], thoiGian = row["thoi_gian"], trangThai = row["trang_thai"],
             hopDongTrangThai = row["hop_dong_trang_thai"] as string,
+            nhuCauThue = row["nhu_cau_thue"],
             daChuyenThue = row["chuyen_thue_luc"] is not (null or DBNull), daXacNhan = row["xac_nhan_boi"] is not (null or DBNull) };
     }
 
@@ -166,17 +168,40 @@ public sealed class DatLichService
         return rows.Select(MapBooking).ToArray();
     }
 
+    public async Task<object> RecordInterestAsync(SessionInfo session, JsonElement data)
+    {
+        if (session.VaiTro != VaiTroNguoiDung.LeTan) throw new NotFoundOrDeniedException();
+        var choice = AccountService.GetString(data, "nhuCauThue");
+        if (choice is not ("ChoPhanHoi" or "KhongThue"))
+            throw new ValidationException("Vui lòng chọn chờ phản hồi hoặc khách không thuê.");
+        var id = AccountService.GetOptionalInt(data, "datLichId");
+        if (id is null or <= 0) throw new ValidationException("Mã đặt lịch không hợp lệ.");
+
+        var n = await _repo.Db.ExecuteAsync(@"UPDATE dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id
+            JOIN khu_tro k ON k.id=p.khu_tro_id JOIN lich_kiem_tra l ON l.dat_lich_id=d.id
+            SET d.nhu_cau_thue=@choice
+            WHERE d.id=@id AND l.trang_thai='HoanThanh' AND k.bi_ngung_hoat_dong=0
+              AND d.chuyen_thue_luc IS NULL AND d.xac_nhan_boi IS NULL
+              AND (d.nhu_cau_thue IS NULL OR (d.nhu_cau_thue='ChoPhanHoi' AND @choice='KhongThue'))
+              AND NOT EXISTS (SELECT 1 FROM hop_dong h WHERE h.dat_lich_id=d.id)", new { id, choice });
+        if (n == 0) throw new BusinessRuleException("Không thể cập nhật nhu cầu. Hãy tải lại lịch và kiểm tra kết quả buổi xem.");
+        return new { ok = true, nhuCauThue = choice };
+    }
+
     public async Task<object> ForwardAsync(SessionInfo session, JsonElement data)
     {
         RequireStaff(session);
-        // Chỉ chuyển sau khi nhân viên ghi nhận buổi xem phòng hoàn tất.
+        // Thời điểm chuyển là dấu hiệu khách đồng ý thuê, kể cả với lịch cũ.
         var n = await _repo.Db.ExecuteAsync(@"UPDATE dat_lich_xem_phong d JOIN phong p ON p.id=d.phong_id
             JOIN khu_tro k ON k.id=p.khu_tro_id
-            JOIN lich_kiem_tra l ON l.dat_lich_id=d.id SET d.chuyen_thue_luc=NOW()
+            JOIN lich_kiem_tra l ON l.dat_lich_id=d.id SET d.chuyen_thue_luc=NOW(), d.nhu_cau_thue=NULL
             WHERE d.id=@id AND l.trang_thai='HoanThanh' AND k.bi_ngung_hoat_dong=0
-              AND d.chuyen_thue_luc IS NULL AND (@site IS NULL OR p.khu_tro_id=@site)",
+              AND d.chuyen_thue_luc IS NULL AND d.xac_nhan_boi IS NULL
+              AND (d.nhu_cau_thue IS NULL OR d.nhu_cau_thue='ChoPhanHoi')
+              AND NOT EXISTS (SELECT 1 FROM hop_dong h WHERE h.dat_lich_id=d.id)
+              AND (@site IS NULL OR p.khu_tro_id=@site)",
             new { id = AccountService.GetInt(data, "datLichId"), site = session.VaiTro == VaiTroNguoiDung.QuanLy ? session.KhuTroId : null });
-        if (n == 0) throw new BusinessRuleException("Nhân viên cần ghi nhận khách xem phòng xong và khách đồng ý thuê trước khi chuyển; kiểm tra phạm vi hoặc yêu cầu đã chuyển.");
+        if (n == 0) throw new BusinessRuleException("Không thể chuyển yêu cầu thuê. Hãy tải lại lịch và kiểm tra quyết định của khách.");
         return new { ok = true };
     }
 

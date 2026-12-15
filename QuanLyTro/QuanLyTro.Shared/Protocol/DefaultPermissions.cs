@@ -114,7 +114,7 @@ public static class DefaultPermissions
             ActionNames.DANG_NHAP, ActionNames.DANG_XUAT, ActionNames.DOI_MAT_KHAU,
             ActionNames.PHONG_LAY_TAT_CA, ActionNames.PHONG_LAY_CHI_TIET,
             ActionNames.DatLichLay, ActionNames.DatLichChuyenThue, ActionNames.DatLichXacNhan,
-            ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi,
+            ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi, ActionNames.DatLichNhuCau,
             ActionNames.SuCoTao, ActionNames.SuCoLayTheoKhu,
             ActionNames.CAU_HINH_LAY, ActionNames.DOI_SOAT_CHAY,
             ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.HOA_DON_THANH_TOAN,

@@ -5,13 +5,15 @@
     return result.data;
   };
   const call = (action, data) => window.bridge ? window.bridge.call(action, data || {}) : invoke(action, data);
-  const labels = { ChoDuyet: 'Chờ duyệt lịch', DaDuyet: 'Lịch đã duyệt', DangLam: 'Đang xem phòng', HoanThanh: 'Đã xem phòng', TuChoi: 'Lịch bị từ chối' };
+  const labels = { ChoDuyet: 'Chờ xác nhận lịch', DaDuyet: 'Lịch đã xác nhận', DangLam: 'Đang xem phòng', HoanThanh: 'Đã xem phòng', TuChoi: 'Lịch bị từ chối' };
   const stage = row => row.hopDongTrangThai === 'HieuLuc' ? 'Đã nhận phòng'
     : row.hopDongTrangThai === 'ChoNhanPhong' ? 'Hợp đồng chờ nhận phòng'
     : row.hopDongTrangThai === 'ChamDut' ? 'Hợp đồng đã chấm dứt'
     : row.trangThai === 'TuChoi' ? 'Lịch bị từ chối'
     : row.daXacNhan ? 'Đã xác nhận tài khoản'
     : row.daChuyenThue ? 'Chờ quản lý xác nhận CCCD'
+    : row.nhuCauThue === 'KhongThue' ? 'Khách không thuê'
+    : row.nhuCauThue === 'ChoPhanHoi' ? 'Chờ phản hồi'
     : labels[row.trangThai] || row.trangThai;
   let bookings = [];
 
@@ -58,7 +60,7 @@
     if (coordinator && row.lichId && row.trangThai === 'DaDuyet') actions += `<button type="button" class="btn btn-primary" data-rental="assign" data-id="${lichId}">${row.nhanVienId ? 'Đổi nhân viên' : 'Phân công nhân viên'}</button>`;
     if (owner && row.lichId && row.trangThai === 'DaDuyet') actions += `<button type="button" class="btn btn-secondary" data-rental="start" data-id="${lichId}">Dẫn khách xem phòng</button>`;
     if (owner && row.lichId && row.trangThai === 'DangLam') actions += `<button type="button" class="btn btn-primary" data-rental="complete" data-id="${lichId}">Ghi nhận kết quả</button>`;
-    if (!row.daChuyenThue && row.trangThai === 'HoanThanh' && row.datLichId) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${coordinator ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
+    if (!row.daChuyenThue && row.nhuCauThue !== 'KhongThue' && row.trangThai === 'HoanThanh' && row.datLichId && !row.hopDongId && !row.daXacNhan) actions += `<button type="button" class="btn btn-secondary" data-rental="forward" data-id="${id}">${coordinator ? 'Ghi nhận khách đồng ý thuê' : 'Khách đồng ý thuê — chuyển quản lý'}</button>`;
     if (coordinator && row.daChuyenThue && !row.daXacNhan && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="confirm" data-id="${id}">Đối chiếu CCCD / tài khoản</button>`;
     if (contractActor && row.daXacNhan && !row.hopDongId && row.trangThai !== 'TuChoi') actions += `<button type="button" class="btn btn-primary" data-rental="create" data-id="${id}">Lập hợp đồng</button>`;
     const contract = contractActor && row.hopDongId ? { ...row, id: row.hopDongId, trangThai: row.hopDongTrangThai } : null;
@@ -77,7 +79,7 @@
 
   async function assignViewing(lichId) {
     const booking = bookings.find(row => Number(row.lichId) === lichId && row.trangThai === 'DaDuyet');
-    if (!booking) throw new Error('Chỉ phân công lịch đã được lễ tân duyệt.');
+    if (!booking) throw new Error('Chỉ phân công lịch đã được lễ tân xác nhận.');
     const employees = await call('LICH_KIEM_TRA_NHAN_VIEN');
     if (!employees.length) throw new Error('Không có nhân viên khả dụng.');
     openModal({ title: 'Phân công nhân viên dẫn xem', submitLabel: 'Lưu phân công',

@@ -49,7 +49,7 @@ test('Shell tải đúng phiên bản script đã sửa, không dùng bản cach
   assert.doesNotMatch(source('chutro/index.html'), /src="[^"]*rental-workflow\.js/);
 });
 
-test('Receptionist sees assigned employee, site, and can reject an approved appointment', async () => {
+test('Lễ tân theo dõi lịch đã xác nhận, không phân công hay từ chối lại', async () => {
   const { ctx, get } = shell('letan', async action => action === 'LICH_KIEM_TRA_LAY'
     ? [{ id: 7, soPhong: '101', tenKhu: 'Khu B', trangThai: 'DaDuyet', nhanVienId: 4, nhanVienTen: 'Người được giao', thoiGian: '2026-12-10T09:00:00' }]
     : [{ id: 4, hoTen: 'Người được giao', chuyenMon: 'KyThuat' }]);
@@ -57,8 +57,8 @@ test('Receptionist sees assigned employee, site, and can reject an approved appo
   await ctx.locLich('DaDuyet');
   const html = get('ltab-lich').innerHTML;
   assert.match(html, /Khu B/);
-  assert.match(html, /Người được giao/);
-  assert.match(html, /tuChoiLich\(7\)/);
+  assert.match(html, /Đã xác nhận/);
+  assert.doesNotMatch(html, /Phụ trách|Người được giao|tuChoiLich/);
   assert.match(html, /<td data-label="Thao tác">/);
   assert.doesNotMatch(html, /<select/);
 });
@@ -86,18 +86,17 @@ test('Lễ tân chỉ chuyển lịch đã xem xong và chưa chuyển, dùng ID
   await ctx.napLich();
   await ctx.locLich('tong');
   const html = get('ltab-lich').innerHTML;
-  const handlers = [...html.matchAll(/onclick="(chuyenThue\([^\"]+\))"/g)].map(m => m[1]);
-  assert.equal(handlers.length, 1);
-  assert.match(handlers[0], /42/);
+  const handlers = [...html.matchAll(/onclick="(ghiNhanNhuCau\([^"]+\))"/g)].map(m => m[1]);
+  assert.deepEqual(handlers, ['ghiNhanNhuCau(42)']);
   assert.match(html, /Đã chuyển quản lý/);
-  ctx.confirmDialog = async () => false;
-  await ctx.chuyenThue(42);
+  let form;
+  ctx.openModal = opts => { form = opts; };
+  ctx.ghiNhanNhuCau(42);
   assert.equal(calls.filter(c => c.action === 'DAT_LICH_CHUYEN_THUE').length, 0);
-  ctx.confirmDialog = async () => true;
-  await ctx.chuyenThue(42);
+  await form.onSubmit({ nhuCauThue: 'DongYThue' });
   const sent = calls.find(c => c.action === 'DAT_LICH_CHUYEN_THUE');
   assert.equal(sent.data.datLichId, 42);
-  assert.doesNotMatch(get('ltab-lich').innerHTML, /onclick="chuyenThue\(/);
+  assert.doesNotMatch(get('ltab-lich').innerHTML, /onclick="ghiNhanNhuCau\(/);
 });
 
 test('Nhân viên thấy từng lịch được giao, kể cả nhiều lịch cùng phòng', async () => {

@@ -125,6 +125,25 @@ test('Chưa có hợp đồng vẫn giữ QR/camera/PIN và chỉ tải phòng k
   assert.match(read('khachthue/index.html'), /Chưa có mã nhận phòng\?[\s\S]*btnTenantBookRoom[\s\S]*Đặt lịch xem phòng/);
 });
 
+test('Khách và Quản lý thấy quyết định sau xem; không chuyển lại hồ sơ đã kết thúc', async () => {
+  const bookings = [
+    { datLichId: 10, soPhong: '101', trangThai: 'HoanThanh', nhuCauThue: 'ChoPhanHoi' },
+    { datLichId: 11, soPhong: '102', trangThai: 'HoanThanh', nhuCauThue: 'KhongThue' }
+  ];
+  const guest = tenant(null, bookings);
+  await guest.ctx.loadTenantOnboarding();
+  assert.match(guest.els['tenant-bookings'].innerHTML, /Chờ phản hồi[\s\S]*Không thuê/);
+  const { ctx } = codeDialogContext('QuanLy');
+  Object.assign(ctx, { window: { bridge: { call: async action => action === 'DAT_LICH_LAY' ? bookings : {} } }, esc: String, fmtDate: String });
+  const host = ctx.document.getElementById('rental-workflow');
+  const body = require('./rental-table-harness.cjs')(ctx, host);
+  runInNewContext(read('shared/js/rental-workflow.js'), ctx);
+  await ctx.window.RentalWorkflow.load();
+  await ctx.window.AppTables.get(body).ready;
+  assert.match(host.innerHTML, /Chờ phản hồi[\s\S]*Khách không thuê/);
+  assert.doesNotMatch(host.innerHTML, /data-rental="forward" data-id="11"/);
+});
+
 test('Lịch cá nhân ưu tiên trạng thái từ chối và hợp đồng đã chấm dứt', async () => {
   const { ctx, els } = tenant(null, [
     { soPhong: 'T1', trangThai: 'TuChoi', daChuyenThue: true, daXacNhan: true },
@@ -222,7 +241,7 @@ test('Giai đoạn hiển thị thống nhất: từ chối và chấm dứt kh�
   const stage = ctx.window.RentalWorkflow.stage;
   assert.equal(stage({ trangThai: 'TuChoi', daChuyenThue: true, daXacNhan: true }), 'Lịch bị từ chối');
   assert.equal(stage({ trangThai: 'DaDuyet', hopDongTrangThai: 'ChamDut' }), 'Hợp đồng đã chấm dứt');
-  assert.equal(stage({ trangThai: 'ChoDuyet' }), 'Chờ duyệt lịch');
+  assert.equal(stage({ trangThai: 'ChoDuyet' }), 'Chờ xác nhận lịch');
   assert.equal(stage({ trangThai: 'DaDuyet', daXacNhan: true }), 'Đã xác nhận tài khoản');
 });
 
