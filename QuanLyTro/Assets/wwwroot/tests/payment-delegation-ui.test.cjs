@@ -71,9 +71,13 @@ test('Lễ tân mở chuyển khoản đúng hóa đơn, không xác nhận đã
     if (action === 'CAU_HINH_LAY') return { tenNganHang: 'MBBank', soTaiKhoan: '123', chuTaiKhoan: 'TEST' };
     return [];
   };
+  let html = '';
+  const body = { insertAdjacentHTML: (_position, value) => { html = value; }, querySelector: () => null, querySelectorAll: () => [] };
+  ctx.document.querySelector = () => ({ classList: { add() {} }, querySelector: () => body });
   await ctx.showInvoiceTransfer(7);
   assert.equal(modal.readOnly, true);
-  assert.match(modal.description, /THANHTOANHOADONNHATRO7 2026-12/);
+  assert.match(modal.description, /Chỉ đối soát ngân hàng mới xác nhận đã thu/);
+  assert.match(html, /THANHTOANHOADONNHATRO7 2026-12/);
   assert.ok(!calls.some(c => c.action === 'HOA_DON_THANH_TOAN'));
 });
 
