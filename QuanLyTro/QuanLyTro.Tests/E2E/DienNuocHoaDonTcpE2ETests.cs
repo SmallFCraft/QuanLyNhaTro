@@ -85,10 +85,11 @@ public class DienNuocHoaDonTcpE2ETests
             var owner = await Login("ChuTro");
             var siteA = (await Ok(ActionNames.KHU_TRO_THEM, owner, new { tenKhuTro = "TCP A", diaChi = "Fixture A" })).GetProperty("khuTroId").GetInt32();
             var siteB = (await Ok(ActionNames.KHU_TRO_THEM, owner, new { tenKhuTro = "TCP B", diaChi = "Fixture B" })).GetProperty("khuTroId").GetInt32();
-            var roomA = (await Ok(ActionNames.PHONG_THEM, owner, new { khuTroId = siteA, soPhong = "A101", giaThue = 2500000, soNguoiToiDa = 2 })).GetProperty("phongId").GetInt32();
-            var roomB = (await Ok(ActionNames.PHONG_THEM, owner, new { khuTroId = siteB, soPhong = "B201", giaThue = 3000000, soNguoiToiDa = 2 })).GetProperty("phongId").GetInt32();
             await Ok(ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY, owner, new { khuTroId = siteA, tenDangNhapQuanLy = DevelopmentAccount("QuanLy").User });
             var manager = await Login("QuanLy");
+            // Chủ trọ chỉ giám sát; phòng là thao tác vận hành của quản lý khu.
+            var roomA = (await Ok(ActionNames.PHONG_THEM, manager, new { khuTroId = siteA, soPhong = "A101", giaThue = 2500000, soNguoiToiDa = 2 })).GetProperty("phongId").GetInt32();
+            var roomB = await db.ExecuteAsync("INSERT INTO phong (khu_tro_id, so_phong, gia_thue, so_nguoi_toi_da) VALUES (@k, 'B201', 3000000, 2)", new { k = siteB });
             var staff = await Login("NhanVien");
             var reception = await Login("LeTan");
             var police = await Login("CongAn");
@@ -98,16 +99,20 @@ public class DienNuocHoaDonTcpE2ETests
                 ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_LAY_TAT_CA,
                 ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY,
             };
-            foreach (var (role, token, allowed) in new[]
+            // Vai trò vận hành: nhân viên ghi chỉ số + lập hóa đơn, lễ tân thu tiền + đối soát, quản lý chỉ ghi chỉ số trong khu.
+            foreach (var (role, token, write, create, pay) in new[]
             {
-                ("ChuTro", owner, true), ("NhanVien", staff, true), ("QuanLy", manager, false),
-                ("LeTan", reception, false), ("CongAn", police, false),
+                ("ChuTro", owner, false, false, false), ("NhanVien", staff, true, true, false),
+                ("QuanLy", manager, true, false, false), ("LeTan", reception, true, false, true),
+                ("CongAn", police, false, false, false),
             })
             {
                 var permissions = (await Ok(ActionNames.PHAN_QUYEN_CUA_TOI, token)).GetProperty("quyen")
                     .EnumerateArray().Select(x => x.GetString()).ToHashSet();
-                foreach (var action in actions)
-                    Assert.AreEqual(allowed, permissions.Contains(action), role + ": " + action);
+                Assert.AreEqual(write, permissions.Contains(ActionNames.DIEN_NUOC_GHI_SO), role + ": GHI_SO");
+                Assert.AreEqual(create, permissions.Contains(ActionNames.HOA_DON_TAO), role + ": HOA_DON_TAO");
+                Assert.AreEqual(pay, permissions.Contains(ActionNames.HOA_DON_THANH_TOAN), role + ": HOA_DON_THANH_TOAN");
+                Assert.AreEqual(pay, permissions.Contains(ActionNames.DOI_SOAT_CHAY), role + ": DOI_SOAT_CHAY");
             }
 
             var previous = await Ok(ActionNames.DIEN_NUOC_LAY_KY_TRUOC, staff, new { phongId = roomA, kyCuoc = "2026-12" });
@@ -127,9 +132,17 @@ public class DienNuocHoaDonTcpE2ETests
             Assert.AreEqual(2, await db.ScalarT<int>("SELECT COUNT(*) FROM chi_so_dien_nuoc"));
             Assert.AreEqual(0, await db.ScalarT<int>("SELECT COUNT(*) FROM lich_kiem_tra"));
 
-            foreach (var (role, token) in new[] { ("QuanLy", manager), ("LeTan", reception), ("CongAn", police) })
+            // Mỗi vai trò chỉ bị kiểm đúng những action ngoài quyền của mình.
+            foreach (var (role, token, deniedActions) in new[]
             {
-                foreach (var action in actions)
+                ("QuanLy", manager, new[] { ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY }),
+                ("LeTan", reception, new[] { ActionNames.HOA_DON_TAO }),
+                ("CongAn", police, actions),
+                // Chủ trọ chỉ đọc hóa đơn: không ghi chỉ số, lập hay thu tiền, không đối soát.
+                ("ChuTro", owner, new[] { ActionNames.DIEN_NUOC_GHI_SO, ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY }),
+            })
+            {
+                foreach (var action in deniedActions)
                 {
                     object payload = action switch
                     {
@@ -143,22 +156,21 @@ public class DienNuocHoaDonTcpE2ETests
                     Assert.IsFalse(denied.SessionInvalid, role + ": phải từ chối quyền, không phải lỗi đăng nhập.");
                     Assert.AreEqual(new NotFoundOrDeniedException().Message, denied.Message, role + ": " + action);
                 }
-                Console.WriteLine(role + ": 6/6 billing actions denied over TCP.");
+                Console.WriteLine(role + ": billing actions denied over TCP.");
             }
             Assert.AreEqual(2, await db.ScalarT<int>("SELECT COUNT(*) FROM hoa_don WHERE trang_thai='ChuaThu'"));
             Assert.AreEqual(2, await db.ScalarT<int>("SELECT COUNT(*) FROM chi_so_dien_nuoc"));
 
-            await Ok(ActionNames.HOA_DON_THANH_TOAN, staff, new { hoaDonId = invoiceId });
+            await Ok(ActionNames.HOA_DON_THANH_TOAN, reception, new { hoaDonId = invoiceId });
             Assert.AreEqual("DaThu", await db.ScalarT<string>("SELECT trang_thai FROM hoa_don WHERE id=@id", new { id = invoiceId }));
-            Assert.AreEqual("NhanVien", await db.ScalarT<string>("SELECT tk.vai_tro FROM hoa_don h JOIN tai_khoan tk ON tk.id=h.nguoi_thu_id WHERE h.id=@id", new { id = invoiceId }));
-            var reconciliation = await Ok(ActionNames.DOI_SOAT_CHAY, staff);
+            Assert.AreEqual("LeTan", await db.ScalarT<string>("SELECT tk.vai_tro FROM hoa_don h JOIN tai_khoan tk ON tk.id=h.nguoi_thu_id WHERE h.id=@id", new { id = invoiceId }));
+            var reconciliation = await Ok(ActionNames.DOI_SOAT_CHAY, reception);
             Assert.IsFalse(reconciliation.GetProperty("khaDung").GetBoolean(), "Fixture không cấu hình SePay, không được gọi ngân hàng thật.");
-            Console.WriteLine("NhanVien: 6/6 billing actions accepted; both sites accessible without inspection assignments; invoice totals and payment persisted.");
+            Console.WriteLine("NhanVien: invoice creation accepted; invoice totals persisted.");
 
-            await Ok(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, owner, new
-            {
-                vaiTro = "NhanVien", thuHoi = new[] { ActionNames.DIEN_NUOC_GHI_SO }, capQuyen = Array.Empty<string>(),
-            });
+            // Administrator không đăng nhập qua TCP, nên thu hồi quyền bằng bảng quyền trong DB.
+            await db.ExecuteAsync("INSERT INTO quyen_vai_tro (vai_tro,hanh_dong) VALUES ('NhanVien',@a),('NhanVien',@b)",
+                new { a = ActionNames.HOA_DON_TAO, b = ActionNames.PHONG_LAY_TAT_CA });
             var combinedDenied = await Send(ActionNames.HOA_DON_TAO, staff, new { phongId = roomA, kyCuoc = "2027-01", chiSo = readings });
             Assert.IsFalse(combinedDenied.Success);
             Assert.AreEqual(new NotFoundOrDeniedException().Message, combinedDenied.Message);

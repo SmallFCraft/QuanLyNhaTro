@@ -22,8 +22,10 @@ public class HopDongTests
     private EmailFixture _email = null!;
     private AuthenticationService _auth = null!;
     private string _chuTroToken = null!;
+    private string _quanLyToken = null!;
     private string _nhanVienToken = null!;
     private int _khuId;
+    private int _ownerId;
     private int _phongTrongId;   // phòng 101 trống
     private int _phongDaThueId;  // phòng 102 đã có khách
     private int _khachId;        // khách đã đăng ký, chưa có phòng
@@ -48,6 +50,7 @@ public class HopDongTests
             new { h = PasswordHasher.Hash("chutro") });
         var s = await _auth.LoginAsync("chutro", "chutro");
         _chuTroToken = s.Token;
+        _ownerId = await _db.ScalarT<int>("SELECT id FROM tai_khoan WHERE ten_dang_nhap = 'chutro'");
 
         await _db.ExecuteAsync(
             "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, chuyen_mon) VALUES ('nhanvienxem', @h, 'Nhan Vien Xem', 'NhanVien', 'DonPhong')",
@@ -66,9 +69,25 @@ public class HopDongTests
         await _db.ExecuteAsync(
             "UPDATE phong SET trang_thai = 'DaThue' WHERE id = @p", new { p = _phongDaThueId });
 
+        // Chủ trọ chỉ giám sát; dẫn xem và hợp đồng thuộc quản lý khu đã được ủy quyền.
+        await AddManagerAsync();
+
         // khách thuê đăng ký public, chưa có phòng
         await DangKyKhachAsync("012345678901");
         _khachId = await _db.ScalarT<int>("SELECT id FROM tai_khoan WHERE ten_dang_nhap = '012345678901'");
+    }
+
+    private async Task AddManagerAsync()
+    {
+        var id = await _db.ExecuteAsync(
+            "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('quanly', @h, 'Quan Ly A', 'QuanLy', @k)",
+            new { h = PasswordHasher.Hash("quanly"), k = _khuId });
+        await _db.ExecuteAsync("UPDATE khu_tro SET quan_ly_tai_khoan_id=@id WHERE id=@k", new { id, k = _khuId });
+        await _db.ExecuteAsync(@"INSERT INTO khu_tro_uy_quyen
+            (khu_tro_id,quan_ly_tai_khoan_id,nguoi_cap_tai_khoan_id,so_van_ban,ngay_bat_dau,ngay_ket_thuc)
+            VALUES (@k,@id,@owner,'TEST-UQ',DATE_SUB(CURDATE(),INTERVAL 1 DAY),DATE_ADD(CURDATE(),INTERVAL 30 DAY))",
+            new { k = _khuId, id, owner = _ownerId });
+        _quanLyToken = (await _auth.LoginAsync("quanly", "quanly")).Token;
     }
 
     private async Task<ResponsePacket> Call(string action, string? token, object? data, string ctx = "c") =>
@@ -91,28 +110,30 @@ public class HopDongTests
     }
 
     /// <summary>Lập hợp đồng chuẩn sau khi xác nhận lịch, trả (hopDongId, pin) sau khi khách đồng ý và cọc đủ.</summary>
-    private async Task<(int Id, string Pin)> TaoHopDongChoPhongTrongAsync()
+    private async Task<(int Id, string Pin)> TaoHopDongChoPhongTrongAsync(int soNguoi = 1)
     {
+        // Số người đặt lịch và số người trên hợp đồng phải khớp nhau.
         var booking = await Call(ActionNames.KhachThueDatLich, null, new
         {
             phongId = _phongTrongId, hoTen = "Khach test", soDienThoai = "0901234567",
-            thoiGian = DateTime.Now.AddDays(1)
+            thoiGian = DateTime.Now.AddDays(1), soNguoi
         });
         Assert.IsTrue(booking.Success, "DAT_LICH: " + booking.Message);
         var request = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(booking.Data!));
         var bookingId = request.GetProperty("datLichId").GetInt32();
         var lichId = request.GetProperty("lichId").GetInt32();
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraDuyet, _chuTroToken, new { lichId })).Success);
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraGanNv, _chuTroToken, new { lichId, nhanVienId = _nhanVienId })).Success);
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraNhanViec, _chuTroToken, new { lichId })).Success);
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraHoanThanh, _chuTroToken, new { lichId, ketQua = "Khách đã xem, đồng ý thuê" })).Success);
-        Assert.IsTrue((await Call(ActionNames.DatLichChuyenThue, _chuTroToken, new { datLichId = bookingId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraDuyet, _quanLyToken, new { lichId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraGanNv, _quanLyToken, new { lichId, nhanVienId = _nhanVienId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraNhanViec, _quanLyToken, new { lichId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraHoanThanh, _quanLyToken, new { lichId, ketQua = "Khách đã xem, đồng ý thuê" })).Success);
+        Assert.IsTrue((await Call(ActionNames.DatLichChuyenThue, _quanLyToken, new { datLichId = bookingId })).Success);
         var cccd = await _db.ScalarT<string>("SELECT cccd FROM ho_so_khach_thue WHERE tai_khoan_id=@id", new { id = _khachId });
-        Assert.IsTrue((await Call(ActionNames.DatLichXacNhan, _chuTroToken, new { datLichId = bookingId, cccd })).Success);
-        var resp = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        Assert.IsTrue((await Call(ActionNames.DatLichXacNhan, _quanLyToken, new { datLichId = bookingId, cccd })).Success);
+        var resp = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phongTrongId, nguoiDaiDienId = _khachId, datLichId = bookingId,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2500000, tienCoc = 5000000,
+            soNguoi,
             dieuKhoan = "Giá thuê 2.500.000 đồng/tháng; tiền cọc 5.000.000 đồng; thời hạn 12 tháng."
         });
         Assert.IsTrue(resp.Success, "HOP_DONG_TAO: " + resp.Message);
@@ -120,8 +141,11 @@ public class HopDongTests
         var id = el.GetProperty("hopDongId").GetInt32();
         var token = await DangNhapKhachAsync("012345678901");
         Assert.IsTrue((await Call(ActionNames.HopDongDongY, token, new { hopDongId = id, phienBan = 1 })).Success);
-        Assert.IsTrue((await Call(ActionNames.HopDongGhiNhanCoc, _chuTroToken, new { hopDongId = id, soTien = 5000000 })).Success);
-        var code = await Call(ActionNames.HopDongSinhQr, _chuTroToken, new { hopDongId = id });
+        Assert.IsTrue((await Call(ActionNames.HopDongGhiNhanCoc, _quanLyToken, new { hopDongId = id, soTien = 5000000 })).Success);
+        // Hợp đồng nhiều người chỉ được cấp mã sau khi khai báo đủ người ở chung;
+        // các test phụ lục tự khai báo nên chỉ cần mã khi hợp đồng một người.
+        if (soNguoi > 1) return (id, "");
+        var code = await Call(ActionNames.HopDongSinhQr, _quanLyToken, new { hopDongId = id });
         Assert.IsTrue(code.Success, code.Message);
         var codeData = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(code.Data!));
         return (id, codeData.GetProperty("maPin").GetString()!);
@@ -160,7 +184,7 @@ public class HopDongTests
         var existingHistory = await _db.ExecuteAsync(
             "INSERT INTO lich_su_cu_tru (tai_khoan_khach_id, phong_id, khu_tro_id, loai_bien_dong, nguoi_thuc_hien_id) VALUES (@t,@p,@k,'NhanPhong',@t)",
             new { t = _khachId, p = _phongTrongId, k = _khuId });
-        var response = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var response = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phongTrongId, nguoiDaiDienId = _khachId,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2500000,
@@ -176,7 +200,7 @@ public class HopDongTests
     {
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='DaThue' WHERE id=@p", new { p = _phongTrongId });
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@t", new { p = _phongTrongId, t = _khachId });
-        var response = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var response = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phongTrongId, nguoiDaiDienId = _khachId,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2500000,
@@ -189,7 +213,7 @@ public class HopDongTests
     [TestMethod]
     public async Task TaoHopDong_BanGiaoTrucTiep_GhiNhanCuTruVaKhongTaoPin()
     {
-        var resp = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var resp = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phongTrongId, nguoiDaiDienId = _khachId,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2500000,
@@ -208,7 +232,7 @@ public class HopDongTests
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@t", new { p = _phongTrongId, t = _khachId });
         await DangKyKhachAsync("012345678902");
         var secondTenant = await _db.ScalarT<int>("SELECT id FROM tai_khoan WHERE ten_dang_nhap='012345678902'");
-        var response = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var response = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phongTrongId, nguoiDaiDienId = secondTenant,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2500000,
@@ -222,7 +246,7 @@ public class HopDongTests
     [TestMethod]
     public async Task TaoHopDong_PhongDaThue_BiTuChoi()
     {
-        var resp = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var resp = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phongDaThueId, nguoiDaiDienId = _khachId,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2500000,
@@ -234,7 +258,7 @@ public class HopDongTests
     [TestMethod]
     public async Task TaoHopDong_NgayKetThucTruocBatDau_BiTuChoi()
     {
-        var resp = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var resp = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phongTrongId, nguoiDaiDienId = _khachId,
             ngayBatDau = "2027-12-01", ngayKetThuc = "2026-12-01", giaThue = 2500000,
@@ -326,9 +350,9 @@ public class HopDongTests
     [TestMethod]
     public async Task LayTatCa_ChuTroThayHet_QuanLyChiThayKhuCuaMinh()
     {
-        var (_, _) = await TaoHopDongChoPhongTrongAsync();
+        await TaoHopDongChoPhongTrongAsync();
 
-        // khu B + phòng + hợp đồng riêng
+        // khu B có quản lý riêng được ủy quyền; Chủ trọ chỉ giám sát nên hợp đồng do quản lý lập.
         var khuB = await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro, dia_chi) VALUES ('Khu B', 'Hoi An')");
         var phongB = await _db.ExecuteAsync(
             "INSERT INTO phong (khu_tro_id, so_phong, gia_thue, so_nguoi_toi_da) VALUES (@k, '201', 2000000, 2)", new { k = khuB });
@@ -336,7 +360,16 @@ public class HopDongTests
         var khachB = await _db.ScalarT<int>("SELECT id FROM tai_khoan WHERE ten_dang_nhap = '012345678902'");
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@t", new { p = phongB, t = khachB });
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='DaThue' WHERE id=@p", new { p = phongB });
-        var created = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var qlB = await _db.ExecuteAsync(
+            "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('quanlyb', @h, 'Quan Ly B', 'QuanLy', @k)",
+            new { h = PasswordHasher.Hash("quanlyb"), k = khuB });
+        await _db.ExecuteAsync("UPDATE khu_tro SET quan_ly_tai_khoan_id=@id WHERE id=@k", new { id = qlB, k = khuB });
+        await _db.ExecuteAsync(@"INSERT INTO khu_tro_uy_quyen
+            (khu_tro_id,quan_ly_tai_khoan_id,nguoi_cap_tai_khoan_id,so_van_ban,ngay_bat_dau,ngay_ket_thuc)
+            VALUES (@k,@id,@owner,'TEST-UQ-B',DATE_SUB(CURDATE(),INTERVAL 1 DAY),DATE_ADD(CURDATE(),INTERVAL 30 DAY))",
+            new { k = khuB, id = qlB, owner = _ownerId });
+        var tokenB = (await _auth.LoginAsync("quanlyb", "quanlyb")).Token;
+        var created = await Call(ActionNames.HopDongTao, tokenB, new
         {
             phongId = phongB, nguoiDaiDienId = khachB, trangThai = "HieuLuc",
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2000000,
@@ -354,11 +387,7 @@ public class HopDongTests
         StringAssert.Contains(jsonAll, "trangThai");
 
         // QuanLy gán khu A chỉ thấy khu A
-        await _db.ExecuteAsync(
-            "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('quanly', @h, 'Quan Ly A', 'QuanLy', @k)",
-            new { h = PasswordHasher.Hash("quanly"), k = _khuId });
-        var sQl = await _auth.LoginAsync("quanly", "quanly");
-        var mine = await Call(ActionNames.HopDongLayTatCa, sQl.Token, new { });
+        var mine = await Call(ActionNames.HopDongLayTatCa, _quanLyToken, new { });
         Assert.IsTrue(mine.Success, mine.Message);
         var jsonMine = Raw(mine);
         StringAssert.Contains(jsonMine, "101");
@@ -373,7 +402,7 @@ public class HopDongTests
         var token = await DangNhapKhachAsync("012345678901");
         await Call(ActionNames.KhachThueNhanPhongQr, token, new { tokenOrPin = pin });
 
-        var resp = await Call(ActionNames.HopDongGiaHan, _chuTroToken, new { hopDongId = id, newEndDate = "2028-06-30" });
+        var resp = await Call(ActionNames.HopDongGiaHan, _quanLyToken, new { hopDongId = id, newEndDate = "2028-06-30" });
         Assert.IsTrue(resp.Success, resp.Message);
         var newEnd = await _db.ScalarT<DateTime>("SELECT ngay_ket_thuc FROM hop_dong WHERE id = @id", new { id });
         Assert.AreEqual(new DateTime(2028, 6, 30), newEnd.Date);
@@ -385,7 +414,7 @@ public class HopDongTests
     public async Task GiaHan_NgayMoiTruocNgayCu_BiTuChoi()
     {
         var (id, _) = await TaoHopDongChoPhongTrongAsync();
-        var resp = await Call(ActionNames.HopDongGiaHan, _chuTroToken, new { hopDongId = id, newEndDate = "2026-01-01" });
+        var resp = await Call(ActionNames.HopDongGiaHan, _quanLyToken, new { hopDongId = id, newEndDate = "2026-01-01" });
         Assert.IsFalse(resp.Success);
     }
 
@@ -412,11 +441,7 @@ public class HopDongTests
     public async Task ChamDut_QuanLyTrucTiep_BiTuChoi_PhaiQuaDeXuat()
     {
         var (id, _) = await TaoHopDongChoPhongTrongAsync();
-        await _db.ExecuteAsync(
-            "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('ql', @h, 'QL A', 'QuanLy', @k)",
-            new { h = PasswordHasher.Hash("mk123456"), k = _khuId });
-        var s = await _auth.LoginAsync("ql", "mk123456");
-        var resp = await Call(ActionNames.HopDongChamDut, s.Token, new { hopDongId = id, lyDo = "QL cham dut", ngayBanGiao = DateOnly.FromDateTime(DateTime.Today.AddDays(40)).ToString("yyyy-MM-dd") });
+        var resp = await Call(ActionNames.HopDongChamDut, _quanLyToken, new { hopDongId = id, lyDo = "QL cham dut", ngayBanGiao = DateOnly.FromDateTime(DateTime.Today.AddDays(40)).ToString("yyyy-MM-dd") });
         Assert.IsFalse(resp.Success, "Quản lý không được chấm dứt trực tiếp — phải gửi đề xuất");
         Assert.AreEqual("ChoNhanPhong", await _db.ScalarT<string>("SELECT trang_thai FROM hop_dong WHERE id = @id", new { id }));
     }
@@ -469,7 +494,7 @@ public class HopDongTests
     public async Task SinhQr_MaCuVoHieu_MaMoiConHan()
     {
         var (id, pinCu) = await TaoHopDongChoPhongTrongAsync();
-        var resp = await Call(ActionNames.HopDongSinhQr, _chuTroToken, new { hopDongId = id });
+        var resp = await Call(ActionNames.HopDongSinhQr, _quanLyToken, new { hopDongId = id });
         Assert.IsTrue(resp.Success, resp.Message);
         var el = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(resp.Data!));
         var pinMoi = el.GetProperty("maPin").GetString()!;
@@ -487,7 +512,7 @@ public class HopDongTests
     [TestMethod]
     public async Task PhuLuc_Lay_CapNhat_ThemNguoi()
     {
-        var (id, _) = await TaoHopDongChoPhongTrongAsync();
+        var (id, _) = await TaoHopDongChoPhongTrongAsync(soNguoi: 2);
 
         var lay = await Call(ActionNames.PhuLucLay, _chuTroToken, new { hopDongId = id });
         Assert.IsTrue(lay.Success, lay.Message);
@@ -496,7 +521,7 @@ public class HopDongTests
         StringAssert.Contains(json, "tenNguoiDaiDien");
         StringAssert.Contains(json, "dsPhuLuc");
 
-        var capNhat = await Call(ActionNames.PhuLucCapNhat, _chuTroToken, new
+        var capNhat = await Call(ActionNames.PhuLucCapNhat, _quanLyToken, new
         {
             hopDongId = id,
             nguoiOCung = new object[]
@@ -509,7 +534,7 @@ public class HopDongTests
             "SELECT COUNT(*) FROM phu_luc_hop_dong WHERE hop_dong_id = @id AND loai = 'ThemNguoi'", new { id }));
 
         // CCCD sai bị từ chối, không ghi rác
-        var sai = await Call(ActionNames.PhuLucCapNhat, _chuTroToken, new
+        var sai = await Call(ActionNames.PhuLucCapNhat, _quanLyToken, new
         {
             hopDongId = id,
             nguoiOCung = new object[] { new { hoTen = "Sai CCCD", cccd = "123", ngaySinh = "1999-05-10", queQuan = "X" } },
@@ -522,8 +547,8 @@ public class HopDongTests
     [TestMethod]
     public async Task PhuLuc_QuaHaiNguoiHoacTrungCccd_BiTuChoiKhongGhiThem()
     {
-        var (id, _) = await TaoHopDongChoPhongTrongAsync();
-        var tooMany = await Call(ActionNames.PhuLucCapNhat, _chuTroToken, new
+        var (id, _) = await TaoHopDongChoPhongTrongAsync(soNguoi: 2);
+        var tooMany = await Call(ActionNames.PhuLucCapNhat, _quanLyToken, new
         {
             hopDongId = id,
             nguoiOCung = new object[]
@@ -536,7 +561,7 @@ public class HopDongTests
         Assert.IsFalse(tooMany.Success, "Tối đa hai người ở chung ngoài người đại diện");
         Assert.AreEqual(0, await _db.ScalarT<int>("SELECT COUNT(*) FROM phu_luc_hop_dong WHERE hop_dong_id=@id AND loai='ThemNguoi'", new { id }));
 
-        var sameAsRepresentative = await Call(ActionNames.PhuLucCapNhat, _chuTroToken, new
+        var sameAsRepresentative = await Call(ActionNames.PhuLucCapNhat, _quanLyToken, new
         {
             hopDongId = id,
             nguoiOCung = new object[]
@@ -567,7 +592,7 @@ public class HopDongTests
     {
         await TaoHopDongChoPhongTrongAsync();
         // phòng vẫn Trong (chưa ai nhận) nhưng đã có hợp đồng chờ — lập lần 2 phải bị chặn
-        var resp = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var resp = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phongTrongId, nguoiDaiDienId = _khachId,
             ngayBatDau = "2027-01-01", ngayKetThuc = "2028-01-01", giaThue = 2500000,
@@ -668,8 +693,8 @@ public class HopDongTests
     [TestMethod]
     public async Task PhuLucLay_TraNguoiOCung_KhopClient()
     {
-        var (id, _) = await TaoHopDongChoPhongTrongAsync();
-        await Call(ActionNames.PhuLucCapNhat, _chuTroToken, new
+        var (id, _) = await TaoHopDongChoPhongTrongAsync(soNguoi: 2);
+        await Call(ActionNames.PhuLucCapNhat, _quanLyToken, new
         {
             hopDongId = id,
             nguoiOCung = new object[] { new { hoTen = "NOC A", cccd = "012345678904", ngaySinh = "1999-05-10", queQuan = "Da Nang", noiLamViec = "UEA", soDienThoai = "0909876543" } },

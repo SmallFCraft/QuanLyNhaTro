@@ -17,6 +17,7 @@ public class SiteRoomTests
     private RequestRouter _router = null!;
     private string _chuTroToken = null!;
     private string _quanLyAToken = null!;
+    private string _adminToken = null!;
 
     [TestInitialize]
     public async Task Setup()
@@ -45,6 +46,10 @@ public class SiteRoomTests
         var s2 = await auth.LoginAsync("qla", "qla");
         _quanLyAToken = s2.Token; // khu_tro_id cập nhật sau khi gán; session scope sẽ đọc lại từ DB
         await auth.LoginAsync("letan", "letan");
+        // Administrator chỉ đăng nhập qua cửa sổ server, không qua TCP thường.
+        var adminId = await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) VALUES ('admin', @h, 'Admin', 'Administrator')", new { h = PasswordHasher.Hash("admin") });
+        _adminToken = "admin";
+        await _sessions.AddAsync(new(adminId, "admin", VaiTroNguoiDung.Administrator, null, null, _adminToken));
     }
 
 
@@ -57,23 +62,27 @@ public class SiteRoomTests
 
     private static string GetRaw(ResponsePacket resp) => JsonDefaults.Serialize(resp.Data!);
 
-    private async Task<ResponsePacket> Call(string action, string? token, object? data, string ctx = "c") =>
-        await _router.HandleAsync(RequestPacket.Create(action, token, data), new ClientContext(ctx));
+    private Task<ResponsePacket> Call(string action, string? token, object? data, string ctx = "c") =>
+        token == _adminToken
+            ? _router.HandleConsoleAsync(RequestPacket.Create(action, token, data))
+            : _router.HandleAsync(RequestPacket.Create(action, token, data), new ClientContext(ctx));
 
     [TestMethod]
-    public async Task ChuTro_TaoKhuVaPhong_Ok()
+    public async Task QuanLy_TaoPhongTrongKhuDaGan_TrungMaBiChan()
     {
         var khu = await Call(ActionNames.KHU_TRO_THEM, _chuTroToken,
             new { tenKhuTro = "Khu A", diaChi = "Da Nang" });
         Assert.IsTrue(khu.Success, khu.Message);
         var khuId = GetInt(khu, "khuTroId");
 
-        var phong = await Call(ActionNames.PHONG_THEM, _chuTroToken,
+        Assert.IsTrue((await Call(ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY, _chuTroToken, new { khuTroId = khuId, tenDangNhapQuanLy = "qla" })).Success);
+        var qla = (await new AuthenticationService(_db, _sessions).LoginAsync("qla", "qla")).Token;
+        var phong = await Call(ActionNames.PHONG_THEM, qla,
             new { khuTroId = khuId, soPhong = "101", giaThue = 2500000m, soNguoiToiDa = 3 });
         Assert.IsTrue(phong.Success, phong.Message);
 
         // Số phòng trùng trong cùng khu bị UNIQUE chặn → BusinessRule
-        var dup = await Call(ActionNames.PHONG_THEM, _chuTroToken,
+        var dup = await Call(ActionNames.PHONG_THEM, qla,
             new { khuTroId = khuId, soPhong = "101", giaThue = 2500000m, soNguoiToiDa = 3 });
         Assert.IsFalse(dup.Success);
     }
@@ -83,12 +92,11 @@ public class SiteRoomTests
     {
         var khu = GetInt(await Call(ActionNames.KHU_TRO_THEM, _chuTroToken,
             new { tenKhuTro = "A", diaChi = "x" }), "khuTroId");
-        var room = GetInt(await Call(ActionNames.PHONG_THEM, _chuTroToken,
-            new { khuTroId = khu, soPhong = "101", giaThue = 1000000m, soNguoiToiDa = 2 }), "phongId");
+        await _db.ExecuteAsync("INSERT INTO phong (khu_tro_id, so_phong, gia_thue, so_nguoi_toi_da) VALUES (@k, '101', 1000000, 2)", new { k = khu });
         await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('qlrights',@h,'QL','QuanLy',@k)", new { h = PasswordHasher.Hash("qlrights"), k = khu });
         var manager = new AuthenticationService(_db, _sessions);
         var token = (await manager.LoginAsync("qlrights", "qlrights")).Token;
-        var saved = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, _chuTroToken, new
+        var saved = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, _adminToken, new
         {
             vaiTro = "QuanLy", thuHoi = new[] { ActionNames.PHONG_LAY_TAT_CA }, capQuyen = Array.Empty<string>()
         });
@@ -100,6 +108,7 @@ public class SiteRoomTests
     [TestMethod]
     public async Task ChuTro_TuChoiThuHoiQuyenNen_KhongDanhDauVaiTroTuyChinh()
     {
+        // Chỉ Administrator đổi được ma trận quyền; Chủ trọ gọi thẳng cũng bị từ chối.
         var denied = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, _chuTroToken, new
         {
             vaiTro = "ChuTro", thuHoi = new[] { ActionNames.DANG_NHAP }, capQuyen = Array.Empty<string>()
@@ -113,7 +122,7 @@ public class SiteRoomTests
     public async Task ChuTro_LanDauTuyChinhKhongCapLaiQuyenDaThieu()
     {
         await _db.ExecuteAsync("INSERT INTO quyen_vai_tro (vai_tro, hanh_dong) VALUES ('QuanLy', @a)", new { a = ActionNames.PHONG_LAY_CHI_TIET });
-        var saved = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, _chuTroToken, new
+        var saved = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, _adminToken, new
         {
             vaiTro = "QuanLy", thuHoi = Array.Empty<string>(), capQuyen = Array.Empty<string>()
         });
@@ -123,19 +132,23 @@ public class SiteRoomTests
     }
 
     [TestMethod]
-    public async Task ChuTro_CapNhatPhong_ThayDoiSoPhongVaGia()
+    public async Task QuanLy_CapNhatPhong_ThayDoiSoPhongVaGia()
     {
         var khu = GetInt(await Call(ActionNames.KHU_TRO_THEM, _chuTroToken,
             new { tenKhuTro = "A", diaChi = "x" }), "khuTroId");
-        var phong = GetInt(await Call(ActionNames.PHONG_THEM, _chuTroToken,
+        Assert.IsTrue((await Call(ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY, _chuTroToken, new { khuTroId = khu, tenDangNhapQuanLy = "qla" })).Success);
+        var qla = (await new AuthenticationService(_db, _sessions).LoginAsync("qla", "qla")).Token;
+        var phong = GetInt(await Call(ActionNames.PHONG_THEM, qla,
             new { khuTroId = khu, soPhong = "101", giaThue = 1000000m, soNguoiToiDa = 2 }), "phongId");
-        var resp = await Call(ActionNames.PHONG_CAP_NHAT, _chuTroToken,
-            new { phongId = phong, soPhong = "A-101", giaThue = 1500000m, soNguoiToiDa = 3, moTa = "da sua" });
+        // Quản lý sửa thông tin vận hành; giá thuê không thuộc quyền của quản lý.
+        var resp = await Call(ActionNames.PHONG_CAP_NHAT, qla,
+            new { phongId = phong, soPhong = "A-101", soNguoiToiDa = 3, moTa = "da sua" });
         Assert.IsTrue(resp.Success, resp.Message);
-        var rows = await _db.QueryAsync("SELECT so_phong, gia_thue, so_nguoi_toi_da FROM phong WHERE id=@id", new { id = phong });
+        var rows = await _db.QueryAsync("SELECT so_phong, so_nguoi_toi_da FROM phong WHERE id=@id", new { id = phong });
         Assert.AreEqual("A-101", rows[0]["so_phong"]);
-        Assert.AreEqual(1500000m, Convert.ToDecimal(rows[0]["gia_thue"]));
         Assert.AreEqual(3, Convert.ToInt32(rows[0]["so_nguoi_toi_da"]));
+        // ponytail: chưa có vai trò nào đổi được giá thuê sau khi tách quyền vận hành; xem báo cáo.
+        Assert.IsFalse((await Call(ActionNames.PHONG_CAP_NHAT, qla, new { phongId = phong, giaThue = 1500000m })).Success);
     }
 
     [TestMethod]
@@ -146,14 +159,13 @@ public class SiteRoomTests
             new { tenKhuTro = "A", diaChi = "x" }), "khuTroId");
         var khuB = GetInt(await Call(ActionNames.KHU_TRO_THEM, _chuTroToken,
             new { tenKhuTro = "B", diaChi = "y" }), "khuTroId");
-        await Call(ActionNames.PHONG_THEM, _chuTroToken, new { khuTroId = khuA, soPhong = "A1", giaThue = 1m, soNguoiToiDa = 1 });
-        await Call(ActionNames.PHONG_THEM, _chuTroToken, new { khuTroId = khuB, soPhong = "B1", giaThue = 1m, soNguoiToiDa = 1 });
+        // Quản lý khu A tạo phòng trong khu mình; phòng khu B tạo thẳng bằng DB.
+        var gansA = await Call(ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY, _chuTroToken, new { khuTroId = khuA, tenDangNhapQuanLy = "qla" });
+        Assert.IsTrue(gansA.Success, "PHAN_CONG: " + gansA.Message);
+        var qla = (await new AuthenticationService(_db, _sessions).LoginAsync("qla", "qla")).Token;
+        Assert.IsTrue((await Call(ActionNames.PHONG_THEM, qla, new { khuTroId = khuA, soPhong = "A1", giaThue = 1m, soNguoiToiDa = 1 })).Success);
+        await _db.ExecuteAsync("INSERT INTO phong (khu_tro_id, so_phong, gia_thue, so_nguoi_toi_da) VALUES (@k, 'B1', 1, 1)", new { k = khuB });
         Assert.AreNotEqual(khuA, khuB, "khuA=" + khuA + " khuB=" + khuB);
-
-        // Gán QuanLy (tài khoản 'qla') vào khu A
-        var gans = await Call(ActionNames.KHU_TRO_PHAN_CONG_QUAN_LY, _chuTroToken,
-            new { khuTroId = khuA, tenDangNhapQuanLy = "qla" });
-        Assert.IsTrue(gans.Success, "PHAN_CONG: " + gans.Message);
 
         // Session 'qla' đã có trước khi gán → cần đăng nhập lại để nhận khu mới
         var auth = new AuthenticationService(_db, _sessions);
@@ -269,7 +281,7 @@ public class SiteRoomTests
     {
         var khu = await Call(ActionNames.KHU_TRO_THEM, _chuTroToken, new { tenKhuTro = "K", diaChi = "z" });
         var khuId = GetInt(khu, "khuTroId");
-        await Call(ActionNames.PHONG_THEM, _chuTroToken, new { khuTroId = khuId, soPhong = "1", giaThue = 1m, soNguoiToiDa = 1 });
+        await _db.ExecuteAsync("INSERT INTO phong (khu_tro_id, so_phong, gia_thue, so_nguoi_toi_da) VALUES (@k, '1', 1, 1)", new { k = khuId });
         var del = await Call(ActionNames.KHU_TRO_XOA, _chuTroToken, new { khuTroId = khuId });
         Assert.IsFalse(del.Success);
         StringAssert.Contains(del.Message, "còn phòng");

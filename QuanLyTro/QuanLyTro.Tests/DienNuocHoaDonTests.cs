@@ -21,6 +21,8 @@ public class DienNuocHoaDonTests
     private EmailFixture _email = null!;
     private AuthenticationService _auth = null!;
     private string _chuTroToken = null!;
+    private string _nvToken = null!;
+    private string _leTanToken = null!;
     private int _khuId;
     private int _phong1Id;
     private int _phong2Id;
@@ -63,6 +65,19 @@ public class DienNuocHoaDonTests
 
         _tokenQLKhu1 = await TaoVaLoginQLAsync("qlkhu1", _khuId);
         _tokenQLKhu2 = await TaoVaLoginQLAsync("qlkhu2", _khu2Id);
+
+        // Vận hành hóa đơn: nhân viên lập/ghi chỉ số, lễ tân thu tiền và đối soát.
+        _nvToken = await TaoVaLoginAsync("nv", "NhanVien");
+        _leTanToken = await TaoVaLoginAsync("letan", "LeTan");
+    }
+
+    private async Task<string> TaoVaLoginAsync(string ten, string vaiTro)
+    {
+        // CK_tk_khu: chỉ QuanLy được gắn khu_tro_id.
+        await _db.ExecuteAsync(
+            "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES (@t, @h, @t, @v, @k)",
+            new { t = ten, h = PasswordHasher.Hash(ten), v = vaiTro, k = vaiTro == "QuanLy" ? (int?)_khuId : null });
+        return (await _auth.LoginAsync(ten, ten)).Token;
     }
 
     private async Task<string> TaoVaLoginQLAsync(string ten, int khuId)
@@ -98,14 +113,15 @@ public class DienNuocHoaDonTests
     // ---------- RBAC ma trận quyền ----------
 
     [TestMethod]
-    public async Task RBAC_QuanLy_DuocGhiSoVaLapHoaDon()
+    public async Task RBAC_QuanLy_GhiSoTrongKhu_KhongLapHoaDonKhongThuTien()
     {
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DIEN_NUOC_LAY_KY_TRUOC));
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DIEN_NUOC_GHI_SO));
-        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_TAO));
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_LAY_TAT_CA));
-        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_THANH_TOAN));
-        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DOI_SOAT_CHAY));
+        // Lập hóa đơn và thu tiền thuộc nhân viên/lễ tân, không thuộc quản lý khu.
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_TAO));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_THANH_TOAN));
+        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DOI_SOAT_CHAY));
     }
 
     [TestMethod]
@@ -119,24 +135,36 @@ public class DienNuocHoaDonTests
     }
 
     [TestMethod]
-    public async Task RBAC_LeTanVaCongAn_KhongCoQuyenNhomDienNuocHoaDon()
+    public async Task RBAC_CongAn_KhongCoQuyenNhomDienNuocHoaDon()
     {
-        foreach (var role in new[] { VaiTroNguoiDung.LeTan, VaiTroNguoiDung.NhanVien, VaiTroNguoiDung.CongAn })
+        foreach (var action in new[]
         {
-            Assert.IsFalse(DefaultPermissions.Allowed(role, ActionNames.DIEN_NUOC_GHI_SO), role.ToString());
-            Assert.IsFalse(DefaultPermissions.Allowed(role, ActionNames.HOA_DON_TAO), role.ToString());
-            Assert.IsFalse(DefaultPermissions.Allowed(role, ActionNames.HOA_DON_CUA_TOI), role.ToString());
-            Assert.IsFalse(DefaultPermissions.Allowed(role, ActionNames.DOI_SOAT_CHAY), role.ToString());
-        }
+            ActionNames.DIEN_NUOC_GHI_SO, ActionNames.DIEN_NUOC_LAY_KY_TRUOC,
+            ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_CUA_TOI,
+            ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY,
+        })
+            Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.CongAn, action), action);
     }
 
     [TestMethod]
-    public async Task RBAC_LeTan_GoiGhiSo_QuaRouterBiTuChoi()
+    public async Task RBAC_ChuTro_ChiDocHoaDon_KhongGhiSoKhongThuTien()
+    {
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.ChuTro, ActionNames.HOA_DON_LAY_TAT_CA));
+        foreach (var action in new[]
+        {
+            ActionNames.DIEN_NUOC_GHI_SO, ActionNames.DIEN_NUOC_LAY_KY_TRUOC,
+            ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY,
+        })
+            Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.ChuTro, action), action);
+    }
+
+    [TestMethod]
+    public async Task RBAC_CongAn_GoiGhiSo_QuaRouterBiTuChoi()
     {
         await _db.ExecuteAsync(
-            "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) VALUES ('letan', @h, 'Le Tan', 'LeTan')",
-            new { h = PasswordHasher.Hash("letan") });
-        var token = (await _auth.LoginAsync("letan", "letan")).Token;
+            "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) VALUES ('congan', @h, 'Cong An', 'CongAn')",
+            new { h = PasswordHasher.Hash("congan") });
+        var token = (await _auth.LoginAsync("congan", "congan")).Token;
         var resp = await GhiSoAsync(token, _phong1Id, "2026-11", 0, 10, 0, 5);
         Assert.IsFalse(resp.Success);
     }
@@ -146,7 +174,7 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LayKyTruoc_ChuaCoDuLieu_TraGiaTri0()
     {
-        var resp = await Call(ActionNames.DIEN_NUOC_LAY_KY_TRUOC, _chuTroToken,
+        var resp = await Call(ActionNames.DIEN_NUOC_LAY_KY_TRUOC, _nvToken,
             new { phongId = _phong1Id, kyCuoc = "2026-11" });
         Assert.IsTrue(resp.Success, resp.Message);
         var el = El(resp);
@@ -157,8 +185,8 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LayKyTruoc_CoKyTruoc_TraDienMoiKyTruoc()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-10", 100, 150, 10, 15);
-        var resp = await Call(ActionNames.DIEN_NUOC_LAY_KY_TRUOC, _chuTroToken,
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-10", 100, 150, 10, 15);
+        var resp = await Call(ActionNames.DIEN_NUOC_LAY_KY_TRUOC, _nvToken,
             new { phongId = _phong1Id, kyCuoc = "2026-11" });
         Assert.IsTrue(resp.Success, resp.Message);
         var el = El(resp);
@@ -174,9 +202,9 @@ public class DienNuocHoaDonTests
     public async Task LayKyTruoc_PhanBietChuaCoVaChiSo0(bool coKyTruoc)
     {
         if (coKyTruoc)
-            Assert.IsTrue((await GhiSoAsync(_chuTroToken, _phong1Id, "2026-10", 0, 0, 0, 0)).Success);
+            Assert.IsTrue((await GhiSoAsync(_nvToken, _phong1Id, "2026-10", 0, 0, 0, 0)).Success);
 
-        var resp = await Call(ActionNames.DIEN_NUOC_LAY_KY_TRUOC, _chuTroToken,
+        var resp = await Call(ActionNames.DIEN_NUOC_LAY_KY_TRUOC, _nvToken,
             new { phongId = _phong1Id, kyCuoc = "2026-11" });
         Assert.IsTrue(resp.Success, resp.Message);
         var el = El(resp);
@@ -189,7 +217,7 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LayKyTruoc_QuanLyKhuKhac_BiTuChoi()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-10", 0, 10, 0, 5);
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-10", 0, 10, 0, 5);
         var resp = await Call(ActionNames.DIEN_NUOC_LAY_KY_TRUOC, _tokenQLKhu2,
             new { phongId = _phong1Id, kyCuoc = "2026-11" });
         Assert.IsFalse(resp.Success);
@@ -200,7 +228,7 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task GhiSo_LanDau_TaoBanGhi()
     {
-        var resp = await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 100, 150, 10, 15);
+        var resp = await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 100, 150, 10, 15);
         Assert.IsTrue(resp.Success, resp.Message);
         var count = await _db.ScalarT<int>(
             "SELECT COUNT(*) FROM chi_so_dien_nuoc WHERE phong_id = @p AND ky_cuoc = @ky",
@@ -215,8 +243,8 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task GhiSo_Lan2_UpSert_KhongNhanBan()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 100, 150, 10, 15);
-        var resp = await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 100, 160, 10, 18);
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 100, 150, 10, 15);
+        var resp = await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 100, 160, 10, 18);
         Assert.IsTrue(resp.Success, resp.Message);
         var count = await _db.ScalarT<int>(
             "SELECT COUNT(*) FROM chi_so_dien_nuoc WHERE phong_id = @p AND ky_cuoc = @ky",
@@ -231,14 +259,14 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task GhiSo_DienMoiNhoHonDienCu_BiChan()
     {
-        var resp = await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 150, 100, 10, 15);
+        var resp = await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 150, 100, 10, 15);
         Assert.IsFalse(resp.Success, "BR-07: chỉ số mới < chỉ số cũ phải bị chặn");
     }
 
     [TestMethod]
     public async Task GhiSo_NuocKhoi_NuocMoiNhoHonNuocCu_BiChan()
     {
-        var resp = await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 20, 5, hinhThuc: "Khoi");
+        var resp = await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 20, 5, hinhThuc: "Khoi");
         Assert.IsFalse(resp.Success);
     }
 
@@ -246,7 +274,7 @@ public class DienNuocHoaDonTests
     public async Task GhiSo_Nguoi_KhongNhanBanNuocCu_NuocMoiBangNuocCu()
     {
         // UI mode 'Nguoi' gửi nuocMoi = nuocCu (không dùng đồng hồ nước)
-        var resp = await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 20, 20,
+        var resp = await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 20, 20,
             hinhThuc: "Nguoi", soNguoi: 3);
         Assert.IsTrue(resp.Success, resp.Message);
     }
@@ -270,7 +298,7 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task GhiSo_KyCuocSaiDinhDang_BiChan()
     {
-        var resp = await GhiSoAsync(_chuTroToken, _phong1Id, "11/2026", 0, 10, 0, 5);
+        var resp = await GhiSoAsync(_nvToken, _phong1Id, "11/2026", 0, 10, 0, 5);
         Assert.IsFalse(resp.Success, "kyCuoc phải là yyyy-MM");
     }
 
@@ -279,8 +307,8 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LapHoaDon_TinhTienDienNuoc_DungCongThuc()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 100, 150, 10, 15);
-        var resp = await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 100, 150, 10, 15);
+        var resp = await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
         Assert.IsTrue(resp.Success, resp.Message);
         var el = El(resp);
         // Fallback gia_thue phong (M3 hop_dong chưa merge): 2.500.000
@@ -297,8 +325,8 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LapHoaDon_NuocTheoNguoi_TinhSoNguoiNhanGia()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 20, 20, hinhThuc: "Nguoi", soNguoi: 3);
-        var resp = await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 20, 20, hinhThuc: "Nguoi", soNguoi: 3);
+        var resp = await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
         Assert.IsTrue(resp.Success, resp.Message);
         var el = El(resp);
         Assert.AreEqual(36000L, el.GetProperty("tienNuoc").GetInt64(), "3 người × 12000");
@@ -307,8 +335,8 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LapHoaDon_NuocDauNguoi_NguyenTacGiongNguoi()
     {
-        await GhiSoAsync(_chuTroToken, _phong2Id, "2026-11", 0, 10, 0, 0, hinhThuc: "DauNguoi", soNguoi: 2);
-        var resp = await LapHoaDonAsync(_chuTroToken, _phong2Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong2Id, "2026-11", 0, 10, 0, 0, hinhThuc: "DauNguoi", soNguoi: 2);
+        var resp = await LapHoaDonAsync(_nvToken, _phong2Id, "2026-11");
         Assert.IsTrue(resp.Success, resp.Message);
         var el = El(resp);
         Assert.AreEqual(24000L, el.GetProperty("tienNuoc").GetInt64(), "2 người × 12000");
@@ -317,8 +345,8 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LapHoaDon_PhiKhac_CongVaoTong()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 0, 0, 0);
-        var resp = await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11", phiKhac: 50000);
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 0, 0, 0);
+        var resp = await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11", phiKhac: 50000);
         Assert.IsTrue(resp.Success, resp.Message);
         var el = El(resp);
         Assert.AreEqual(50000L, el.GetProperty("phiKhac").GetInt64());
@@ -328,7 +356,7 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LapHoaDon_ChuaGhiChiSo_BiChan()
     {
-        var resp = await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
+        var resp = await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
         Assert.IsFalse(resp.Success);
         StringAssert.Contains(resp.Message, "chỉ số");
     }
@@ -336,10 +364,10 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LapHoaDon_TrungPhongKy_BiChan()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 0, 5);
-        var r1 = await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 0, 5);
+        var r1 = await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
         Assert.IsTrue(r1.Success, r1.Message);
-        var r2 = await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
+        var r2 = await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
         Assert.IsFalse(r2.Success, "(phòng, kỳ) trùng phải bị chặn");
         var count = await _db.ScalarT<int>(
             "SELECT COUNT(*) FROM hoa_don WHERE phong_id = @p AND ky_cuoc = @ky",
@@ -350,9 +378,12 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LapHoaDon_QuanLyPhongKhuKhac_BiTuChoi()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 0, 5);
-        var resp = await LapHoaDonAsync(_tokenQLKhu2, _phong1Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 0, 5);
+        // Quản lý khu B ghi chỉ số phòng khu A phải bị chặn theo phạm vi khu.
+        var resp = await GhiSoAsync(_tokenQLKhu2, _phong1Id, "2026-11", 0, 20, 0, 5);
         Assert.IsFalse(resp.Success);
+        // Và quản lý không có quyền lập hóa đơn ở bất kỳ khu nào.
+        Assert.IsFalse((await LapHoaDonAsync(_tokenQLKhu1, _phong1Id, "2026-11")).Success);
         var count = await _db.ScalarT<int>("SELECT COUNT(*) FROM hoa_don");
         Assert.AreEqual(0, count);
     }
@@ -362,12 +393,12 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LayHoaDon_LocKyVaPhong_DungTruongCamelCase()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 0, 5);
-        await GhiSoAsync(_chuTroToken, _phong2Id, "2026-11", 0, 10, 0, 5);
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-10", 0, 5, 0, 3);
-        await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
-        await LapHoaDonAsync(_chuTroToken, _phong2Id, "2026-11");
-        await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-10");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 0, 5);
+        await GhiSoAsync(_nvToken, _phong2Id, "2026-11", 0, 10, 0, 5);
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-10", 0, 5, 0, 3);
+        await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
+        await LapHoaDonAsync(_nvToken, _phong2Id, "2026-11");
+        await LapHoaDonAsync(_nvToken, _phong1Id, "2026-10");
 
         var thang11 = await Call(ActionNames.HOA_DON_LAY_TAT_CA, _chuTroToken, new { kyCuoc = "2026-11" });
         Assert.IsTrue(thang11.Success, thang11.Message);
@@ -388,10 +419,10 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task LayHoaDon_QuanLyChiThayKhuCuaMinh()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 0, 5);
-        await GhiSoAsync(_chuTroToken, _phongKhu2Id, "2026-11", 0, 10, 0, 5);
-        await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
-        await LapHoaDonAsync(_chuTroToken, _phongKhu2Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 0, 5);
+        await GhiSoAsync(_nvToken, _phongKhu2Id, "2026-11", 0, 10, 0, 5);
+        await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
+        await LapHoaDonAsync(_nvToken, _phongKhu2Id, "2026-11");
 
         var resp = await Call(ActionNames.HOA_DON_LAY_TAT_CA, _tokenQLKhu1, new { kyCuoc = "2026-11" });
         Assert.IsTrue(resp.Success, resp.Message);
@@ -405,11 +436,11 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task ThuTien_ChuaThu_ChuyenDaThu_GhiNgayDong()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 0, 5);
-        await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 0, 5);
+        await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
         var hdId = await _db.ScalarT<int>("SELECT id FROM hoa_don WHERE phong_id = @p", new { p = _phong1Id });
 
-        var resp = await Call(ActionNames.HOA_DON_THANH_TOAN, _chuTroToken, new { hoaDonId = hdId });
+        var resp = await Call(ActionNames.HOA_DON_THANH_TOAN, _leTanToken, new { hoaDonId = hdId });
         Assert.IsTrue(resp.Success, resp.Message);
         var trangThai = await _db.ScalarT<string>(
             "SELECT trang_thai FROM hoa_don WHERE id = @id", new { id = hdId });
@@ -425,31 +456,32 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task ThuTien_DaThu_BiChan_HoaDonBatBian()
     {
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 0, 5);
-        await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 0, 5);
+        await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
         var hdId = await _db.ScalarT<int>("SELECT id FROM hoa_don WHERE phong_id = @p", new { p = _phong1Id });
 
-        var r1 = await Call(ActionNames.HOA_DON_THANH_TOAN, _chuTroToken, new { hoaDonId = hdId });
+        var r1 = await Call(ActionNames.HOA_DON_THANH_TOAN, _leTanToken, new { hoaDonId = hdId });
         Assert.IsTrue(r1.Success, r1.Message);
-        var r2 = await Call(ActionNames.HOA_DON_THANH_TOAN, _chuTroToken, new { hoaDonId = hdId });
+        var r2 = await Call(ActionNames.HOA_DON_THANH_TOAN, _leTanToken, new { hoaDonId = hdId });
         Assert.IsFalse(r2.Success, "BR-11: thu lại hóa đơn đã thu phải báo lỗi");
     }
 
     [TestMethod]
     public async Task ThuTien_HoaDonKhongTonTai_BiChan()
     {
-        var resp = await Call(ActionNames.HOA_DON_THANH_TOAN, _chuTroToken, new { hoaDonId = 99999 });
+        var resp = await Call(ActionNames.HOA_DON_THANH_TOAN, _leTanToken, new { hoaDonId = 99999 });
         Assert.IsFalse(resp.Success);
     }
 
     [TestMethod]
-    public async Task ThuTien_QuanLyChiThuHoaDonKhuMinh()
+    public async Task ThuTien_QuanLyKhongDuocThuTien()
     {
-        await GhiSoAsync(_chuTroToken, _phongKhu2Id, "2026-11", 0, 10, 0, 5);
-        await LapHoaDonAsync(_chuTroToken, _phongKhu2Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phongKhu2Id, "2026-11", 0, 10, 0, 5);
+        await LapHoaDonAsync(_nvToken, _phongKhu2Id, "2026-11");
         var hdId = await _db.ScalarT<int>("SELECT id FROM hoa_don WHERE phong_id = @p", new { p = _phongKhu2Id });
         var resp = await Call(ActionNames.HOA_DON_THANH_TOAN, _tokenQLKhu1, new { hoaDonId = hdId });
-        Assert.IsFalse(resp.Success, "QuanLy khu A không được thu hóa đơn khu B");
+        Assert.IsFalse(resp.Success, "Thu tiền mặt chỉ thuộc lễ tân");
+        Assert.AreEqual("ChuaThu", await _db.ScalarT<string>("SELECT trang_thai FROM hoa_don WHERE id=@id", new { id = hdId }));
     }
 
     // ---------- HOA_DON_CUA_TOI ----------
@@ -475,8 +507,8 @@ public class DienNuocHoaDonTests
         var tk = await DangKyVaVoPhongAsync("012345678901", _phong1Id);
         foreach (var ky in new[] { "2026-08", "2026-09", "2026-10" })
         {
-            await GhiSoAsync(_chuTroToken, _phong1Id, ky, 0, 10, 0, 5);
-            await LapHoaDonAsync(_chuTroToken, _phong1Id, ky);
+            await GhiSoAsync(_nvToken, _phong1Id, ky, 0, 10, 0, 5);
+            await LapHoaDonAsync(_nvToken, _phong1Id, ky);
         }
 
         var token = (await _auth.LoginAsync("012345678901", "mk123456")).Token;
@@ -500,10 +532,10 @@ public class DienNuocHoaDonTests
     {
         var tkA = await DangKyVaVoPhongAsync("012345678901", _phong1Id);
         var tkB = await DangKyVaVoPhongAsync("012345678902", _phong2Id);
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 0, 5);
-        await GhiSoAsync(_chuTroToken, _phong2Id, "2026-11", 0, 10, 0, 5);
-        await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
-        await LapHoaDonAsync(_chuTroToken, _phong2Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 0, 5);
+        await GhiSoAsync(_nvToken, _phong2Id, "2026-11", 0, 10, 0, 5);
+        await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
+        await LapHoaDonAsync(_nvToken, _phong2Id, "2026-11");
 
         var tokenA = (await _auth.LoginAsync("012345678901", "mk123456")).Token;
         var resp = await Call(ActionNames.HOA_DON_CUA_TOI, tokenA, new { page = 1, soLuongMoiTrang = 10 });
@@ -535,8 +567,8 @@ public class DienNuocHoaDonTests
     public async Task HoaDonCuaToi_ChiSoKyNay_TraCungDuLieuChiSo()
     {
         var tk = await DangKyVaVoPhongAsync("012345678901", _phong1Id);
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 100, 150, 10, 15);
-        await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 100, 150, 10, 15);
+        await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
 
         var token = (await _auth.LoginAsync("012345678901", "mk123456")).Token;
         var resp = await Call(ActionNames.HOA_DON_CUA_TOI, token, new { page = 1, soLuongMoiTrang = 10 });
@@ -554,15 +586,15 @@ public class DienNuocHoaDonTests
     public async Task HoaDonCuaToi_KhachThayTrangThaiSauKhiChuTroThu()
     {
         var tk = await DangKyVaVoPhongAsync("012345678901", _phong1Id);
-        await GhiSoAsync(_chuTroToken, _phong1Id, "2026-11", 0, 10, 0, 5);
-        await LapHoaDonAsync(_chuTroToken, _phong1Id, "2026-11");
+        await GhiSoAsync(_nvToken, _phong1Id, "2026-11", 0, 10, 0, 5);
+        await LapHoaDonAsync(_nvToken, _phong1Id, "2026-11");
 
         var token = (await _auth.LoginAsync("012345678901", "mk123456")).Token;
         var truoc = await Call(ActionNames.HOA_DON_CUA_TOI, token, new { page = 1, soLuongMoiTrang = 10 });
         Assert.AreEqual("ChuaThu", El(truoc).GetProperty("danhSach")[0].GetProperty("trangThai").GetString());
 
         var hdId = await _db.ScalarT<int>("SELECT id FROM hoa_don WHERE phong_id = @p", new { p = _phong1Id });
-        var thu = await Call(ActionNames.HOA_DON_THANH_TOAN, _chuTroToken, new { hoaDonId = hdId });
+        var thu = await Call(ActionNames.HOA_DON_THANH_TOAN, _leTanToken, new { hoaDonId = hdId });
         Assert.IsTrue(thu.Success, thu.Message);
 
         var sau = await Call(ActionNames.HOA_DON_CUA_TOI, token, new { page = 1, soLuongMoiTrang = 10 });
@@ -651,7 +683,7 @@ public class DienNuocHoaDonTests
     [TestMethod]
     public async Task DoiSoat_KhongCoApiToken_TraZerosKhongLoi()
     {
-        var resp = await Call(ActionNames.DOI_SOAT_CHAY, _chuTroToken, new { });
+        var resp = await Call(ActionNames.DOI_SOAT_CHAY, _leTanToken, new { });
         Assert.IsTrue(resp.Success, resp.Message);
         var el = El(resp);
         Assert.AreEqual(0, el.GetProperty("soGiaoDichMoi").GetInt64());

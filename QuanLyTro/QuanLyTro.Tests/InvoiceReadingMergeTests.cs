@@ -17,7 +17,6 @@ public sealed class InvoiceReadingMergeTests
     private RequestRouter _router = null!;
     private int _room;
     private int _site;
-    private int _manager;
 
     [TestInitialize]
     public async Task Setup()
@@ -33,7 +32,6 @@ public sealed class InvoiceReadingMergeTests
         foreach (var role in new[] { VaiTroNguoiDung.ChuTro, VaiTroNguoiDung.QuanLy, VaiTroNguoiDung.KhachThue, VaiTroNguoiDung.NhanVien, VaiTroNguoiDung.LeTan, VaiTroNguoiDung.CongAn })
         {
             var id = await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap,mat_khau_hash,ho_ten,vai_tro,khu_tro_id) VALUES (@r,'unused',@r,@r,@s)", new { r = role.ToString(), s = role == VaiTroNguoiDung.QuanLy ? (int?)_site : null });
-            if (role == VaiTroNguoiDung.QuanLy) _manager = id;
             await sessions.AddAsync(new(id, role.ToString(), role, role == VaiTroNguoiDung.QuanLy ? _site : null, null, role.ToString()));
         }
     }
@@ -41,7 +39,8 @@ public sealed class InvoiceReadingMergeTests
     [TestCleanup]
     public async Task Cleanup() => await _isolated.DisposeAsync();
 
-    private Task<ResponsePacket> Call(string action, object data, string role = "ChuTro") =>
+    // Chủ trọ chỉ giám sát; lập hóa đơn và ghi chỉ số thuộc nhân viên vận hành.
+    private Task<ResponsePacket> Call(string action, object data, string role = "NhanVien") =>
         _router.HandleAsync(RequestPacket.Create(action, role, data), new ClientContext("invoice-merge"));
     private static JsonElement El(ResponsePacket response) => JsonSerializer.SerializeToElement(response.Data, JsonDefaults.Options);
     private object Reading(int old = 100, int current = 150, string mode = "Khoi", int people = 0) => new
@@ -50,7 +49,7 @@ public sealed class InvoiceReadingMergeTests
         nuocCu = 10, nuocMoi = mode == "Khoi" ? 15 : 10, giaNuoc = 12000L,
         hinhThucNuoc = mode, soNguoiNuoc = people
     };
-    private Task<ResponsePacket> Create(object? reading, string role = "ChuTro", long fee = 50000) =>
+    private Task<ResponsePacket> Create(object? reading, string role = "NhanVien", long fee = 50000) =>
         Call(ActionNames.HOA_DON_TAO, new { phongId = _room, kyCuoc = "2026-11", phiKhac = fee, chiSo = reading }, role);
     private Task<int> Count(string table) => _db.ScalarT<int>($"SELECT COUNT(*) FROM {table} WHERE phong_id=@p", new { p = _room });
     private Task<ResponsePacket> Save(int current = 150) => SaveFor("2026-11", 100, current);
@@ -59,6 +58,10 @@ public sealed class InvoiceReadingMergeTests
         phongId = _room, kyCuoc = ky, dienCu = old, dienMoi = current, giaDien = 3500,
         nuocCu = 10, nuocMoi = 15, giaNuoc = 12000, hinhThucNuoc = "Khoi"
     });
+
+    /// <summary>Thu hẹp quyền vai trò còn đúng tập đã cho (bảng quyền thay thế mặc định khi có dòng).</summary>
+    private Task SetRoleActionsAsync(string role, params string[] actions) => Task.WhenAll(actions.Select(a =>
+        _db.ExecuteAsync("INSERT IGNORE INTO quyen_vai_tro (vai_tro,hanh_dong) VALUES (@r,@a)", new { r = role, a })));
 
     [TestMethod]
     public async Task Create_WithReadings_PersistsBothAndCalculatesOnServer()
@@ -125,16 +128,19 @@ public sealed class InvoiceReadingMergeTests
     public async Task Create_MissingWritePermission_CannotChangeReadings()
     {
         Assert.IsTrue((await Save()).Success);
-        await _db.ExecuteAsync("INSERT INTO quyen_vai_tro (vai_tro,hanh_dong) VALUES ('QuanLy',@a)", new { a = ActionNames.HOA_DON_TAO });
-        Assert.IsFalse((await Create(Reading(current: 160), "QuanLy")).Success);
+        // Vai trò có quyền lập hóa đơn nhưng bị thu hồi quyền ghi chỉ số: không được đụng chỉ số.
+        await SetRoleActionsAsync("NhanVien", ActionNames.HOA_DON_TAO, ActionNames.PHONG_LAY_TAT_CA);
+        Assert.IsFalse((await Create(Reading(current: 160), "NhanVien")).Success);
         Assert.AreEqual(0, await Count("hoa_don"));
+        Assert.AreEqual(150, await _db.ScalarT<int>("SELECT dien_moi FROM chi_so_dien_nuoc WHERE phong_id=@p", new { p = _room }));
     }
 
     [TestMethod]
     [DataRow("KhachThue")]
-    [DataRow("NhanVien")]
     [DataRow("LeTan")]
     [DataRow("CongAn")]
+    [DataRow("ChuTro")]
+    [DataRow("QuanLy")]
     public async Task Create_ForbiddenRole_NoWrites(string role)
     {
         Assert.IsFalse((await Create(Reading(), role)).Success);
@@ -147,8 +153,12 @@ public sealed class InvoiceReadingMergeTests
     {
         var other = await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('Other','Other')");
         await _db.ExecuteAsync("UPDATE phong SET khu_tro_id=@s WHERE id=@p", new { s = other, p = _room });
-        Assert.IsFalse((await Create(Reading(), "QuanLy")).Success);
-        Assert.AreEqual(0, await Count("hoa_don"));
+        // Quản lý khu khác không ghi được chỉ số của phòng ngoài phạm vi.
+        Assert.IsFalse((await Call(ActionNames.DIEN_NUOC_GHI_SO, new
+        {
+            phongId = _room, kyCuoc = "2026-11", dienCu = 100, dienMoi = 150,
+            giaDien = 3500, nuocCu = 10, nuocMoi = 15, giaNuoc = 12000, hinhThucNuoc = "Khoi"
+        }, "QuanLy")).Success);
         Assert.AreEqual(0, await Count("chi_so_dien_nuoc"));
     }
 

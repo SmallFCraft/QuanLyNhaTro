@@ -67,6 +67,10 @@ public class DeXuatSuCoTests
             "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('quanly', @h, 'Quan Ly A', 'QuanLy', @k)",
             new { h = PasswordHasher.Hash("quanly"), k = _khuId });
         _quanLyToken = (await auth.LoginAsync("quanly", "quanly")).Token;
+        var managerId = await _db.ScalarT<int>("SELECT id FROM tai_khoan WHERE ten_dang_nhap='quanly'");
+        await _db.ExecuteAsync("UPDATE khu_tro SET quan_ly_tai_khoan_id=@managerId WHERE id=@k", new { managerId, k = _khuId });
+        await _db.ExecuteAsync(@"INSERT INTO khu_tro_uy_quyen (khu_tro_id,quan_ly_tai_khoan_id,nguoi_cap_tai_khoan_id,so_van_ban,ngay_bat_dau,ngay_ket_thuc)
+            VALUES (@k,@managerId,@owner,'TEST-UQ',DATE_SUB(CURDATE(),INTERVAL 1 DAY),DATE_ADD(CURDATE(),INTERVAL 30 DAY))", new { k = _khuId, managerId, owner = _chuTroId });
 
         // Tao 2 phong khu A + KhachThue o phong 101
         _phong1Id = await _db.ExecuteAsync(
@@ -103,13 +107,13 @@ public class DeXuatSuCoTests
         Assert.IsTrue(booked.Success, booked.Message);
         var id = GetInt(booked, "datLichId");
         var lichId = GetInt(booked, "lichId");
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraDuyet, _chuTroToken, new { lichId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraDuyet, _quanLyToken, new { lichId })).Success);
         // Chỉ chuyển yêu cầu thuê sau khi khách đã xem phòng xong.
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraGanNv, _chuTroToken, new { lichId, nhanVienId = _nhanVienId })).Success);
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraNhanViec, _chuTroToken, new { lichId })).Success);
-        Assert.IsTrue((await Call(ActionNames.LichKiemTraHoanThanh, _chuTroToken, new { lichId, ketQua = "Khách đã xem, đồng ý thuê" })).Success);
-        Assert.IsTrue((await Call(ActionNames.DatLichChuyenThue, _chuTroToken, new { datLichId = id })).Success);
-        Assert.IsTrue((await Call(ActionNames.DatLichXacNhan, _chuTroToken, new { datLichId = id, cccd = "012345678901" })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraGanNv, _quanLyToken, new { lichId, nhanVienId = _nhanVienId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraNhanViec, _quanLyToken, new { lichId })).Success);
+        Assert.IsTrue((await Call(ActionNames.LichKiemTraHoanThanh, _quanLyToken, new { lichId, ketQua = "Khách đã xem, đồng ý thuê" })).Success);
+        Assert.IsTrue((await Call(ActionNames.DatLichChuyenThue, _quanLyToken, new { datLichId = id })).Success);
+        Assert.IsTrue((await Call(ActionNames.DatLichXacNhan, _quanLyToken, new { datLichId = id, cccd = "012345678901" })).Success);
         return id;
     }
 
@@ -359,7 +363,7 @@ public class DeXuatSuCoTests
     }
 
     [TestMethod]
-    public async Task SuCo_KhanCap_ChiQuanLyHoacChuTro_ChuyenTrangThai()
+    public async Task SuCo_KhanCap_ChiQuanLy_ChuyenTrangThai()
     {
         await _db.ExecuteAsync(
             @"INSERT INTO lich_kiem_tra (phong_id, thoi_gian, trang_thai, nhan_vien_id)
@@ -415,13 +419,13 @@ public class DeXuatSuCoTests
         });
         Assert.IsFalse(staffComplete.Success, "Nhân viên không được hoàn tất sự cố Khẩn cấp đã tiếp nhận.");
 
-        var ownerTry = await Call(ActionNames.SuCoCapNhatTrangThai, _chuTroToken, new
+        var managerComplete = await Call(ActionNames.SuCoCapNhatTrangThai, _quanLyToken, new
         {
             suCoId = urgentId,
             trangThai = "DaXuLy",
             ketQua = "Da cat dien, thay aptomat"
         });
-        Assert.IsTrue(ownerTry.Success, ownerTry.Message);
+        Assert.IsTrue(managerComplete.Success, managerComplete.Message);
 
         // Sự cố mức thường vẫn để nhân viên phụ trách xử lý như trước.
         var normal = await Call(ActionNames.SuCoTao, _nhanVienToken, new
@@ -446,7 +450,9 @@ public class DeXuatSuCoTests
             "INSERT INTO phong (khu_tro_id, so_phong, gia_thue, so_nguoi_toi_da) VALUES (@k, '201', 2000000, 2)",
             new { k = _khuB_Id });
 
-        var r1 = await Call(ActionNames.SuCoTao, _chuTroToken, new
+        var receptionId = await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap,mat_khau_hash,ho_ten,vai_tro) VALUES ('reception','unused','Reception','LeTan')");
+        await _sessions.AddAsync(new(receptionId, "reception", VaiTroNguoiDung.LeTan, null, null, "reception"));
+        var r1 = await Call(ActionNames.SuCoTao, "reception", new
         {
             phongId = phongB,
             mucDo = "Thap",
@@ -657,9 +663,9 @@ public class DeXuatSuCoTests
             ActionNames.BaoCaoTongQuan,
         };
 
-        // ChuTro: tat ca 8
         foreach (var a in m4bActions)
-            Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.ChuTro, a), $"ChuTro phai co {a}");
+            Assert.AreEqual(a is ActionNames.DeXuatLayTatCa or ActionNames.DeXuatDuyet or ActionNames.DeXuatTuChoi or ActionNames.SuCoLayTheoKhu or ActionNames.BaoCaoTongQuan,
+                DefaultPermissions.Allowed(VaiTroNguoiDung.ChuTro, a), a);
 
         // CongAn: khong co action nao nhom M4b
         foreach (var a in m4bActions)
@@ -703,7 +709,7 @@ public class DeXuatSuCoTests
         // hợp đồng chờ nhận phòng (chưa ai ở): QuanLy gửi đề xuất chấm dứt → duyệt → ChamDut, phòng Trong
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=NULL WHERE tai_khoan_id=@t", new { t = _khachId });
         var bookingId = await ConfirmRentalBookingAsync();
-        var hopDongResp = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var hopDongResp = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phong2Id, nguoiDaiDienId = _khachId, datLichId = bookingId,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2200000,
@@ -735,7 +741,7 @@ public class DeXuatSuCoTests
     {
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=NULL WHERE tai_khoan_id=@t", new { t = _khachId });
         var bookingId = await ConfirmRentalBookingAsync();
-        var hopDong = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var hopDong = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phong2Id, nguoiDaiDienId = _khachId, datLichId = bookingId,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2200000,
@@ -773,7 +779,7 @@ public class DeXuatSuCoTests
     {
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@t", new { p = _phong2Id, t = _khachId });
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='DaThue' WHERE id=@p", new { p = _phong2Id });
-        var hd = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var hd = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phong2Id, nguoiDaiDienId = _khachId,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2200000, trangThai = "HieuLuc",
@@ -802,7 +808,7 @@ public class DeXuatSuCoTests
 
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@t", new { p = _phong2Id, t = _khachId });
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='DaThue' WHERE id=@p", new { p = _phong2Id });
-        var hopDongResp = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var hopDongResp = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phong2Id, nguoiDaiDienId = _khachId,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 2200000,

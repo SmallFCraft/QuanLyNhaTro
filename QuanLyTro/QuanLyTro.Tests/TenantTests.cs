@@ -17,6 +17,7 @@ public class TenantTests
     private RequestRouter _router = null!;
     private EmailFixture _email = null!;
     private string _chuTroToken = null!;
+    private string _quanLyToken = null!;
     private int _khuId;
     private int _phong1Id;
     private int _phong2Id;
@@ -49,6 +50,11 @@ public class TenantTests
         _phong2Id = await _db.ExecuteAsync(
             "INSERT INTO phong (khu_tro_id, so_phong, gia_thue, so_nguoi_toi_da) VALUES (@k, '102', 2500000, 2)",
             new { k = _khuId });
+        var managerId = await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap,mat_khau_hash,ho_ten,vai_tro,khu_tro_id) VALUES ('fixture-manager',@h,'Fixture Manager','QuanLy',@k)", new { h = PasswordHasher.Hash("fixture-manager"), k = _khuId });
+        await _db.ExecuteAsync("UPDATE khu_tro SET quan_ly_tai_khoan_id=@managerId WHERE id=@k", new { managerId, k = _khuId });
+        await _db.ExecuteAsync(@"INSERT INTO khu_tro_uy_quyen (khu_tro_id,quan_ly_tai_khoan_id,nguoi_cap_tai_khoan_id,so_van_ban,ngay_bat_dau,ngay_ket_thuc)
+            SELECT @k,@managerId,id,'TEST-UQ',DATE_SUB(CURDATE(),INTERVAL 1 DAY),DATE_ADD(CURDATE(),INTERVAL 30 DAY) FROM tai_khoan WHERE vai_tro='ChuTro'", new { k = _khuId, managerId });
+        _quanLyToken = (await auth.LoginAsync("fixture-manager", "fixture-manager")).Token;
     }
 
     private async Task<ResponsePacket> Call(string action, string? token, object? data, string ctx = "c") =>
@@ -107,7 +113,7 @@ public class TenantTests
         Assert.IsFalse(resp.Success);
         // Không để lại rác: chỉ 1 tai_khoan + 1 hồ sơ của lần đăng ký đầu
         var tk = await _db.ScalarT<int>("SELECT COUNT(*) FROM tai_khoan");
-        Assert.AreEqual(2, tk); // chutro + khach 1
+        Assert.AreEqual(3, tk); // chủ trọ, quản lý và khách
         var hs = await _db.ScalarT<int>("SELECT COUNT(*) FROM ho_so_khach_thue");
         Assert.AreEqual(1, hs);
     }
@@ -179,7 +185,7 @@ public class TenantTests
     public async Task ThemKhach_PhongBaoTri_BiTuChoiVaKhongTaoTaiKhoan()
     {
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='BaoTri' WHERE id=@p", new { p = _phong1Id });
-        var response = await Call(ActionNames.KHACH_THUE_THEM, _chuTroToken, new
+        var response = await Call(ActionNames.KHACH_THUE_THEM, _quanLyToken, new
         {
             tenDangNhap = "khachbaotri", matKhau = "mk123456", hoTen = "Khach bao tri",
             cccd = "012345678905", ngaySinh = "1999-02-03", soDienThoai = "0902222336",
@@ -193,7 +199,7 @@ public class TenantTests
     public async Task ThemKhach_PhongChiConMotCho_VanThemDuoc()
     {
         await _db.ExecuteAsync("UPDATE phong SET so_nguoi_toi_da=1 WHERE id=@p", new { p = _phong1Id });
-        var response = await Call(ActionNames.KHACH_THUE_THEM, _chuTroToken, new
+        var response = await Call(ActionNames.KHACH_THUE_THEM, _quanLyToken, new
         {
             tenDangNhap = "khachcuoicho", matKhau = "mk123456", hoTen = "Khach cuoi cho",
             cccd = "012345678904", ngaySinh = "1999-02-03", soDienThoai = "0902222334",
@@ -207,7 +213,7 @@ public class TenantTests
     [TestMethod]
     public async Task ThemKhach_GanPhongVaTamTru_TrongCungGiaoDich()
     {
-        var resp = await Call(ActionNames.KHACH_THUE_THEM, _chuTroToken, new
+        var resp = await Call(ActionNames.KHACH_THUE_THEM, _quanLyToken, new
         {
             tenDangNhap = "khachmoi", matKhau = "mk123456", hoTen = "Khach moi",
             cccd = "012345678902", ngaySinh = "1999-02-03", soDienThoai = "0902222333",
@@ -228,7 +234,7 @@ public class TenantTests
         var id = await DangKyAsync("012345678915");
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@id", new { p = _phong1Id, id });
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='DaThue' WHERE id=@p", new { p = _phong1Id });
-        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _chuTroToken, new
+        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _quanLyToken, new
         {
             taiKhoanId = id, hoTen = "Khach Test", cccd = "012345678915", ngaySinh = "1999-02-03",
             soDienThoai = "0902222341", queQuan = "Hue", phongId = _phong2Id,
@@ -243,7 +249,7 @@ public class TenantTests
         var id = await DangKyAsync("012345678910");
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@id", new { p = _phong1Id, id });
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='BaoTri' WHERE id=@p", new { p = _phong1Id });
-        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _chuTroToken, new
+        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _quanLyToken, new
         {
             taiKhoanId = id, hoTen = "Thong tin moi", cccd = "012345678910", ngaySinh = "1999-02-03",
             soDienThoai = "0902222338", queQuan = "Hue", noiLamViec = "Cong ty", phongId = _phong1Id,
@@ -257,7 +263,7 @@ public class TenantTests
     {
         var id = await DangKyAsync("012345678917");
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@id", new { p = _phong1Id, id });
-        var response = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var response = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phong1Id, nguoiDaiDienId = id, ngayBatDau = "2026-12-01",
             ngayKetThuc = "2027-12-01", giaThue = 2500000, trangThai = "ChoNhanPhong",
@@ -272,7 +278,7 @@ public class TenantTests
         var id = await DangKyAsync("012345678914");
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@id", new { p = _phong1Id, id });
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='DaThue' WHERE id=@p", new { p = _phong1Id });
-        var response = await Call(ActionNames.HopDongTao, _chuTroToken, new
+        var response = await Call(ActionNames.HopDongTao, _quanLyToken, new
         {
             phongId = _phong1Id, nguoiDaiDienId = id, ngayBatDau = "2026-12-01",
             ngayKetThuc = "2027-12-01", giaThue = 2500000, trangThai = "HieuLuc",
@@ -285,7 +291,7 @@ public class TenantTests
     public async Task CapNhat_HoSoDayDu_CoTheGhiNhanPhongVaTamTru()
     {
         var tk = await DangKyAsync("012345678901");
-        var resp = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _chuTroToken, new
+        var resp = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _quanLyToken, new
         {
             taiKhoanId = tk, hoTen = "Ten da sua", cccd = "012345678902",
             ngaySinh = "1999-02-03", soDienThoai = "0902222333", queQuan = "Hue",
@@ -306,7 +312,7 @@ public class TenantTests
     {
         var id = await DangKyAsync("012345678909");
         var profile = await _db.QueryAsync("SELECT * FROM ho_so_khach_thue WHERE tai_khoan_id=@id", new { id });
-        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _chuTroToken, new
+        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _quanLyToken, new
         {
             taiKhoanId = id, hoTen = "Khong duoc luu", cccd = "012345678909", ngaySinh = "1999-02-03",
             soDienThoai = "0902222337", queQuan = "Hue", noiLamViec = "Moi",
@@ -321,10 +327,7 @@ public class TenantTests
     public async Task CapNhat_QuanLyKhongDuocDatLaiMatKhauKhach()
     {
         var id = await DangKyAsync("012345678918");
-        await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('qla',@h,'QL','QuanLy',@k)", new { h = PasswordHasher.Hash("qla"), k = _khuId });
-        var manager = new AuthenticationService(_db, _sessions);
-        var token = (await manager.LoginAsync("qla", "qla")).Token;
-        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, token, new
+        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _quanLyToken, new
         {
             taiKhoanId = id, hoTen = "Khach Test", cccd = "012345678918", ngaySinh = "1999-02-03",
             soDienThoai = "0902222343", queQuan = "Hue", matKhauMoi = "password123",
@@ -338,10 +341,7 @@ public class TenantTests
     {
         var id = await DangKyAsync("012345678911");
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p, noi_lam_viec='Cong ty cu' WHERE tai_khoan_id=@id", new { id, p = _phong1Id });
-        await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('qsearch',@h,'QL','QuanLy',@k)", new { h = PasswordHasher.Hash("qsearch"), k = _khuId });
-        var manager = new AuthenticationService(_db, _sessions);
-        var token = (await manager.LoginAsync("qsearch", "qsearch")).Token;
-        var response = await Call(ActionNames.KHACH_THUE_TIM_KIEM, token, new { keyword = "012345678911" });
+        var response = await Call(ActionNames.KHACH_THUE_TIM_KIEM, _quanLyToken, new { keyword = "012345678911" });
         Assert.IsTrue(response.Success, response.Message);
         var json = Raw(response);
         StringAssert.Contains(json, "ngaySinh");
@@ -356,9 +356,7 @@ public class TenantTests
         var otherSite = await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro, dia_chi) VALUES ('Khu B','B')");
         var otherRoom = await _db.ExecuteAsync("INSERT INTO phong (khu_tro_id, so_phong, gia_thue, so_nguoi_toi_da) VALUES (@k,'201',1,1)", new { k = otherSite });
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p, noi_lam_viec='Noi nhay cam' WHERE tai_khoan_id=@id", new { p = otherRoom, id });
-        await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('qsearch',@h,'QL','QuanLy',@k)", new { h = PasswordHasher.Hash("qsearch"), k = _khuId });
-        var token = (await new AuthenticationService(_db, _sessions).LoginAsync("qsearch", "qsearch")).Token;
-        var response = await Call(ActionNames.KHACH_THUE_TIM_KIEM, token, new { keyword = "012345678931" });
+        var response = await Call(ActionNames.KHACH_THUE_TIM_KIEM, _quanLyToken, new { keyword = "012345678931" });
         Assert.IsTrue(response.Success, response.Message);
         Assert.AreEqual("[]", Raw(response));
     }
@@ -368,7 +366,7 @@ public class TenantTests
     {
         var id = await DangKyAsync("012345678913");
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='BaoTri' WHERE id=@p", new { p = _phong1Id });
-        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _chuTroToken, new
+        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _quanLyToken, new
         {
             taiKhoanId = id, hoTen = "Khong luu", cccd = "012345678913", ngaySinh = "1999-02-03",
             soDienThoai = "0902222340", queQuan = "Hue", phongId = _phong1Id,
@@ -381,7 +379,7 @@ public class TenantTests
     public async Task CapNhat_MatKhauSai_KhongLuuMotPhanHoSo()
     {
         var id = await DangKyAsync("012345678912");
-        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _chuTroToken, new
+        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _quanLyToken, new
         {
             taiKhoanId = id, hoTen = "Khong luu", cccd = "012345678912", ngaySinh = "1999-02-03",
             soDienThoai = "0902222339", queQuan = "Hue", noiLamViec = "Moi", matKhauMoi = "abc",
@@ -396,7 +394,7 @@ public class TenantTests
         var id = await DangKyAsync("012345678908");
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@id", new { p = _phong1Id, id });
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='BaoTri' WHERE id=@p", new { p = _phong1Id });
-        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _chuTroToken, new
+        var response = await Call(ActionNames.KHACH_THUE_CAP_NHAT, _quanLyToken, new
         {
             taiKhoanId = id, hoTen = "Thong tin moi", cccd = "012345678908", ngaySinh = "1999-02-03",
             soDienThoai = "0902222335", queQuan = "Hue", noiLamViec = "Cong ty", phongId = _phong1Id,
@@ -477,10 +475,11 @@ public class TenantTests
     public async Task LayTrangTaiKhoan_GiuApiCu_LocStaffVaGioiHanDauVao()
     {
         await DangKyAsync("012345678941", "Khach Mot");
-        await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) SELECT 'staff1', mat_khau_hash, 'Quan Ly Mot', 'QuanLy' FROM tai_khoan WHERE vai_tro='ChuTro'");
+        await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) SELECT 'staff1', mat_khau_hash, 'Le Tan Mot', 'LeTan' FROM tai_khoan WHERE vai_tro='ChuTro'");
         var legacy = await Call(ActionNames.TAI_KHOAN_LAY_TAT_CA, _chuTroToken, new { });
         var all = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(legacy.Data!));
-        Assert.AreEqual(3, all.GetArrayLength(), "Không đổi dữ liệu của API cũ");
+        Assert.AreEqual(2, all.GetArrayLength(), "Chủ trọ chỉ thấy nhân sự vận hành, không thấy chủ trọ hay khách.");
+        Assert.AreEqual(2, all.EnumerateArray().Count(x => x.GetProperty("vaiTro").GetString() != "KhachThue"), "Danh sách cũ chỉ gồm nhân sự vận hành");
         var response = await Call(ActionNames.TAI_KHOAN_LAY_TAT_CA, _chuTroToken, new { page = 99, pageSize = 1, keyword = "quản lý" });
         Assert.IsTrue(response.Success, response.Message);
         var data = JsonDefaults.Deserialize<JsonElement>(JsonDefaults.Serialize(response.Data!));
@@ -501,11 +500,8 @@ public class TenantTests
     public async Task LayTrangKhachThue_ChiChuTroDuocGoi()
     {
         var khach = await DangKyAsync("012345678931", "Khach Mot");
-        await _db.ExecuteAsync("INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro, khu_tro_id) VALUES ('quanly9', @h, 'Quan Ly', 'QuanLy', @k)",
-            new { h = PasswordHasher.Hash("ql123456"), k = _khuId });
         var auth = new AuthenticationService(_db, _sessions);
-        var qlToken = (await auth.LoginAsync("quanly9", "ql123456")).Token;
-        var denyQl = await _email.CallAsync(_router, ActionNames.KHACH_THUE_LAY_TRANG, qlToken, new { loai = "daThue", page = 1, pageSize = 10 }, "ql");
+        var denyQl = await _email.CallAsync(_router, ActionNames.KHACH_THUE_LAY_TRANG, _quanLyToken, new { loai = "daThue", page = 1, pageSize = 10 }, "ql");
         Assert.IsFalse(denyQl.Success, "Quản lý không dùng trang Tài khoản của chủ trọ.");
 
         var khachToken = (await auth.LoginAsync("012345678931", "mk123456")).Token;
@@ -525,7 +521,7 @@ public class TenantTests
         await _db.ExecuteAsync("INSERT INTO lich_su_cu_tru (tai_khoan_khach_id, phong_id, khu_tro_id, loai_bien_dong) VALUES (@t, @p, @k, 'NhanPhong')",
             new { t = tk, p = _phong1Id, k = _khuId });
 
-        var resp = await Call(ActionNames.KHACH_THUE_CHUYEN_PHONG, _chuTroToken,
+        var resp = await Call(ActionNames.KHACH_THUE_CHUYEN_PHONG, _quanLyToken,
             new { taiKhoanId = tk, phongIdMoi = _phong2Id });
         Assert.IsTrue(resp.Success, resp.Message);
 
@@ -551,7 +547,7 @@ public class TenantTests
         var tk3 = await DangKyAsync("012345678903");
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id=@p WHERE tai_khoan_id=@id", new { p = _phong2Id, id = tk3 });
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='DaThue' WHERE id IN (@a,@b)", new { a = _phong1Id, b = _phong2Id });
-        var resp = await Call(ActionNames.KHACH_THUE_CHUYEN_PHONG, _chuTroToken,
+        var resp = await Call(ActionNames.KHACH_THUE_CHUYEN_PHONG, _quanLyToken,
             new { taiKhoanId = tk3, phongIdMoi = _phong1Id });
         Assert.IsFalse(resp.Success);
         StringAssert.Contains(resp.Message, "đầy");
@@ -564,9 +560,9 @@ public class TenantTests
         await _db.ExecuteAsync("UPDATE ho_so_khach_thue SET phong_id = @p WHERE tai_khoan_id = @t",
             new { p = _phong1Id, t = tk });
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='DaThue' WHERE id=@p", new { p = _phong1Id });
-        var r1 = await Call(ActionNames.KHACH_THUE_TRA_PHONG, _chuTroToken, new { taiKhoanId = tk });
+        var r1 = await Call(ActionNames.KHACH_THUE_TRA_PHONG, _quanLyToken, new { taiKhoanId = tk });
         Assert.IsTrue(r1.Success, r1.Message);
-        var r2 = await Call(ActionNames.KHACH_THUE_TRA_PHONG, _chuTroToken, new { taiKhoanId = tk });
+        var r2 = await Call(ActionNames.KHACH_THUE_TRA_PHONG, _quanLyToken, new { taiKhoanId = tk });
         Assert.IsTrue(r2.Success, "gọi lần 2 vẫn ok (idempotent): " + r2.Message);
         var phongId = await _db.ScalarT<int?>(
             "SELECT phong_id FROM ho_so_khach_thue WHERE tai_khoan_id = @t", new { t = tk });
