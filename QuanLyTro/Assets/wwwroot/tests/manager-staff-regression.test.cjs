@@ -486,6 +486,12 @@ test('Tiếp nhận thuê phòng phân biệt thiếu phân công với lỗi t�
   assert.match(host.innerHTML, /Chưa có yêu cầu thuê/);
 });
 
+test('Phòng và người thuê chỉ có một chân bảng do bảng dùng chung hiển thị', () => {
+  assert.doesNotMatch(managerHtml, /id="(?:phong|tenant)-count"/);
+  for (const html of [managerHtml, readFileSync(join(root, 'letan/index.html'), 'utf8')])
+    assert.doesNotMatch(html, /<div class="tblfoot">\s*<span><\/span>\s*<\/div>/);
+});
+
 test('Quản lý tải người thuê bằng một truy vấn phân trang, không gọi từng phòng', async () => {
   const { ctx, document, calls } = await managerContext();
   await ctx.window.renderManagerTenants();
@@ -498,7 +504,7 @@ test('Quản lý tải người thuê bằng một truy vấn phân trang, khôn
   assert.match(document.els['khach_thue-body'].innerHTML, /Lê Văn Năm/);
   assert.match(document.els['khach_thue-body'].innerHTML, /Trần Thị Sáu/);
   assert.match(document.els['khach_thue-body'].innerHTML, /A5/);
-  assert.equal(document.els['tenant-count'].textContent, 'Tổng: 2 / 2 bản ghi');
+  assert.equal(document.els['tenant-count'].textContent, '', 'Bảng dùng chung đã có số đếm');
 });
 
 test('Đặt lại mật khẩu người thuê gửi tenDangNhap lấy từ dữ liệu đã tải, không gửi taiKhoanId', async () => {
@@ -544,8 +550,8 @@ test('Lỗi tải không bị hiểu là chưa được phân công và không g
     assert.match(document.els[id].innerHTML, /Tải lại/);
   }
   assert.equal(document.els['btn-edit-room'].disabled, true);
-  assert.equal(document.els['phong-count'].textContent, 'Chưa tải được dữ liệu');
-  assert.equal(document.els['tenant-count'].textContent, 'Chưa tải được dữ liệu');
+  assert.equal(document.els['phong-count'].textContent, '', 'Không thêm thông báo lỗi thứ hai dưới bảng');
+  assert.equal(document.els['tenant-count'].textContent, '', 'Không thêm thông báo lỗi thứ hai dưới bảng');
   ctx.window.editSelectedManagerRoom(5);
   ctx.window.resetTenantPasswordUI(70);
   assert.equal(modals.length, 0, 'không mở form từ cache đã lỗi');
@@ -566,7 +572,7 @@ test('Lỗi tải cũ không ghi đè danh sách phòng đã tải lại thành 
   resolveScope([]);
   await first;
   assert.match(document.els['phong-body'].innerHTML, /A5/);
-  assert.equal(document.els['phong-count'].textContent, 'Tổng: 2 / 2 bản ghi');
+  assert.equal(document.els['phong-count'].textContent, '', 'Bảng dùng chung đã có số đếm');
 });
 
 test('Bộ lọc phòng không khớp không bị trình bày như khu chưa có phòng', async () => {
@@ -574,7 +580,7 @@ test('Bộ lọc phòng không khớp không bị trình bày như khu chưa có
   document.els['room-search'].value = 'không tồn tại';
   await ctx.window.renderManagerRooms();
   assert.match(document.els['phong-body'].innerHTML, /phù hợp.*bộ lọc/);
-  assert.equal(document.els['phong-count'].textContent, 'Tổng: 0 / 2 bản ghi');
+  assert.equal(document.els['phong-count'].textContent, '', 'Bảng dùng chung đã có số đếm');
 });
 
 test('Nút sửa trong dòng sửa đúng phòng vừa bấm, không phụ thuộc dòng đang chọn trước đó', async () => {
@@ -624,7 +630,7 @@ test('Bộ lọc tạm trú kết hợp phòng và tìm kiếm; tài khoản kh�
   assert.doesNotMatch(html, /<b>Nợ<\/b>/);
   document.els['tenant-tam-tru'].value = 'false';
   await ctx.window.renderManagerTenants();
-  assert.equal(document.els['tenant-count'].textContent, 'Tổng: 0 / 2 bản ghi');
+  assert.equal(document.els['tenant-count'].textContent, '', 'Bảng dùng chung đã có số đếm');
   assert.match(document.els['khach_thue-body'].innerHTML, /bộ lọc/);
   document.els['tenant-room'].value = '';
   document.els['tenant-search'].value = '';

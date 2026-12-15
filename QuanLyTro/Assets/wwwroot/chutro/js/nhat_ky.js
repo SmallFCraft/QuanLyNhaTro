@@ -169,10 +169,6 @@ async function loadNhatKy(reset = true, quiet = false) {
       applyNhatKyCounts(data);
       nhatKySnapshot(data, false);
     },
-    onDraw: api => {
-      const page = api.page.info();
-      document.getElementById('nhatKyFoot').textContent = `${page.recordsDisplay} sự kiện`;
-    },
     onError: () => {
       nhatKyServerState(null);
       nhatKyStatus('Không thể cập nhật · Dữ liệu có thể đã cũ', 'error');

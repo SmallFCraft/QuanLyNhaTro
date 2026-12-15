@@ -76,6 +76,12 @@
       filters.append(label);
     });
     status.append(message, retry, filters);
+    // Đưa nhóm điều khiển có sẵn vào hàng tìm kiếm, giữ nguyên giá trị và sự kiện.
+    const host = table.closest('[data-table-tools]');
+    const tools = host && document.getElementById(host.dataset.tableTools);
+    const anchor = tools && document.createComment('table-tools');
+    tools?.before(anchor);
+    const topStart = [options.search !== false && 'search', tools, status].filter(Boolean);
     const visible = () => !document.hidden && table.isConnected && !table.closest('[hidden]') && table.getClientRects().length > 0;
     const interacting = () => document.querySelector('#appModal.open, #modal-root .modal, details.lich-more[open]') ||
       /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
@@ -98,7 +104,7 @@
     api = new global.DataTable(table, {
       serverSide: options.client !== true, processing: true, pageLength: 25, lengthChange: false,
       searchDelay: 300, order: [], orderMulti: false, autoWidth: false, language: { ...language, ...options.language },
-      layout: { topStart: options.search === false ? status : ['search', status], topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
+      layout: { topStart, topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
       columns,
       ajax: async (request, callback, settings) => {
         const current = ++generation;
@@ -159,6 +165,7 @@
         global.removeEventListener('quanlytro:data-changed', change);
         document.removeEventListener('visibilitychange', resume); document.removeEventListener('focusout', delayedResume);
         document.removeEventListener('click', delayedResume); document.removeEventListener('toggle', delayedResume, true);
+        anchor?.replaceWith(tools);
         api.destroy(); status.remove(); instances.delete(table);
       } };
     instances.set(table, handle);

@@ -111,11 +111,18 @@ test('nút khách thuê giữ chữ và handler cả sau cập nhật DOM', () =
   }
 });
 
-test('nút đăng ký giữ chữ khi gửi mã, gửi lại và xác nhận tạo tài khoản', () => {
+for (const [form, labels] of [
+  ['#formRegister', ['Gửi mã xác minh', 'Đang xử lý…', 'Gửi lại sau 30s', 'Gửi lại mã', 'Xác nhận mã và tạo tài khoản']],
+  ['#login-form', ['Đăng nhập', 'Tạo tài khoản và đăng nhập', 'Đang kiểm tra phiên…', 'Đăng nhập']],
+  ['.modal', ['Lưu & lập hóa đơn', 'Chỉ lưu chỉ số', 'Đang lưu…', 'Chỉ lưu chỉ số', 'Hủy']],
+  ['[role="dialog"]', ['Gửi', 'Đang gửi…', 'Gửi', 'Đóng']],
+  ['[role="alertdialog"]', ['Hủy', 'Đồng ý']],
+  ['dialog', ['Áp dụng', 'Hủy']]
+]) test(`nút trong ${form} giữ chữ khi đổi trạng thái`, () => {
   let ready, mutate;
   const classes = new Set();
-  const button = { textContent: 'Gửi mã xác minh', dataset: {}, onclick: () => 42,
-    matches: () => false, closest: selector => selector.includes('#formRegister') ? {} : null,
+  const button = { textContent: labels[0], dataset: {}, onclick: () => 42,
+    matches: () => false, closest: selector => selector.split(/,\s*/).includes(form) ? {} : null,
     getAttribute() {}, setAttribute() {},
     classList: { add: x => classes.add(x), remove: x => classes.delete(x) } };
   const handler = button.onclick;
@@ -125,7 +132,7 @@ test('nút đăng ký giữ chữ khi gửi mã, gửi lại và xác nhận t�
   }, MutationObserver: class { constructor(fn) { mutate = fn; } observe() {} } };
   runInNewContext(readFileSync(join(__dirname, '../shared/js/app-shell.js'), 'utf8'), ctx);
   ready();
-  for (const label of ['Gửi mã xác minh', 'Đang xử lý…', 'Gửi lại sau 30s', 'Gửi lại mã', 'Xác nhận mã và tạo tài khoản']) {
+  for (const label of labels) {
     button.textContent = label; mutate();
     assert.equal(classes.has('action-icon'), false, label);
     assert.equal(classes.has('icon-btn'), false, label);
@@ -135,9 +142,12 @@ test('nút đăng ký giữ chữ khi gửi mã, gửi lại và xác nhận t�
   }
 });
 
-test('trang đăng ký nạp đúng phiên bản đã bỏ icon hóa nút', () => {
-  const html = readFileSync(join(__dirname, '../auth/index.html'), 'utf8');
-  assert.match(html, /shared\/js\/app-shell\.js\?v=18/);
+test('các vai trò và trang xác thực đều nạp bản giữ nhãn nút trong hộp thoại', () => {
+  for (const role of ['administrator', 'auth', 'chutro', 'congan', 'khachthue', 'letan', 'nhanvien', 'quanly']) {
+    const html = readFileSync(join(__dirname, '..', role, 'index.html'), 'utf8');
+    const version = Number(html.match(/shared\/js\/app-shell\.js\?v=(\d+)/)?.[1]);
+    assert.ok(version >= 21, role);
+  }
 });
 
 test('mọi loại icon sinh ra có glyph CSS, không ẩn nút điều hướng', () => {
@@ -160,4 +170,18 @@ test('nút duyệt dùng cùng nền trắng với nút thao tác chung', () => 
 test('nút từ chối dùng cùng nền trắng với nút thao tác chung', () => {
   const css = readFileSync(join(__dirname, '../shared/css/base.css'), 'utf8');
   assert.ok(/body[^{}]*\.btn\.action-icon\[data-action-icon="reject"\]\s*\{[^}]*background:\s*var\(--surface-card\)/.test(css));
+});
+
+
+test('Nút xác nhận và cập nhật lịch xem phòng luôn giữ nhãn chữ', () => {
+  let ready;
+  const buttons = ['Xác nhận lịch', 'Từ chối lịch', 'Ghi nhận nhu cầu', 'Cập nhật nhu cầu'].map(textContent => ({
+    textContent, dataset: {}, matches: () => false, closest: selector => selector.includes('.lich-actions') ? {} : null,
+    classList: { add() {}, remove() {} }, setAttribute() {}, getAttribute() {}
+  }));
+  const ctx = { window: {}, document: { documentElement: {}, querySelectorAll: () => buttons,
+    addEventListener(type, fn) { if (fn.name === 'observeActionButtons') ready = fn; } }, MutationObserver: class { observe() {} } };
+  runInNewContext(readFileSync(join(__dirname, '../shared/js/app-shell.js'), 'utf8'), ctx);
+  ready();
+  for (const b of buttons) assert.equal(b.dataset.actionIcon, undefined, b.textContent);
 });

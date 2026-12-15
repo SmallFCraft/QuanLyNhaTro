@@ -11,7 +11,6 @@ const EXPIRING_DAYS = 30;
 let contractCache = [];
 let contractFilter = 'All';
 let contractSummary = {};
-let contractCount = 0;
 
 function selectedContractId() {
   const sel = document.querySelector('#hop_dong-body tr.sel');
@@ -69,7 +68,6 @@ async function loadContracts() {
     onData: result => {
       contractCache = result.data.map(flatten);
       contractSummary = result.summary || {};
-      contractCount = result.recordsFiltered;
       buildContractFilter();
       updateContractKpis();
     },
@@ -148,7 +146,7 @@ function updateContractFoot() {
     phuLucCache = null;
   }
   const foot = document.getElementById('contract-foot');
-  if (foot) foot.textContent = `${c ? `${c.soPhong ?? c.phongId} — ${c.representativeName}` : 'Chưa chọn hợp đồng — chọn một dòng để thao tác.'} · ${contractCount} hợp đồng`;
+  if (foot) foot.textContent = c ? `${c.soPhong ?? c.phongId} — ${c.representativeName}` : 'Chưa chọn hợp đồng — chọn một dòng để thao tác.';
 }
 
 function findContract(id) {

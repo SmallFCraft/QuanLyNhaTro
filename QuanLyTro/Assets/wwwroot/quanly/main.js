@@ -254,9 +254,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       onData: result => {
         managerRooms = result.data;
         if (!managerRooms.some(r => Number(r.id) === selectedRoomId)) selectedRoomId = null;
-        set('phong-count', `Tổng: ${result.recordsFiltered} / ${result.recordsTotal} bản ghi`);
       },
-      onError: () => { managerRooms = []; selectManagerRoom(null); set('phong-count', 'Chưa tải được dữ liệu'); },
+      onError: () => { managerRooms = []; selectManagerRoom(null); },
       onDraw: () => selectManagerRoom(selectedRoomId)
     });
     handle.api.column(5).visible(canAct);
@@ -383,7 +382,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     try { managerTenantRooms = roomsInManagerScope(await loadManagerTable('PHONG_LAY_TAT_CA', {}) || []); }
     catch (error) {
       managerTenants = []; managerTenantRooms = []; selectManagerTenant(null);
-      set('tenant-count', 'Chưa tải được dữ liệu');
       body.innerHTML = managerTableState(5, error.message, 'renderManagerTenants');
       return;
     }
@@ -404,9 +402,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       onData: result => {
         managerTenants = result.data;
         if (!managerTenants.some(t => Number(t.id) === selectedManagerTenantId)) selectedManagerTenantId = null;
-        set('tenant-count', `Tổng: ${result.recordsFiltered} / ${result.recordsTotal} bản ghi`);
       },
-      onError: () => { managerTenants = []; selectManagerTenant(null); body.querySelectorAll('[data-tenant-action], [data-residence-action]').forEach(button => { button.disabled = true; }); set('tenant-count', 'Chưa tải được dữ liệu'); },
+      onError: () => { managerTenants = []; selectManagerTenant(null); body.querySelectorAll('[data-tenant-action], [data-residence-action]').forEach(button => { button.disabled = true; }); },
       onDraw: () => { updateManagerRowSelection('khach_thue-body', selectedManagerTenantId); syncManagerButtons(); }
     });
     handle.api.column(4).visible(canAct);

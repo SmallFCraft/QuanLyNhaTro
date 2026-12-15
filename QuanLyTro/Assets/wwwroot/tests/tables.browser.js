@@ -8,6 +8,50 @@
   let calls = 0, fail = false, cancel = false;
   const records = Array.from({ length: 57 }, (_, index) => ({ id: index + 1, name: `Fixture ${String(index + 1).padStart(2, '0')}`, amount: index + 1 }));
   try {
+    const manager = new DOMParser().parseFromString(await (await fetch('../quanly/index.html', { cache: 'no-store' })).text(), 'text/html');
+    const incidents = manager.querySelector('#manager-incidents');
+    incidents.hidden = false;
+    document.body.append(incidents);
+    const severity = incidents.querySelector('#managerIncidentSeverityFilter');
+    const state = incidents.querySelector('#managerIncidentStatusFilter');
+    const incidentTable = incidents.querySelector('table');
+    const opts = { poll: false, columns: Array.from(incidentTable.tHead.rows[0].cells, () => ({ data: null })),
+      load: async () => ({ recordsTotal: 0, recordsFiltered: 0, data: [] }) };
+    for (const width of [984, 327]) {
+      incidents.style.width = width + 'px';
+      const handle = AppTables.mount(incidentTable, opts);
+      const search = incidents.querySelector('.dt-search input');
+      const controls = [search, severity, state];
+      const line = search.closest('.dt-layout-row');
+      assert(controls.every(el => line.contains(el) && el.labels.length), 'Sự cố: Mức độ và Trạng thái tách khỏi hàng Tìm kiếm');
+      const boxes = controls.map(el => el.getBoundingClientRect());
+      if (width === 984) assert(boxes.every(b => Math.abs(b.top - boxes[0].top) < 1 && b.height === boxes[0].height), 'Sự cố: các ô không thẳng hàng');
+      assert(boxes.every(b => b.width > 0 && b.right <= line.getBoundingClientRect().right + 1) && line.scrollWidth <= line.clientWidth + 1, 'Sự cố: thanh lọc tràn ngang');
+      severity.value = 'Cao';
+      handle.destroy();
+      assert(incidents.querySelector('#managerIncidentSeverityFilter') === severity && severity.value === 'Cao', 'Sự cố: mất bộ lọc khi dựng lại bảng');
+    }
+    incidents.remove();
+
+    const reception = new DOMParser().parseFromString(await (await fetch('../letan/index.html', { cache: 'no-store' })).text(), 'text/html');
+    const billing = reception.querySelector('#tab-hoa_don');
+    const shell = document.createElement('section');
+    shell.className = 'glass-role-compat';
+    shell.append(billing);
+    document.body.append(shell);
+    const actions = [...billing.querySelectorAll('#invoice-tools button[onclick]')];
+    actions.forEach(button => button.classList.add('icon-btn', 'action-icon'));
+    const invoices = billing.querySelector('table');
+    const invoiceHandle = AppTables.mount(invoices, { ...opts, columns: Array.from(invoices.tHead.rows[0].cells, () => ({ data: null })) });
+    await wait(() => billing.querySelector('.date-picker-trigger'));
+    billing.style.width = '327px';
+    const month = billing.querySelector('#inv-month').getBoundingClientRect();
+    const calendar = billing.querySelector('.date-picker-trigger').getBoundingClientRect();
+    const buttons = actions.map(el => el.getBoundingClientRect());
+    assert(buttons.length === 3 && buttons.every(b => b.height === 44 && Math.abs(b.top - buttons[0].top) < 1 && b.right <= billing.getBoundingClientRect().right), 'Hóa đơn: nhóm nút bị tách dòng hoặc tràn khung');
+    assert(month.height === calendar.height && Math.abs(month.top - calendar.top) < 1, 'Hóa đơn: ô kỳ cước lệch nút lịch');
+    invoiceHandle.destroy();
+    shell.remove();
     const ownerHtml = new DOMParser().parseFromString(await (await fetch('../chutro/index.html')).text(), 'text/html');
     const staffFixture = document.createElement('section');
     staffFixture.id = 'tab-tai_khoan';
@@ -42,6 +86,8 @@
     });
     await wait(() => document.querySelectorAll('#checks tbody tr[data-id]').length === 25);
     assert(table.api.page.info().recordsTotal === 57, 'Sai tổng số bản ghi');
+    const pagerVisible = () => !!document.querySelector('#table-pane .dt-paging')?.getClientRects().length;
+    assert(pagerVisible(), 'Thiếu phân trang khi có 57 bản ghi');
     const searchInput = document.querySelector('.dt-search input');
     const searchRow = searchInput.closest('.dt-layout-row');
     assert(Math.abs(searchInput.getBoundingClientRect().left - searchRow.getBoundingClientRect().left - 12) < 2, 'Ô tìm kiếm phải ở đầu trái thanh bảng, không để trống bên trái');
@@ -73,9 +119,15 @@
     table.api.search('Fixture 03').draw();
     await wait(() => document.querySelector('#checks tbody tr')?.dataset.id === '3');
     assert(document.querySelectorAll('#checks tbody tr').length === 1, 'Tìm kiếm không lọc đúng');
+    assert(!pagerVisible(), 'Chỉ một trang vẫn hiện nút chuyển trang');
+    assert(document.querySelector('#table-pane .dt-info').innerText.includes('1–1 / 1 bản ghi (lọc từ 57 bản ghi)'), 'Mất tổng trước và sau lọc');
     table.api.search('missing').draw();
     await wait(() => table.api.page.info().recordsDisplay === 0);
+    assert(!pagerVisible(), 'Không có kết quả vẫn hiện nút chuyển trang');
     assert(document.querySelector('#checks tbody').textContent.includes('Không có kết quả thử nghiệm.'), 'Mất hướng dẫn riêng khi bảng trống');
+    table.api.search('').draw();
+    await wait(() => table.api.page.info().recordsDisplay === 57);
+    assert(pagerVisible(), 'Xóa bộ lọc không khôi phục phân trang');
     table.api.search('Fixture 03').draw();
     await wait(() => document.querySelector('#checks tbody tr')?.dataset.id === '3');
     const modal = document.querySelector('#appModal'); modal.classList.add('open');

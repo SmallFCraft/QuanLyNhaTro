@@ -43,6 +43,7 @@ function setup(previous = {}, handler) {
     options.load({ ...options.filters(), table: true, start: 0, length: 25 });
     return {};
   } };
+  ctx.validateInput = runInNewContext(read('shared/js/ui.js') + '\nvalidateInput', { document: ctx.document, window: {} });
   runInNewContext(js, ctx);
   return { ctx, elements, calls, doc };
 }
@@ -150,7 +151,7 @@ test('Saved current-period readings take priority over previous-period defaults'
   assert.equal(Number(elements['inv-cs-elec-rate'].value), 4000);
   assert.equal(elements['inv-cs-water-mode'].value, 'Nguoi');
   assert.equal(Number(elements['inv-cs-water-people'].value), 3);
-  assert.match(elements['inv-create-status'].textContent, /2026-09/);
+  assert.match(elements['inv-create-status'].textContent, /09\/2026/);
   assert.equal(elements['inv-month'].disabled, true);
   ctx.closeInvoiceForm();
   assert.equal(elements['inv-month'].disabled, false);
@@ -388,4 +389,74 @@ test('A finished list refresh cannot unlock a newer pending write', async () => 
   await second;
   assert.equal(remainsLocked, true);
   assert.equal(calls.filter(call => call.action === 'HOA_DON_TAO').length, 2);
+});
+
+for (const role of ['nhanvien', 'quanly', 'letan']) {
+  test(`${role}: room and water mode precede the meters, with one footer outside the scrolling fields`, () => {
+    const page = read(`${role}/index.html`);
+    const form = page.match(/<form class="calc"[^>]*>[\s\S]*?<\/form>/)?.[0];
+    const footer = form?.match(/<footer[^>]*>([\s\S]*?)<\/footer>/)?.[1] || '';
+    assert.match(footer, /id="inv-create-cancel"/, 'Hủy must stay alongside the save actions');
+    assert.ok(form.indexOf('id="inv-cs-water-mode"') < form.indexOf('id="inv-cs-elec-old"'));
+    assert.match(form, /id="inv-create-close"[^>]*aria-label="Đóng"/);
+    assert.match(form, /id="inv-cs-total"/);
+    assert.equal((footer.match(/btn-primary/g) || []).length, 1);
+    assert.equal(form.includes('saveInvoiceReadings(true)'), role === 'nhanvien');
+    assert.match(footer, role === 'nhanvien' ? /Chỉ lưu chỉ số[\s\S]*Lưu &amp; lập hóa đơn/ : />Lưu chỉ số</);
+    assert.match(form, /saveInvoiceReadings\(false\)/);
+  });
+}
+
+test('Electricity and water subtotal follows the active water mode, never rent or other fees', async () => {
+  const { ctx, elements } = setup(lastPeriod);
+  ctx.fmtMoney = String;
+  await ctx.createInvoice();
+  elements['inv-cs-elec-new'].value = '110';
+  elements['inv-cs-water-new'].value = '12';
+  elements['inv-cs-fee'].value = '90000';
+  ctx.recalcInvoiceReadings();
+  assert.equal(elements['inv-cs-total']?.textContent, '59000 đ');
+  elements['inv-cs-water-mode'].value = 'Nguoi';
+  elements['inv-cs-water-people'].value = '3';
+  ctx.recalcInvoiceReadings();
+  assert.equal(elements['inv-cs-total'].textContent, '71000 đ');
+  assert.equal(elements['inv-cs-water-usage'].textContent, '3 người');
+  elements['inv-cs-water-people'].value = '0';
+  ctx.recalcInvoiceReadings();
+  assert.equal(elements['inv-cs-total'].textContent, '—');
+});
+
+test('An incomplete or decreasing reading never shows a misleading subtotal; invalid field receives focus', async () => {
+  const { ctx, elements, calls } = setup(lastPeriod);
+  await ctx.createInvoice();
+  for (const raw of ['', '99', '100.5']) {
+    elements['inv-cs-elec-new'].value = raw;
+    ctx.recalcInvoiceReadings();
+    assert.equal(elements['inv-cs-total']?.textContent, '—');
+    await ctx.saveInvoiceReadings(false);
+    assert.equal(ctx.document.activeElement, elements['inv-cs-elec-new']);
+  }
+  assert.ok(!calls.some(c => c.action === 'DIEN_NUOC_GHI_SO'));
+});
+
+test('A locked room only offers Close; switching rooms restores actions after the new readings load', async () => {
+  const { ctx, elements } = setup(lastPeriod, (action, data) => {
+    if (action === 'DIEN_NUOC_LAY_KY_TRUOC' && data.phongId === 7) return { ...lastPeriod, daCoHoaDon: true };
+  });
+  await ctx.createInvoice();
+  assert.equal(elements['inv-create-submit']?.hidden, true);
+  assert.equal(elements['inv-create-fee']?.hidden, true, 'Do not display an unknown invoice fee as zero');
+  assert.equal(elements['inv-create-cancel'].textContent, 'Đóng');
+  assert.equal(elements['inv-cs-water-mode'].disabled, true);
+  assert.equal(elements['inv-cs-room'].disabled, false);
+  elements['inv-cs-room'].value = '8';
+  const pending = ctx.fillInvoiceReadings();
+  assert.equal(elements['inv-create-submit'].disabled, true);
+  assert.equal(elements['inv-cs-total'].textContent, '—');
+  await pending;
+  assert.equal(elements['inv-create-submit'].hidden, false);
+  assert.equal(elements['inv-create-fee']?.hidden, false, 'Do not display an unknown invoice fee as zero');
+  assert.equal(elements['inv-create-submit'].disabled, false);
+  assert.equal(elements['inv-cs-water-mode'].disabled, false);
+  assert.equal(elements['inv-create-cancel'].textContent, 'Hủy');
 });

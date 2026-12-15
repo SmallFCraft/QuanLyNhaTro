@@ -329,7 +329,8 @@ test('130 log chia trang 25 dòng; nền giữ trang và tải lại trang đầ
   await ctx.loadNhatKy(true);
   rows.unshift({ noiDung: 'log-mới' });
   await ctx.refreshNhatKyLive(); page(25, 'log-mới');
-  assert.equal(get('nhatKyFoot').textContent, '131 sự kiện');
+  assert.equal(table.api.page.info().recordsDisplay, 131);
+  assert.equal(get('nhatKyFoot').textContent, undefined, 'Không ghi thêm tổng sự kiện dưới phân trang');
 });
 
 test('Tải trang lỗi giữ dòng cũ và thử lại đúng trang', async () => {

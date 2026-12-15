@@ -6,10 +6,10 @@
   <title>Tra cứu cư trú — Quản lý nhà trọ</title>
   <link rel="stylesheet" href="../shared/css/tokens.css?v=3" />
   <link rel="stylesheet" href="../shared/css/base.css?v=24" />
-  <link rel="stylesheet" href="congan.css?v=6" />
+  <link rel="stylesheet" href="congan.css?v=8" />
   <link rel="stylesheet" href="../shared/css/datatables-3.1.8.min.css?v=1" />
-  <link rel="stylesheet" href="../shared/css/tables.css?v=7" />
-  <script src="../shared/js/date-format.js?v=11" defer></script>
+  <link rel="stylesheet" href="../shared/css/tables.css?v=9" />
+  <script src="../shared/js/date-format.js?v=12" defer></script>
   <link rel="icon" type="image/png" href="../assets/logo.png" />
 </head>
 <body class="glass-role-compat">
@@ -96,25 +96,42 @@
         </div>
       </div>
 
-      <section id="ptab-statistics" hidden aria-label="Thống kê phường">
-  <p class="helper-text">Tổng hợp toàn bộ phạm vi được cấp quyền, không áp dụng bộ lọc tra cứu công dân. Trạng thái hồ sơ là ghi nhận nội bộ, không phải xác nhận đăng ký tạm trú của cơ quan có thẩm quyền.</p>
-  <div class="tblwrap"><table class="tbl">
-    <thead><tr><th>Chỉ tiêu</th><th class="num">Số lượng</th></tr></thead>
-    <tbody id="police-statistics-body"><tr><td colspan="2">Chưa tải thống kê</td></tr></tbody>
-  </table></div>
-</section>
+      <section id="ptab-statistics" hidden aria-labelledby="police-statistics-title">
+        <h1 class="page-title" id="police-statistics-title">Thống kê phường</h1>
+        <p class="helper-text">Tổng hợp toàn bộ phạm vi được cấp quyền, không áp dụng bộ lọc tra cứu công dân.</p>
+        <p id="police-statistics-status" role="status"></p>
+        <div id="police-statistics-report" hidden>
+          <dl class="ward-summary">
+            <div><dt>Khu trọ có phòng</dt><dd id="stat-sites"></dd></div>
+            <div><dt>Tổng số phòng</dt><dd id="stat-rooms"></dd></div>
+            <div><dt>Người đang lưu trú</dt><dd id="stat-residents"></dd></div>
+            <div><dt>Đã nộp hồ sơ</dt><dd id="stat-submitted"></dd></div>
+            <div><dt>Chưa nộp hồ sơ</dt><dd id="stat-pending"></dd></div>
+          </dl>
+          <p class="helper-text">Trạng thái hồ sơ là ghi nhận nội bộ, không phải xác nhận đăng ký tạm trú của cơ quan có thẩm quyền.</p>
+          <h2 class="card-title" id="ward-rooms-title">Tình trạng phòng theo khu trọ</h2>
+          <div class="tblwrap" tabindex="0" role="region" aria-labelledby="ward-rooms-title">
+            <table class="tbl" aria-labelledby="ward-rooms-title">
+              <thead><tr><th scope="col">Khu trọ</th><th scope="col" class="num">Tổng phòng</th><th scope="col" class="num">Đang thuê</th><th scope="col" class="num">Còn trống</th><th scope="col" class="num">Bảo trì</th></tr></thead>
+              <tbody id="police-statistics-body"></tbody>
+              <tfoot id="police-statistics-total"></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
 
 <!-- PM-05: LỊCH SỬ BIẾN ĐỘNG + XUẤT -->
 <div id="ptab-history" hidden>
-        <div class="toolbar">
-          <fieldset data-date-range><legend>Khoảng ngày biến động</legend><div><label for="p-from">Từ ngày</label><input class="inp mono" id="p-from" type="date" aria-label="Từ ngày"></div><div><label for="p-to">Đến ngày</label><input class="inp mono" id="p-to" type="date" aria-label="Đến ngày"></div></fieldset>
-          <select class="inp" id="p-hist-type" style="width:190px" onchange="loadHistory()"><option value="">Tất cả biến động</option><option value="NhanPhong">Nhận phòng</option><option value="ChuyenDen">Chuyển đến</option><option value="ChuyenDi">Chuyển đi</option><option value="TraPhong">Trả phòng</option></select>
-          <select class="inp" id="p-hist-room" style="width:140px" onchange="loadHistory()"><option value="">Tất cả phòng</option></select>
-          <span class="spacer"></span>
-          <button class="btn btn-outline btn-sm" onclick="loadHistory()"><i class="fas fa-eye"></i> Xem trước</button>
-          <button class="btn btn-primary btn-sm" onclick="exportHistory()"><i class="fas fa-file-export"></i> Xuất file</button>
+        <div class="table-tools" id="history-tools">
+          <fieldset data-date-range aria-label="Khoảng ngày biến động"><div><label for="p-from">Từ ngày</label><input class="inp mono" id="p-from" type="date" aria-label="Từ ngày"></div><div><label for="p-to">Đến ngày</label><input class="inp mono" id="p-to" type="date" aria-label="Đến ngày"></div></fieldset>
+          <div><label for="p-hist-type">Biến động</label><select class="inp" id="p-hist-type" onchange="loadHistory()"><option value="">Tất cả biến động</option><option value="NhanPhong">Nhận phòng</option><option value="ChuyenDen">Chuyển đến</option><option value="ChuyenDi">Chuyển đi</option><option value="TraPhong">Trả phòng</option></select></div>
+          <div><label for="p-hist-room">Phòng</label><select class="inp" id="p-hist-room" onchange="loadHistory()"><option value="">Tất cả phòng</option></select></div>
+          <span class="table-tool-actions">
+            <button class="btn btn-outline btn-sm" onclick="loadHistory()"><i class="fas fa-eye"></i> Xem trước</button>
+            <button class="btn btn-primary btn-sm" onclick="exportHistory()"><i class="fas fa-file-export"></i> Xuất file</button>
+          </span>
         </div>
-        <div class="tblwrap">
+        <div class="tblwrap" data-table-tools="history-tools">
         <table class="tbl">
           <thead><tr><th>Họ tên</th><th>Phòng</th><th>Biến động</th><th>Ngày vào</th><th>Ngày ra</th><th>Lý do</th></tr></thead>
           <tbody id="history-body">
@@ -135,11 +152,11 @@
   </div>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script src="../shared/js/vendor/datatables-3.1.8.min.js"></script>
-  <script src="../shared/js/tables.js?v=7"></script>
+  <script src="../shared/js/tables.js?v=8"></script>
   <script src="../shared/js/bridge.js?v=3"></script>
   <script src="../shared/js/ui.js?v=13"></script>
-  <script src="../shared/js/app-shell.js?v=17"></script>
-  <script src="js/main.js?v=7"></script>
+  <script src="../shared/js/app-shell.js?v=21"></script>
+  <script src="js/main.js?v=8"></script>
   <script src="js/citizens.js?v=6"></script>
   <script src="js/residence.js?v=9"></script>
   <script src="js/history.js?v=7"></script>

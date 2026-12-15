@@ -121,7 +121,8 @@ test('Có dữ liệu nhưng chưa chọn vẫn ẩn thao tác hợp đồng', a
   await ctx.loadContracts();
   assert.match(get('hop_dong-body').textContent, /P101/);
   assert.equal(get('contract-actions').hidden, true);
-  assert.match(get('contract-foot').textContent, /1 hợp đồng/);
+  assert.match(get('contract-foot').textContent, /Chưa chọn hợp đồng/);
+  assert.doesNotMatch(get('contract-foot').textContent, /\d+ hợp đồng/);
 });
 
 test('Chọn dòng hiện thao tác và tên phòng, người đại diện tương ứng', async () => {

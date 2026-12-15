@@ -17,6 +17,7 @@ div.dt-container .table-filters .inp { color: var(--text, var(--text-primary)); 
 .table-toolbar :is(input, select) { max-width: 100%; }
 div.dt-container .table-filters:empty { display: none; }
 div.dt-container .dt-info { color: var(--text-muted, var(--muted)); font-size: 13px; font-variant-numeric: tabular-nums; }
+div.dt-container .dt-layout-cell:has(> .dt-paging .previous.disabled):has(> .dt-paging .next.disabled) { display: none; }
 div.dt-container .dt-paging, div.dt-container .dt-paging nav { display: flex; flex-wrap: wrap; gap: 4px; }
 div.dt-container .dt-paging .dt-paging-button { min-width: 36px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: transparent; color: inherit !important; font: inherit; cursor: pointer; }
 div.dt-container .dt-paging .dt-paging-button.current { background: var(--accent); border-color: var(--accent); color: var(--on-primary, #fff) !important; }
@@ -43,6 +44,34 @@ div.dt-container div.dt-layout-row:not(.dt-layout-table) { padding: 0 12px; box-
   div.dt-container .dt-paging .dt-paging-button { min-height: 44px; }
 }
 @media print { .table-update-status, div.dt-layout-row:not(.dt-layout-table) { display: none !important; } }
+
+/* Các trường cùng hàng với tìm kiếm, tự xuống dòng theo chiều rộng của bảng. */
+.table-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+div.dt-container .dt-layout-cell > .table-tools { display: contents; }
+[data-table-tools] div.dt-container .dt-search,
+.table-tools > div {
+  display: grid; gap: 4px; flex: 1 1 170px; min-width: 0; max-width: 240px;
+  grid-template-columns: minmax(0, 1fr); text-align: left;
+}
+[data-table-tools] div.dt-container .dt-layout-start > .dt-search { margin-right: 0; }
+.table-tools label { color: var(--text-muted, var(--muted)); font-size: 12px; font-weight: 400; }
+[data-table-tools] div.dt-container .dt-search input,
+div.dt-container .table-tools select.inp {
+  width: 100%; min-width: 0; height: 44px; margin: 0; box-sizing: border-box;
+  padding: 8px 12px; font-size: 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+.table-tools > [data-date-range] { flex: 1 1 232px; max-width: 280px; }
+.table-tools > [data-date-range] > .date-picker-trigger { height: 44px; }
+.table-tools .date-picker-control > input.inp[type="month"] { height: 44px; border-right: 0; border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.table-tool-actions { display: flex; flex-wrap: wrap; margin-left: auto; }
+div.dt-container .table-tool-actions > .icon-btn { width: 44px; height: 44px; }
+div.dt-container .table-tool-actions > .action-icon::after { inset: calc(100% + 6px) 0 auto auto; transform: none; }
+.dt-layout-cell > #ltab-loc { margin: 0; min-width: 0; }
+.dt-layout-cell > #ltab-loc button { min-height: 44px; }
+@media (max-width: 640px) {
+  [data-table-tools] div.dt-container .dt-search,
+  .table-tools > div, .table-tools > [data-date-range] { max-width: none; }
+}
 
 /* Keep list filters the same size without changing modal form fields. */
 .glass-role-compat .legacy-panes .toolbar:not(.account-toolbar) > .inp,
