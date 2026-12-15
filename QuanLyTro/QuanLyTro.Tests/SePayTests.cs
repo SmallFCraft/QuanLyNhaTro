@@ -112,6 +112,24 @@ public class SePayClientTests
     }
 
     [TestMethod]
+    public async Task Api_DistinguishesTimeoutFromConnectionFailureAndCancellation()
+    {
+        foreach (var (cause, expected) in new (Exception, string)[]
+        {
+            (new TaskCanceledException("private-fixture", new TimeoutException()), "Hết thời gian chờ"),
+            (new HttpRequestException("private-fixture"), "Không thể kết nối"),
+            (new OperationCanceledException("private-fixture"), "đã bị hủy")
+        })
+        {
+            using var http = new HttpClient(new Handler(_ => throw cause));
+            var error = await Assert.ThrowsExceptionAsync<BusinessRuleException>(() =>
+                new SePayClient(http).LayGiaoDichVaoAsync(string.Empty, null));
+            StringAssert.Contains(error.Message, expected);
+            Assert.IsFalse(error.Message.Contains("private-fixture", StringComparison.Ordinal));
+        }
+    }
+
+    [TestMethod]
     public async Task Api_NetworkAndHttpErrorsAreExplicitAndDoNotExposeSecrets()
     {
         foreach (var code in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.TooManyRequests })

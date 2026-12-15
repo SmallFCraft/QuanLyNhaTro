@@ -148,6 +148,16 @@ public sealed record NhatKyEntry(
 {
     public static NhatKyEntry Parse(string taoLuc, string mucDo, string noiDung)
     {
+        // Lọc trước khi tách metadata: lỗi đối soát nền không phải request từ client.
+        const string loiSePay = "Đối soát SePay lỗi:";
+        if (noiDung.StartsWith(loiSePay, StringComparison.Ordinal))
+            noiDung = noiDung switch
+            {
+                loiSePay + " " + SePayClient.LoiHetThoiGian => "Đối soát SePay: Hết thời gian chờ phản hồi.",
+                loiSePay + " " + SePayClient.LoiKetNoi => "Đối soát SePay: Không thể kết nối đến máy chủ.",
+                _ => "Đối soát SePay lỗi. Xem chẩn đoán tại máy chủ."
+            };
+
         var parts = noiDung.Split(" | ", StringSplitOptions.TrimEntries);
         var connection = parts.Length > 1 && Regex.IsMatch(parts[0], @"^(conn-\d+|c\d+|server-console)$") ? parts[0] : "";
         var action = connection.Length > 0 ? parts[1] : noiDung.StartsWith("TCP sẵn sàng | ", StringComparison.Ordinal) ? "TCP sẵn sàng" : "";
@@ -183,7 +193,6 @@ public sealed record NhatKyEntry(
             if (action == "Phiên bị thay") safe.Add("Lý do: tài khoản đăng nhập lại");
             noiDung = string.Join(" | ", safe);
         }
-        else if (noiDung.StartsWith("Đối soát SePay lỗi:", StringComparison.Ordinal)) noiDung = "Đối soát SePay lỗi. Xem chẩn đoán tại máy chủ.";
         return new(taoLuc, mucDo, noiDung, action, outcome, ms, ip, category, connection, requestId, bytes, client, server);
     }
 

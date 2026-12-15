@@ -122,6 +122,40 @@ public class NhatKyTests
     }
 
     [TestMethod]
+    public async Task Monitor_SePay_ChiHienHaiLoiDaPhanLoai_KhongDoanLogCu()
+    {
+        async Task<string> Loi(Exception cause)
+        {
+            using var http = new HttpClient(new SePayClientTests.Handler(_ => throw cause));
+            var error = await Assert.ThrowsExceptionAsync<BusinessRuleException>(() =>
+                new SePayClient(http).LayGiaoDichVaoAsync(string.Empty, null));
+            return $"Đối soát SePay lỗi: {error.Message}";
+        }
+
+        var timeout = await Loi(new TaskCanceledException("private-fixture", new TimeoutException()));
+        var network = await Loi(new HttpRequestException("private-fixture"));
+        var dir = NewLogDir();
+        try
+        {
+            WriteLog(dir, "2026-12-14",
+                "2026-12-14 08:01:38.726 ERROR Đối soát SePay lỗi: Không kết nối được SePay. Kiểm tra mạng rồi thử lại.",
+                $"2026-12-14 08:02:00.000 ERROR {timeout}",
+                $"2026-12-14 08:03:00.000 ERROR {network}",
+                $"2026-12-14 08:04:00.000 ERROR {timeout} | private-fixture | client=127.0.0.1:5555");
+            var page = Doc(new NhatKyService(dir).List(Doc(new { table = true, loai = "error" })));
+            var rows = page.GetProperty("data").EnumerateArray().ToArray();
+            const string generic = "Đối soát SePay lỗi. Xem chẩn đoán tại máy chủ.";
+            Assert.AreEqual(generic, rows[3].GetProperty("noiDung").GetString());
+            Assert.AreEqual("Đối soát SePay: Hết thời gian chờ phản hồi.", rows[2].GetProperty("noiDung").GetString());
+            Assert.AreEqual("Đối soát SePay: Không thể kết nối đến máy chủ.", rows[1].GetProperty("noiDung").GetString());
+            Assert.AreEqual(generic, rows[0].GetProperty("noiDung").GetString());
+            Assert.AreEqual("", rows[0].GetProperty("clientIp").GetString());
+            Assert.IsFalse(page.GetRawText().Contains("private-fixture", StringComparison.Ordinal));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [TestMethod]
     public void Monitor_LocTruocKhiPhanTrang_KhongAnLoiCuaRequestNen()
     {
         var dir = NewLogDir();

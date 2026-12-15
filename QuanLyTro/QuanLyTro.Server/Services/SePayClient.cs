@@ -16,6 +16,8 @@ public sealed record SePayGiaoDich(string Ma, string NoiDung, long SoTien, DateT
 /// </summary>
 public class SePayClient
 {
+    internal const string LoiHetThoiGian = "Hết thời gian chờ phản hồi từ SePay. Vui lòng thử lại sau.";
+    internal const string LoiKetNoi = "Không thể kết nối đến máy chủ SePay. Kiểm tra mạng rồi thử lại.";
     private const string BaseUrl = "https://userapi.sepay.vn/v2/transactions";
     private readonly HttpClient _http;
 
@@ -51,9 +53,16 @@ public class SePayClient
                 doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(timeout.Token));
             }
             catch (BusinessRuleException) { throw; }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+            catch (OperationCanceledException ex)
             {
-                throw new BusinessRuleException("Không kết nối được SePay. Kiểm tra mạng rồi thử lại.");
+                // Hết hạn cả lượt quét hoặc riêng yêu cầu HTTP.
+                throw new BusinessRuleException(timeout.IsCancellationRequested || ex.InnerException is TimeoutException
+                    ? LoiHetThoiGian
+                    : "Yêu cầu tới SePay đã bị hủy. Vui lòng thử lại.");
+            }
+            catch (HttpRequestException)
+            {
+                throw new BusinessRuleException(LoiKetNoi);
             }
             catch (JsonException)
             {
