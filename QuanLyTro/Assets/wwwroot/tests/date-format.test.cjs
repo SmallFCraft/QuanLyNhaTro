@@ -59,6 +59,6 @@ test('Mọi trang HTML đều nạp helper ngày giờ và khai báo vi-VN', () 
   for (const file of readdirSync(root, { recursive: true }).filter(file => file.endsWith('.html'))) {
     const html = readFileSync(join(root, file), 'utf8');
     assert.match(html, /<html lang="vi-VN">/, file);
-    assert.match(html, /<script src="(?:\.\.\/)?shared\/js\/date-format\.js\?v=11" defer><\/script>/, file);
+    assert.match(html, /<script src="(?:\.\.\/)?shared\/js\/date-format\.js\?v=12" defer><\/script>/, file);
   }
 });

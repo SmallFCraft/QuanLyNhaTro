@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="vi-VN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kiểm thử bộ chọn ngày</title>
-<link rel="stylesheet" href="../shared/css/tokens.css"><link rel="stylesheet" href="../shared/css/base.css?v=25"><link rel="stylesheet" href="../shared/css/tables.css?v=7">
-<script src="../shared/js/date-format.js?v=11" defer></script></head>
+<link rel="stylesheet" href="../shared/css/tokens.css"><link rel="stylesheet" href="../shared/css/base.css?v=25"><link rel="stylesheet" href="../shared/css/tables.css?v=9">
+<script src="../shared/js/date-format.js?v=12" defer></script></head>
 <body><section style="padding:24px;max-width:900px;margin:auto"><h1>Bộ chọn ngày dùng chung</h1><p>Dữ liệu kiểm thử cô lập, không kết nối server.</p>
 <p id="result" role="status">Chưa chạy kiểm thử</p><button id="check" type="button">Chạy kiểm thử</button>
 <fieldset data-date-range><legend>Khoảng ngày (giờ máy chủ)</legend><div><label for="from">Từ ngày</label><input class="inp" id="from" name="from" type="date" value="2028-02-24"></div><div><label for="to">Đến ngày</label><input class="inp" id="to" name="to" type="date" value="2028-03-01"></div></fieldset>
@@ -25,12 +25,25 @@ async function checks(){
  assert($('#period').parentElement.classList.contains('date-picker-control'),'Kỳ tháng chưa dùng picker chung');
  const monthHeight=$('#period').getBoundingClientRect().height,roomHeight=$('.toolbar select').getBoundingClientRect().height;
  assert(Math.abs(monthHeight-roomHeight)<1&&Math.abs($('#period').nextElementSibling.getBoundingClientRect().height-roomHeight)<1,'Ô tháng và nút lịch lệch chiều cao bộ lọc phòng');
+ const picker=()=>$('.date-picker[open]');
+ const shown=id=>$(id).parentElement.querySelector('.date-display')?.innerText;
+ assert(shown('#period')==='12/2026'&&shown('#appointment')==='01/03/2028 10:00','Ô ngoài lịch chưa dùng định dạng Việt');
+ $('#birth').value='2000-02-29';assert(shown('#birth')==='29/02/2000','Gán ngày bằng mã không cập nhật hiển thị');
+ $('#birth').value='';assert(shown('#birth')==='dd/MM/yyyy','Xóa ngày không cập nhật hiển thị');
+ $('#birth').click();
+ assert(picker()?.querySelector('.date-calendar'),'Ô ngày chưa mở lịch tiếng Việt');
+ assert([...picker().querySelectorAll('.date-weekdays span')].map(el=>el.textContent).join(' ')==='T2 T3 T4 T5 T6 T7 CN','Tuần không bắt đầu từ thứ Hai');
+ assert(!picker().querySelector('input:is([type=date],[type=month])')&&picker().innerText.includes('Hôm nay'),'Còn popup native hoặc thiếu Hôm nay');
+ fill('#date-picker-day-0','29/02/2025');confirm();assert(picker()&&$('#date-picker-error-0').textContent,'Chấp nhận ngày không tồn tại');
+ fill('#date-picker-day-0','11/12/2026');assert(picker().querySelector('[data-value="2026-12-12"]').disabled,'Không khóa ngày sau tối đa');
+ await closeWithEscape();assert(!$('#birth').value,'Hủy thay đổi ngày sinh');
  $('#period').nextElementSibling.click();assert($('.date-picker[open]').querySelector('h2').textContent==='Chọn kỳ cước','Sai tiêu đề kỳ tháng');assert(!$('.date-picker-presets'),'Kỳ tháng có preset ngày');
- fill('#date-picker-day-0','2025-12');confirm();assert($('.date-picker[open]')&&$('#period').value==='2026-12','Bỏ qua min tháng');
- fill('#date-picker-day-0','2028-01');confirm();assert($('.date-picker[open]'),'Bỏ qua max tháng');
+ assert(picker().querySelector('[data-value="2026-12"]').textContent==='Tháng 12','Kỳ cước không hiển thị tháng tiếng Việt');
+ fill('#date-picker-day-0','12/2025');confirm();assert($('.date-picker[open]')&&$('#period').value==='2026-12','Bỏ qua min tháng');
+ fill('#date-picker-day-0','01/2028');confirm();assert($('.date-picker[open]'),'Bỏ qua max tháng');
  fill('#date-picker-day-0','');confirm();assert($('.date-picker[open]'),'Bỏ qua required tháng');
- fill('#date-picker-day-0','2027-01');await closeWithEscape();assert($('#period').value==='2026-12','Hủy ghi kỳ tháng');
- $('#period').nextElementSibling.click();fill('#date-picker-day-0','2027-01');assert($('#period').value==='2026-12','Tháng đổi trước xác nhận');const monthClosed=new Promise(resolve=>$('.date-picker[open]').addEventListener('close',resolve,{once:true}));confirm();await monthClosed;assert($('#period').value==='2027-01','Kỳ tháng không giữ YYYY-MM');
+ fill('#date-picker-day-0','01/2027');await closeWithEscape();assert($('#period').value==='2026-12','Hủy ghi kỳ tháng');
+ $('#period').nextElementSibling.click();picker().querySelector('[aria-label="Năm sau"]').click();picker().querySelector('[data-value="2027-01"]').click();assert($('#period').value==='2026-12','Tháng đổi trước xác nhận');const monthClosed=new Promise(resolve=>$('.date-picker[open]').addEventListener('close',resolve,{once:true}));confirm();await monthClosed;assert($('#period').value==='2027-01','Kỳ tháng không giữ YYYY-MM');
  const range=$('[data-date-range]');const before=[$('#from').value,$('#to').value];let events=0;
  const control=$('#appointment').parentElement;
  $('#appointment').value='';validateInput($('#appointment'));
@@ -44,26 +57,35 @@ async function checks(){
  $('#from').addEventListener('change',changed);$('#to').addEventListener('change',changed);
  range.querySelector('button').click();assert($('.date-picker[open]'),'Không mở dialog');
  const presets=[...document.querySelectorAll('.date-picker-presets button')];assert(presets.length===5,'Thiếu preset');assert(presets.every(b=>b.textContent.trim()&&!b.classList.contains('btn-icon-only')),'Preset bị đổi thành icon');
+ assert($('#date-picker-day-0').value==='24/02/2028','Không hiển thị ngày theo dd/MM/yyyy');
+ const leap=picker().querySelector('[data-value="2028-02-29"]');
+ assert(leap&&leap.getBoundingClientRect().left===picker().querySelector('.date-weekdays span:nth-child(2)').getBoundingClientRect().left,'Ngày nhuận lệch thứ Ba');
+ leap.click();assert($('#date-picker-day-0').value==='29/02/2028'&&$('#from').value===before[0],'Ngày chọn không nằm trong bản nháp');
+ assert($('#date-picker-day-1').closest('div').classList.contains('is-active'),'Không chuyển sang ngày kết thúc');
+ const first=picker().querySelector('[data-value="2028-03-01"]');
+ first.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));
+ assert(document.activeElement.dataset.value==='2028-02-29','Không di chuyển qua tháng bằng bàn phím');
+ document.activeElement.click();assert($('#date-picker-day-1').value==='29/02/2028','Chọn ngày kết thúc không đúng');
  presets[1].click();assert($('#from').value===before[0]&&$('#to').value===before[1]&&events===0,'Preset ghi dữ liệu trước xác nhận');
  await closeWithEscape();assert(!$('.date-picker'),'Escape không đóng');assert($('#from').value===before[0],'Hủy đổi ngày gốc');
- range.querySelector('button').click();fill('#date-picker-day-0','2028-03-02');fill('#date-picker-day-1','2028-03-01');confirm();assert($('.date-picker[open]')&&$('#date-picker-error-1').textContent,'Chấp nhận khoảng đảo ngược');
- fill('#date-picker-day-0','2028-02-29');fill('#date-picker-day-1','2028-03-02');confirm();await settle();assert($('#from').value==='2028-02-29'&&$('#to').value==='2028-03-02'&&events===2,'Không ghi ISO/event cả hai đầu');
+ range.querySelector('button').click();fill('#date-picker-day-0','02/03/2028');fill('#date-picker-day-1','01/03/2028');confirm();assert($('.date-picker[open]')&&$('#date-picker-error-1').textContent,'Chấp nhận khoảng đảo ngược');
+ fill('#date-picker-day-0','29/02/2028');fill('#date-picker-day-1','02/03/2028');confirm();await settle();assert($('#from').value==='2028-02-29'&&$('#to').value==='2028-03-02'&&events===2,'Không ghi ISO/event cả hai đầu');
  assert(trigger.textContent.includes('29/02/2028')&&trigger.textContent.includes('02/03/2028'),'Tóm tắt không cập nhật sau xác nhận');
  $('#from').value='';$('#to').value='';DatePicker.refresh();assert(trigger.textContent.includes('Chọn khoảng ngày'),'Bỏ lọc không xóa tóm tắt');
  $('#from').removeEventListener('change',changed);$('#to').removeEventListener('change',changed);
  $('#appointment').nextElementSibling.click();assert(!$('.date-picker[open] .date-picker-presets'),'Ngày đơn có preset lọc');fill('#date-picker-time-0','09:00');confirm();assert($('.date-picker[open]')&&$('.date-picker[open] #date-picker-error-0').textContent,'Bỏ qua min datetime');
- fill('#date-picker-time-0','24:00');confirm();assert($('.date-picker[open]'),'Chấp nhận giờ 24:00');fill('#date-picker-time-0','23:05');fill('#date-picker-day-0','2028-03-11');confirm();assert($('.date-picker[open]'),'Bỏ qua max');
+ fill('#date-picker-time-0','24:00');confirm();assert($('.date-picker[open]'),'Chấp nhận giờ 24:00');fill('#date-picker-time-0','23:05');fill('#date-picker-day-0','11/03/2028');confirm();assert($('.date-picker[open]'),'Bỏ qua max');
  fill('#date-picker-day-0','');fill('#date-picker-time-0','');confirm();assert($('.date-picker[open]'),'Bỏ qua required');
- fill('#date-picker-day-0','2028-03-02');fill('#date-picker-time-0','23:05');confirm();await settle();assert($('#appointment').value==='2028-03-02T23:05','Sai giờ 24h/ISO');
+ fill('#date-picker-day-0','02/03/2028');fill('#date-picker-time-0','23:05');confirm();await settle();assert($('#appointment').value==='2028-03-02T23:05','Sai giờ 24h/ISO');
  $('#dynamic').click();await settle();const source=$('#mf_birth');assert(source?.nextElementSibling?.classList.contains('date-picker-trigger'),'Không enhance ngày động');source.nextElementSibling.click();assert($('.date-picker[open]'),'Không mở picker trong modal');
  await closeWithEscape();assert($('#mf_birth')&&!$('.date-picker'),'Escape đóng cả form cha');$('#modal-root [data-cancel]').click();
  const late=document.createElement('fieldset');late.dataset.dateRange='';document.querySelector('section').append(late);
  late.innerHTML='<input type="date" aria-label="Bắt đầu động">';await settle();
  late.insertAdjacentHTML('beforeend','<input type="date" aria-label="Kết thúc động">');await settle();
- late.querySelector('button').click();assert(document.querySelectorAll('.date-picker[open] input[type=date]').length===2,'Range không nhận ô thêm sau');await closeWithEscape();
+ late.querySelector('button').click();assert(document.querySelectorAll('.date-picker[open] .date-picker-fields input[data-picker-draft]').length===2,'Range không nhận ô thêm sau');await closeWithEscape();
  late.querySelector('input').disabled=true;await settle();assert(late.querySelector('button').disabled,'Nút không đồng bộ disabled');
  late.querySelector('input').disabled=false;await settle();assert(!late.querySelector('button').disabled,'Nút vẫn disabled sau khi bật input');late.remove();
- $('#result').textContent='PASS — presets, ISO, atomic events, confirm/cancel, required/min/max, giờ 24h và modal động';$('#result').dataset.passed='true';
+ $('#result').textContent='PASS — lịch tiếng Việt, bàn phím, ngày nhuận, presets, ISO, atomic events, confirm/cancel, required/min/max, giờ 24h và modal động';$('#result').dataset.passed='true';
 }
 $('#check').onclick=()=>checks().catch(error=>{$('#result').textContent='FAIL — '+error.message;$('#result').dataset.passed='false';console.error(error);});
 </script></body></html>
