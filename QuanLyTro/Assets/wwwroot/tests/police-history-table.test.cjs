@@ -10,6 +10,15 @@ test('police history does not show a stale total or ten-row preview limit', () =
   assert.doesNotMatch(pane, /Tổng: 0 bản ghi|Xem trước 10 dòng/);
 });
 
+test('Bộ lọc lịch sử có tên nhóm nhưng không thêm dòng nhãn như biểu mẫu Nhật ký', () => {
+  const police = readFileSync(join(__dirname, '../congan/index.html'), 'utf8');
+  const range = police.split('id="ptab-history"')[1].split('</fieldset>')[0];
+  assert.match(range, /<fieldset[^>]*data-date-range[^>]*aria-label="Khoảng ngày biến động"/);
+  assert.doesNotMatch(range, /<legend/);
+  assert.match(range, /id="p-from"[\s\S]+id="p-to"/);
+  assert.match(readFileSync(join(__dirname, '../administrator/index.html'), 'utf8'), /<legend>Khoảng ngày \(giờ máy chủ\)<\/legend>/);
+});
+
 test('police history mounts SQL paging while CSV retains the same filters without paging', async () => {
   const fields = { 'p-from': { value: '2026-12-01' }, 'p-to': { value: '2026-12-10' }, 'p-hist-room': { value: '101' }, 'p-hist-type': { value: 'TraPhong' } };
   const calls = [];

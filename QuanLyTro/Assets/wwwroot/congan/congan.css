@@ -248,6 +248,35 @@ body:has(> .screen-view) { height: 100vh; overflow: hidden; }
   box-shadow: var(--glass-shadow);
 }
 
+#ptab-statistics .helper-text { color: var(--text-secondary); line-height: 1.5; margin: 6px 0 0; }
+#police-statistics-status:not(:empty) { margin-top: 16px; }
+.ward-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 16px;
+  margin: 16px 0 8px;
+  padding: 16px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.ward-summary dt { color: var(--text-secondary); font-size: 13px; }
+.ward-summary dd { margin: 4px 0 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#ward-rooms-title { margin: 24px 0 10px; }
+#ptab-statistics .tbl th { text-transform: none; font-size: 13px; }
+#ptab-statistics .tbl tbody th { position: static; background: inherit; overflow-wrap: anywhere; font-weight: 500; }
+#ptab-statistics .num { text-align: right; font-variant-numeric: tabular-nums; }
+#ptab-statistics tfoot { background: var(--surface-subtle); font-weight: 700; }
+#ptab-statistics .tbl tfoot th { position: static; }
+@media (max-width: 640px) {
+  .ward-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px; }
+  .ward-summary > :nth-child(3) { grid-column: 1 / -1; }
+  #ptab-statistics .tbl { table-layout: fixed; }
+  #ptab-statistics .tbl :is(th, td) { padding: 10px 4px; white-space: normal; font-size: 12px; }
+  #ptab-statistics .tbl th:first-child { width: 28%; padding-left: 8px; }
+  #ptab-statistics .tbl :last-child:is(th, td) { padding-right: 8px; }
+}
+
 #ptab-residence .helper-text { margin-bottom: 8px; }
 #ptab-residence .dt-layout-cell:has(> .dt-search),
 #residence-tools {
