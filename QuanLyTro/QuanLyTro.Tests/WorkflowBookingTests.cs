@@ -19,6 +19,7 @@ public class WorkflowBookingTests
     private EmailFixture _email = null!;
     private SessionStore _sessions = null!;
     private int _room, _site, _tenant, _other, _owner, _reception, _staff;
+    private const string Manager = "manager";
 
     [TestInitialize]
     public async Task Setup()
@@ -43,6 +44,8 @@ public class WorkflowBookingTests
         _other = await User("other", "KhachThue", "100000000012");
         _site = await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('Test','Test')");
         _room = await _db.ExecuteAsync("INSERT INTO phong (khu_tro_id,so_phong,gia_thue,so_nguoi_toi_da) VALUES (@s,'T1',1000000,1)", new { s = _site });
+        // Chủ trọ chỉ giám sát; dẫn xem và hợp đồng thuộc quản lý khu đã được ủy quyền.
+        await AddManagerAsync(Manager, delegated: true);
         await _sessions.AddAsync(new(_owner, "owner", VaiTroNguoiDung.ChuTro, null, null, "owner"));
         await _sessions.AddAsync(new(_reception, "reception", VaiTroNguoiDung.LeTan, null, null, "reception"));
         await _sessions.AddAsync(new(_staff, "staff", VaiTroNguoiDung.NhanVien, null, null, "staff"));
@@ -70,6 +73,21 @@ public class WorkflowBookingTests
         return id;
     }
 
+    private async Task AddManagerAsync(string name, bool delegated)
+    {
+        var id = await User(name, "QuanLy");
+        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@site WHERE id=@id", new { site = _site, id });
+        if (delegated)
+        {
+            await _db.ExecuteAsync("UPDATE khu_tro SET quan_ly_tai_khoan_id=@id WHERE id=@site", new { id, site = _site });
+            await _db.ExecuteAsync(@"INSERT INTO khu_tro_uy_quyen
+                (khu_tro_id,quan_ly_tai_khoan_id,nguoi_cap_tai_khoan_id,so_van_ban,ngay_bat_dau,ngay_ket_thuc)
+                VALUES (@site,@id,@owner,'TEST-UQ',DATE_SUB(CURDATE(),INTERVAL 1 DAY),DATE_ADD(CURDATE(),INTERVAL 30 DAY))",
+                new { id, site = _site, owner = _owner });
+        }
+        await _sessions.AddAsync(new(id, name, VaiTroNguoiDung.QuanLy, _site, null, name));
+    }
+
     private Task<ResponsePacket> Call(string action, string? token, object data) =>
         _email.CallAsync(_router, action, token, data, "workflow-test");
     private Task<ResponsePacket> Book(string? token = null) => Call(ActionNames.KhachThueDatLich, token,
@@ -92,13 +110,13 @@ public class WorkflowBookingTests
     }
 
     private Task<ResponsePacket> Contract(int tenant, int? booking = null, string status = "ChoNhanPhong", int deposit = 0) =>
-        Call(ActionNames.HopDongTao, "owner", new { phongId = _room, nguoiDaiDienId = tenant, datLichId = booking,
+        Call(ActionNames.HopDongTao, Manager, new { phongId = _room, nguoiDaiDienId = tenant, datLichId = booking,
             ngayBatDau = "2026-12-01", ngayKetThuc = "2027-12-01", giaThue = 1000000, tienCoc = deposit, trangThai = status,
             dieuKhoan = "Giá thuê 1.000.000 đồng/tháng; thời hạn 12 tháng." });
 
     private async Task ViewedAsync(int lichId)
     {
-        Data(await Call(ActionNames.LichKiemTraGanNv, "owner", new { lichId, nhanVienId = _staff }));
+        Data(await Call(ActionNames.LichKiemTraGanNv, Manager, new { lichId, nhanVienId = _staff }));
         Data(await Call(ActionNames.LichKiemTraNhanViec, "staff", new { lichId }));
         Data(await Call(ActionNames.LichKiemTraHoanThanh, "staff", new { lichId, ketQua = "Khách đã xem, đồng ý thuê" }));
     }
@@ -112,21 +130,13 @@ public class WorkflowBookingTests
         Data(await Call(ActionNames.LichKiemTraDuyet, "reception", new { lichId }));
         await ViewedAsync(lichId);
         Data(await Call("DAT_LICH_CHUYEN_THUE", "reception", new { datLichId = id }));
-        Data(await Call("DAT_LICH_XAC_NHAN", "owner", new { datLichId = id, cccd }));
+        Data(await Call("DAT_LICH_XAC_NHAN", Manager, new { datLichId = id, cccd }));
         return id;
-    }
-
-    private async Task AddViewingManagerAsync()
-    {
-        var manager = await User("manager", "QuanLy");
-        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@site WHERE id=@manager", new { site = _site, manager });
-        await _sessions.AddAsync(new(manager, "manager", VaiTroNguoiDung.QuanLy, _site, null, "manager"));
     }
 
     [TestMethod]
     public async Task ReceptionApproves_StaffViews_ReceptionConfirmsIdentityBeforeHandoff()
     {
-        await AddViewingManagerAsync();
         var booked = Data(await Book("tenant"));
         var id = booked.GetProperty("datLichId").GetInt32();
         var lichId = booked.GetProperty("lichId").GetInt32();
@@ -166,17 +176,13 @@ public class WorkflowBookingTests
         Assert.IsFalse((await Call(ActionNames.HopDongTao, "staff", new { })).Success);
     }
 
-    [DataTestMethod]
-    [DataRow("owner")]
-    [DataRow("manager")]
-    public async Task StaffBookingList_ReturnsInspectionId_ForScopedViewing(string token)
+    [TestMethod]
+    public async Task StaffBookingList_ReturnsInspectionId_ForScopedViewing()
     {
-        var manager = await User("manager", "QuanLy");
+        const string token = Manager;
         var elsewhere = await User("manager2", "QuanLy");
         var otherSite = await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('Other','Other')");
-        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@s WHERE id=@id", new { s = _site, id = manager });
         await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@s WHERE id=@id", new { s = otherSite, id = elsewhere });
-        await _sessions.AddAsync(new(manager, "manager", VaiTroNguoiDung.QuanLy, _site, null, "manager"));
         await _sessions.AddAsync(new(elsewhere, "manager2", VaiTroNguoiDung.QuanLy, otherSite, null, "wrong-site"));
         // A legacy inspection without a booking keeps the two ID sequences distinct.
         await _db.ExecuteAsync("INSERT INTO lich_kiem_tra (phong_id,thoi_gian) VALUES (@p,NOW())", new { p = _room });
@@ -242,19 +248,19 @@ public class WorkflowBookingTests
         var own = Data(await Call(ActionNames.HopDongCuaToi, "tenant", new { }));
         Assert.AreEqual(1, own.GetProperty("phienBanDieuKhoan").GetInt32());
         Assert.AreEqual("Giá thuê 1.000.000 đồng/tháng; thời hạn 12 tháng.", own.GetProperty("dieuKhoan").GetString());
-        Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id })).Success);
+        Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id })).Success);
         Assert.IsFalse((await Call(ActionNames.KhachThueNhanPhongQr, "tenant", new { tokenOrPin = "00000000" })).Success);
         Assert.IsFalse((await Call("HOP_DONG_DONG_Y", "other", new { hopDongId = id, phienBan = 1 })).Success);
         Data(await Call("HOP_DONG_DONG_Y", "tenant", new { hopDongId = id, phienBan = 1 }));
-        Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id })).Success, "Còn thiếu xác nhận đã thu đủ tiền cọc");
-        Data(await Call("HOP_DONG_GHI_NHAN_COC", "owner", new { hopDongId = id, soTien = 2000000 }));
-        var code1 = Data(await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id }));
-        Data(await Call(ActionNames.HopDongCapNhatDieuKhoan, "owner", new { hopDongId = id, dieuKhoan = "Điều khoản phiên bản 2." }));
+        Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id })).Success, "Còn thiếu xác nhận đã thu đủ tiền cọc");
+        Data(await Call("HOP_DONG_GHI_NHAN_COC", Manager, new { hopDongId = id, soTien = 2000000 }));
+        var code1 = Data(await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id }));
+        Data(await Call(ActionNames.HopDongCapNhatDieuKhoan, Manager, new { hopDongId = id, dieuKhoan = "Điều khoản phiên bản 2." }));
         Assert.IsFalse((await Call(ActionNames.KhachThueNhanPhongQr, "tenant", new { tokenOrPin = code1.GetProperty("maPin").GetString() })).Success,
             "Sửa điều khoản phải vô hiệu mã đã phát theo phiên bản cũ");
-        Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id })).Success);
+        Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id })).Success);
         Data(await Call(ActionNames.HopDongDongY, "tenant", new { hopDongId = id, phienBan = 2 }));
-        var code = Data(await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id }));
+        var code = Data(await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id }));
         Assert.IsTrue(code.TryGetProperty("maPin", out _));
         Assert.IsTrue((await Call(ActionNames.KhachThueNhanPhongQr, "tenant", new { tokenOrPin = code.GetProperty("maPin").GetString() })).Success);
     }
@@ -266,12 +272,13 @@ public class WorkflowBookingTests
         await _sessions.AddAsync(new(manager, "site-manager", VaiTroNguoiDung.QuanLy, null, null, "site-manager"));
         Assert.AreEqual(0, Data(await Call(ActionNames.KHU_TRO_LAY_TAT_CA, "site-manager", new { })).GetArrayLength());
 
-        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@site WHERE id=@id", new { site = _site, id = manager });
-        await _sessions.AddAsync(new(manager, "site-manager", VaiTroNguoiDung.QuanLy, _site, null, "site-manager-assigned"));
-        await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('Other site','Other')");
+        // Mỗi khu chỉ một quản lý, nên tài khoản này nhận một khu riêng.
+        var ownSite = await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('Managed site','Other')");
+        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@site WHERE id=@id", new { site = ownSite, id = manager });
+        await _sessions.AddAsync(new(manager, "site-manager", VaiTroNguoiDung.QuanLy, ownSite, null, "site-manager-assigned"));
         var sites = Data(await Call(ActionNames.KHU_TRO_LAY_TAT_CA, "site-manager-assigned", new { }));
         Assert.AreEqual(1, sites.GetArrayLength());
-        Assert.AreEqual(_site, sites[0].GetProperty("id").GetInt32());
+        Assert.AreEqual(ownSite, sites[0].GetProperty("id").GetInt32());
         Assert.AreEqual(2, Data(await Call(ActionNames.KHU_TRO_LAY_TAT_CA, "owner", new { })).GetArrayLength());
     }
 
@@ -281,7 +288,7 @@ public class WorkflowBookingTests
         var booking = await ConfirmedBooking("tenant", "100000000011");
         var id = Data(await Contract(_tenant, booking)).GetProperty("hopDongId").GetInt32();
         Data(await Call(ActionNames.HopDongDongY, "tenant", new { hopDongId = id, phienBan = 1 }));
-        var pin = Data(await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id })).GetProperty("maPin").GetString();
+        var pin = Data(await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id })).GetProperty("maPin").GetString();
         var before = (await _db.QueryAsync("SELECT * FROM ma_nhan_phong WHERE hop_dong_id=@id", new { id })).Single();
         await _db.ExecuteAsync("ALTER TABLE ma_nhan_phong MODIFY het_han DATE NOT NULL");
 
@@ -313,8 +320,8 @@ public class WorkflowBookingTests
         var booking = await ConfirmedBooking("tenant", "100000000011");
         var id = Data(await Contract(_tenant, booking, deposit: 2000000)).GetProperty("hopDongId").GetInt32();
         Data(await Call(ActionNames.HopDongDongY, "tenant", new { hopDongId = id, phienBan = 1 }));
-        Data(await Call(ActionNames.HopDongGhiNhanCoc, "owner", new { hopDongId = id, soTien = 2000000 }));
-        var pin = Data(await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id })).GetProperty("maPin").GetString();
+        Data(await Call(ActionNames.HopDongGhiNhanCoc, Manager, new { hopDongId = id, soTien = 2000000 }));
+        var pin = Data(await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id })).GetProperty("maPin").GetString();
         var change = changed switch
         {
             "consent" => "UPDATE hop_dong_dieu_khoan SET phan_hoi=NULL WHERE hop_dong_id=@id",
@@ -344,10 +351,10 @@ public class WorkflowBookingTests
         var booking = await ConfirmedBooking("tenant", "100000000011");
         var id = Data(await Contract(_tenant, booking)).GetProperty("hopDongId").GetInt32();
         Data(await Call(ActionNames.HopDongDongY, "tenant", new { hopDongId = id, phienBan = 1 }));
-        Data(await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id }));
+        Data(await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id }));
         await _db.ExecuteAsync(@"CREATE TRIGGER audit_reject_code_update BEFORE UPDATE ON ma_nhan_phong
             FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='audit rollback check'");
-        Assert.IsFalse((await Call(ActionNames.HopDongCapNhatDieuKhoan, "owner", new { hopDongId = id, dieuKhoan = "Điều khoản mới" })).Success);
+        Assert.IsFalse((await Call(ActionNames.HopDongCapNhatDieuKhoan, Manager, new { hopDongId = id, dieuKhoan = "Điều khoản mới" })).Success);
         Assert.AreEqual(1, await _db.ScalarT<int>("SELECT MAX(phien_ban) FROM hop_dong_dieu_khoan WHERE hop_dong_id=@id", new { id }));
     }
 
@@ -358,7 +365,7 @@ public class WorkflowBookingTests
         var created = Data(await Contract(_tenant, booking));
         var id = created.GetProperty("hopDongId").GetInt32();
         await _db.ExecuteAsync("DELETE FROM hop_dong_dieu_khoan WHERE hop_dong_id=@id", new { id });
-        Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id })).Success);
+        Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id })).Success);
         var own = Data(await Call(ActionNames.HopDongCuaToi, "tenant", new { }));
         Assert.IsFalse(own.TryGetProperty("dieuKhoan", out var terms) && terms.ValueKind == JsonValueKind.String);
     }
@@ -370,7 +377,7 @@ public class WorkflowBookingTests
         var created = Data(await Contract(_tenant, booking));
         var id = created.GetProperty("hopDongId").GetInt32();
         Data(await Call("HOP_DONG_DONG_Y", "tenant", new { hopDongId = id, phienBan = 1 }));
-        Assert.IsTrue((await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id })).Success);
+        Assert.IsTrue((await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id })).Success);
     }
 
     [TestMethod]
@@ -380,7 +387,7 @@ public class WorkflowBookingTests
         var created = Data(await Contract(_tenant, booking));
         var id = created.GetProperty("hopDongId").GetInt32();
         Data(await Call("HOP_DONG_TU_CHOI", "tenant", new { hopDongId = id, phienBan = 1, lyDo = "Không phù hợp" }));
-        Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id })).Success);
+        Assert.IsFalse((await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id })).Success);
         Assert.AreEqual(1, Data(await Call(ActionNames.PhongLayTrongPublic, null, new { })).GetArrayLength());
     }
 
@@ -400,7 +407,7 @@ public class WorkflowBookingTests
         Assert.AreEqual(0, Data(await Call(ActionNames.PhongLayTrongPublic, null, new { })).GetArrayLength());
         Assert.IsFalse((await Book("other")).Success, "Reserved rooms must also reject direct booking requests");
         Data(await Call(ActionNames.HopDongDongY, "tenant", new { hopDongId = id, phienBan = 1 }));
-        var code = Data(await Call(ActionNames.HopDongSinhQr, "owner", new { hopDongId = id }));
+        var code = Data(await Call(ActionNames.HopDongSinhQr, Manager, new { hopDongId = id }));
         var pin = code.GetProperty("maPin").GetString()!;
         Assert.IsFalse((await Call(ActionNames.KhachThueNhanPhongQr, "other", new { tokenOrPin = pin })).Success);
         await _db.ExecuteAsync("UPDATE phong SET trang_thai='BaoTri' WHERE id=@id", new { id = _room });
@@ -462,7 +469,6 @@ public class WorkflowBookingTests
         var datLichId = booked.GetProperty("datLichId").GetInt32();
         var lichId = booked.GetProperty("lichId").GetInt32();
         var maTraCuu = booked.GetProperty("maTraCuu").GetString();
-        await AddViewingManagerAsync();
         Task<ResponsePacket> Decision(string nhuCauThue, string actor = "reception") =>
             Call("DAT_LICH_NHU_CAU", actor, new { datLichId, nhuCauThue });
         Task<ResponsePacket> Forward(string actor) => Call(ActionNames.DatLichChuyenThue, actor, new { datLichId });
@@ -472,7 +478,7 @@ public class WorkflowBookingTests
             var receipt = Data(await Call("DAT_LICH_TRA_CUU", null, new { maTraCuu }));
             var mine = Data(await Call("DAT_LICH_CUA_TOI", "tenant", new { }))[0];
             var reception = Data(await Call(ActionNames.LichKiemTraLay, "reception", new { }))[0];
-            var intake = Data(await Call(ActionNames.DatLichLay, "manager", new { table = true, draw = 1, start = 0, length = 25 }));
+            var intake = Data(await Call(ActionNames.DatLichLay, Manager, new { table = true, draw = 1, start = 0, length = 25 }));
             foreach (var row in new[] { receipt, mine, reception, intake.GetProperty("data")[0] })
             {
                 Assert.AreEqual("HoanThanh", row.GetProperty("trangThai").GetString());
@@ -507,7 +513,7 @@ public class WorkflowBookingTests
         else Data(await Decision("KhongThue"));
         Assert.IsFalse((await Decision("ChoPhanHoi")).Success);
         Assert.IsFalse((await Decision("KhongThue")).Success);
-        Assert.IsFalse((await Forward("manager")).Success);
+        Assert.IsFalse((await Forward(Manager)).Success);
         Assert.IsFalse((await Forward("reception")).Success);
         Assert.IsFalse((await Call(ActionNames.LichKiemTraTuChoi, "reception", new { lichId, lyDo = "Hủy lịch" })).Success);
         await new SchemaInitializer(_db).InitializeAsync();
@@ -555,12 +561,12 @@ public class WorkflowBookingTests
         await ViewedAsync(lichId);
         Data(await Call("DAT_LICH_CHUYEN_THUE", "reception", new { datLichId = id }));
         var otherSite = await _db.ExecuteAsync("INSERT INTO khu_tro (ten_khu_tro,dia_chi) VALUES ('Other','Test')");
-        var manager = await User("manager", "QuanLy");
-        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@site WHERE id=@manager", new { site = otherSite, manager });
-        await _sessions.AddAsync(new(manager, "manager", VaiTroNguoiDung.QuanLy, otherSite, null, "wrong-site"));
+        var wrongManager = await User("other-manager", "QuanLy");
+        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@site WHERE id=@id", new { site = otherSite, id = wrongManager });
+        await _sessions.AddAsync(new(wrongManager, "other-manager", VaiTroNguoiDung.QuanLy, otherSite, null, "wrong-site"));
         Assert.IsFalse((await Call("DAT_LICH_XAC_NHAN", "wrong-site", new { datLichId = id, cccd = "100000000011" })).Success);
-        Assert.IsFalse((await Call("DAT_LICH_XAC_NHAN", "owner", new { datLichId = id, cccd = "100000000012" })).Success);
-        var confirmed = Data(await Call("DAT_LICH_XAC_NHAN", "owner", new { datLichId = id, cccd = "100000000011" }));
+        Assert.IsFalse((await Call("DAT_LICH_XAC_NHAN", Manager, new { datLichId = id, cccd = "100000000012" })).Success);
+        var confirmed = Data(await Call("DAT_LICH_XAC_NHAN", Manager, new { datLichId = id, cccd = "100000000011" }));
         Assert.AreEqual(_tenant, confirmed.GetProperty("taiKhoanId").GetInt32());
         Assert.IsFalse((await Call(ActionNames.HopDongTao, "reception", new { })).Success);
     }

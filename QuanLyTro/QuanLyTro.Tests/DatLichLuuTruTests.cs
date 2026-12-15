@@ -20,6 +20,7 @@ public class DatLichLuuTruTests
     private AuthenticationService _auth = null!;
 
     private string _chuTroToken = null!;
+    private string _quanLyToken = null!;
     private string _leTanToken = null!;
     private string _nhanVienToken = null!;
     private string _congAnToken = null!;
@@ -69,6 +70,14 @@ public class DatLichLuuTruTests
         _phongDaThueId = await _db.ExecuteAsync(
             "INSERT INTO phong (khu_tro_id, so_phong, gia_thue, so_nguoi_toi_da, trang_thai) VALUES (@k, '102', 2700000, 2, 'DaThue')",
             new { k = _khuId });
+
+        // Chủ trọ chỉ giám sát; phân công dẫn xem thuộc quản lý phụ trách khu.
+        var quanLyId = await _db.ExecuteAsync(
+            "INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro) VALUES ('quanly', @h, 'Quan Ly', 'QuanLy')",
+            new { h = PasswordHasher.Hash("quanly") });
+        await _db.ExecuteAsync("UPDATE tai_khoan SET khu_tro_id=@k WHERE id=@id", new { k = _khuId, id = quanLyId });
+        await _db.ExecuteAsync("UPDATE khu_tro SET quan_ly_tai_khoan_id=@id WHERE id=@k", new { id = quanLyId, k = _khuId });
+        _quanLyToken = (await _auth.LoginAsync("quanly", "quanly")).Token;
     }
 
     private async Task<ResponsePacket> Call(string action, string? token, object? data, string ctx = "c") =>
@@ -156,7 +165,7 @@ public class DatLichLuuTruTests
     }
 
     [TestMethod]
-    public async Task LuongLichKiemTra_LeTanDuyet_ChuTroGan_NhanVienDanXem()
+    public async Task LuongLichKiemTra_LeTanDuyet_QuanLyGan_NhanVienDanXem()
     {
         var datLich = await Call(ActionNames.KhachThueDatLich, null, new
         {
@@ -174,12 +183,12 @@ public class DatLichLuuTruTests
         var stSauDuyet = await _db.ScalarT<string>("SELECT trang_thai FROM lich_kiem_tra WHERE id = @id", new { id = lichId });
         Assert.AreEqual("DaDuyet", stSauDuyet);
 
-        // 2. Chủ trọ phân công nhân viên sau khi lễ tân duyệt.
-        var dsNv = await Call(ActionNames.LichKiemTraNhanVien, _chuTroToken, new { });
+        // 2. Quản lý phụ trách khu phân công nhân viên sau khi lễ tân duyệt.
+        var dsNv = await Call(ActionNames.LichKiemTraNhanVien, _quanLyToken, new { });
         Assert.IsTrue(dsNv.Success, dsNv.Message);
         StringAssert.Contains(Raw(dsNv), "DonPhong");
 
-        var gan = await Call(ActionNames.LichKiemTraGanNv, _chuTroToken, new
+        var gan = await Call(ActionNames.LichKiemTraGanNv, _quanLyToken, new
         {
             lichId,
             nhanVienId = _nhanVienId,
