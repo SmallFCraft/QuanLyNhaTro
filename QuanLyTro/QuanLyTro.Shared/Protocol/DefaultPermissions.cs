@@ -100,7 +100,7 @@ public static class DefaultPermissions
             ActionNames.PhuLucLay, ActionNames.PhuLucCapNhat,
             ActionNames.LichKiemTraLay, ActionNames.LichKiemTraDuyet, ActionNames.LichKiemTraTuChoi, ActionNames.LichKiemTraNhanVien, ActionNames.LichKiemTraGanNv,
             ActionNames.LichKiemTraNhanViec, ActionNames.LichKiemTraHoanThanh,
-            ActionNames.HOA_DON_LAY_TAT_CA,
+            ActionNames.HOA_DON_LAY_TAT_CA, ActionNames.DOI_SOAT_CHAY,
             ActionNames.HopDongGiaHan, ActionNames.PHONG_THEM,
             ActionNames.DIEN_NUOC_LAY_KY_TRUOC, ActionNames.DIEN_NUOC_GHI_SO,
             ActionNames.DeXuatTao, ActionNames.DeXuatLayTatCa,

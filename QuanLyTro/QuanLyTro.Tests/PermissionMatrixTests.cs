@@ -27,7 +27,7 @@ public class PermissionMatrixTests
     public void QuanLy_ApprovedContractPowersDoNotExpandAdministration()
     {
         var supported = DefaultPermissions.SupportedActionsFor(VaiTroNguoiDung.QuanLy);
-        foreach (var action in new[] { ActionNames.CAU_HINH_LAY, ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY })
+        foreach (var action in new[] { ActionNames.CAU_HINH_LAY, ActionNames.HOA_DON_THANH_TOAN })
             Assert.IsFalse(supported.Contains(action), action);
 
         foreach (var action in new[] { ActionNames.HopDongTao, ActionNames.HopDongSinhQr,
@@ -226,6 +226,7 @@ public class PermissionMatrixTests
         // Quản lý kế thừa quyền hóa đơn của lễ tân, thêm hợp đồng trong khu (cần ủy quyền ở service)
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_THANH_TOAN));
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_LAY_TAT_CA));
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DOI_SOAT_CHAY));
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DIEN_NUOC_GHI_SO));
         Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DIEN_NUOC_LAY_KY_TRUOC));
 

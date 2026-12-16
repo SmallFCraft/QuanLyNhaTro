@@ -97,13 +97,15 @@ public sealed class ManagerOperationsTests
     public async Task Manager_StaleFinancialGrantsAreDenied_AndCannotBeRegranted()
     {
         foreach (var action in new[] { ActionNames.CAU_HINH_LAY, ActionNames.HOA_DON_TAO,
-            ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY })
+            ActionNames.HOA_DON_THANH_TOAN })
         {
             await _db.ExecuteAsync("INSERT IGNORE INTO quyen_vai_tro (vai_tro,hanh_dong) VALUES ('QuanLy',@action)", new { action });
             Assert.IsFalse((await Call(action, _manager, new { })).Success, action);
             var granted = await Call(ActionNames.PHAN_QUYEN_CAP_NHAT_VAI_TRO, "fixture-admin", new { vaiTro = "QuanLy", capQuyen = new[] { action } });
             Assert.AreEqual(DefaultPermissions.SupportedActionsFor(QuanLyTro.Shared.Models.VaiTroNguoiDung.QuanLy).Contains(action), granted.Success, action);
         }
+        // Đối soát chuyển khoản giờ là quyền mặc định của Quản lý, giới hạn trong khu của họ.
+        Assert.IsTrue(DefaultPermissions.Allowed(QuanLyTro.Shared.Models.VaiTroNguoiDung.QuanLy, ActionNames.DOI_SOAT_CHAY));
     }
 
     [TestMethod]

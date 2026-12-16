@@ -242,13 +242,18 @@ test('Landlord has oversight, not technical administration or daily write contro
   assert.match(html, /onclick="addStaffAccount\(/);
 });
 
-test('Cash collection stays exclusive to reception even with a stale permission grant', async () => {
+test('Reconciliation follows the permission, cash collection stays reception-only', async () => {
   for (const role of ['ChuTro', 'QuanLy', 'Administrator', 'LeTan']) {
-    const ctx = { document: { addEventListener() {} }, window: { bridge: { call: async () => ({ vaiTro: role, quyen: ['HOA_DON_THANH_TOAN'] }) } } };
+    const ctx = { document: { addEventListener() {} }, window: { bridge: { call: async () => ({ vaiTro: role, quyen: ['HOA_DON_THANH_TOAN', 'DOI_SOAT_CHAY'] }) } } };
     runInNewContext(read('chutro/js/hoa_don.js'), ctx);
     await ctx.initInvoiceRole();
     assert.equal(ctx.canPayInvoice(), role === 'LeTan', role);
+    assert.equal(ctx.canReconcileInvoices(), true, role);
   }
+  const noGrant = { document: { addEventListener() {} }, window: { bridge: { call: async () => ({ vaiTro: 'NhanVien', quyen: [] }) } } };
+  runInNewContext(read('chutro/js/hoa_don.js'), noGrant);
+  await noGrant.initInvoiceRole();
+  assert.equal(noGrant.canReconcileInvoices(), false, 'NhanVien');
 });
 
 test('Landlord sees tenant documents without tenant account mutation buttons', () => {

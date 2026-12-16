@@ -66,7 +66,7 @@ public class DienNuocHoaDonTests
         _tokenQLKhu1 = await TaoVaLoginQLAsync("qlkhu1", _khuId);
         _tokenQLKhu2 = await TaoVaLoginQLAsync("qlkhu2", _khu2Id);
 
-        // Vận hành hóa đơn: nhân viên lập/ghi chỉ số, lễ tân thu tiền và đối soát.
+        // Vận hành hóa đơn: nhân viên lập/ghi chỉ số, lễ tân thu tiền, lễ tân và quản lý khu đối soát.
         _nvToken = await TaoVaLoginAsync("nv", "NhanVien");
         _leTanToken = await TaoVaLoginAsync("letan", "LeTan");
     }
@@ -121,7 +121,8 @@ public class DienNuocHoaDonTests
         // Lập hóa đơn và thu tiền thuộc nhân viên/lễ tân, không thuộc quản lý khu.
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_TAO));
         Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.HOA_DON_THANH_TOAN));
-        Assert.IsFalse(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DOI_SOAT_CHAY));
+        // Quản lý đối soát chuyển khoản trong khu mình, không thu tiền mặt.
+        Assert.IsTrue(DefaultPermissions.Allowed(VaiTroNguoiDung.QuanLy, ActionNames.DOI_SOAT_CHAY));
     }
 
     [TestMethod]
@@ -691,6 +692,14 @@ public class DienNuocHoaDonTests
         Assert.AreEqual(0, el.GetProperty("soBoQua").GetInt64());
         Assert.IsFalse(el.GetProperty("khaDung").GetBoolean(), "Chưa có nguồn giao dịch thì không báo đã đối soát.");
         Assert.IsFalse(string.IsNullOrWhiteSpace(el.GetProperty("thongBao").GetString()));
+    }
+
+    [TestMethod]
+    public async Task DoiSoat_QuanLyKhu_ChayTrongKhuCuaMinh()
+    {
+        var resp = await Call(ActionNames.DOI_SOAT_CHAY, _tokenQLKhu1, new { });
+        Assert.IsTrue(resp.Success, resp.Message);
+        Assert.IsFalse(El(resp).GetProperty("khaDung").GetBoolean(), "Fixture chưa cấu hình SePay.");
     }
 
     [TestMethod]

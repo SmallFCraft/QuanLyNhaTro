@@ -100,11 +100,11 @@ public class DienNuocHoaDonTcpE2ETests
                 ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY,
             };
             // Vai trò vận hành: nhân viên ghi chỉ số + lập hóa đơn, lễ tân thu tiền + đối soát, quản lý chỉ ghi chỉ số trong khu.
-            foreach (var (role, token, write, create, pay) in new[]
+            foreach (var (role, token, write, create, pay, reconcile) in new[]
             {
-                ("ChuTro", owner, false, false, false), ("NhanVien", staff, true, true, false),
-                ("QuanLy", manager, true, false, false), ("LeTan", reception, true, false, true),
-                ("CongAn", police, false, false, false),
+                ("ChuTro", owner, false, false, false, false), ("NhanVien", staff, true, true, false, false),
+                ("QuanLy", manager, true, false, false, true), ("LeTan", reception, true, false, true, true),
+                ("CongAn", police, false, false, false, false),
             })
             {
                 var permissions = (await Ok(ActionNames.PHAN_QUYEN_CUA_TOI, token)).GetProperty("quyen")
@@ -112,7 +112,7 @@ public class DienNuocHoaDonTcpE2ETests
                 Assert.AreEqual(write, permissions.Contains(ActionNames.DIEN_NUOC_GHI_SO), role + ": GHI_SO");
                 Assert.AreEqual(create, permissions.Contains(ActionNames.HOA_DON_TAO), role + ": HOA_DON_TAO");
                 Assert.AreEqual(pay, permissions.Contains(ActionNames.HOA_DON_THANH_TOAN), role + ": HOA_DON_THANH_TOAN");
-                Assert.AreEqual(pay, permissions.Contains(ActionNames.DOI_SOAT_CHAY), role + ": DOI_SOAT_CHAY");
+                Assert.AreEqual(reconcile, permissions.Contains(ActionNames.DOI_SOAT_CHAY), role + ": DOI_SOAT_CHAY");
             }
 
             var previous = await Ok(ActionNames.DIEN_NUOC_LAY_KY_TRUOC, staff, new { phongId = roomA, kyCuoc = "2026-12" });
@@ -135,7 +135,7 @@ public class DienNuocHoaDonTcpE2ETests
             // Mỗi vai trò chỉ bị kiểm đúng những action ngoài quyền của mình.
             foreach (var (role, token, deniedActions) in new[]
             {
-                ("QuanLy", manager, new[] { ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_THANH_TOAN, ActionNames.DOI_SOAT_CHAY }),
+                ("QuanLy", manager, new[] { ActionNames.HOA_DON_TAO, ActionNames.HOA_DON_THANH_TOAN }),
                 ("LeTan", reception, new[] { ActionNames.HOA_DON_TAO }),
                 ("CongAn", police, actions),
                 // Chủ trọ chỉ đọc hóa đơn: không ghi chỉ số, lập hay thu tiền, không đối soát.

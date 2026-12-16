@@ -4,18 +4,25 @@ const invEl = id => document.getElementById(id);
 
 let _invoiceRole = null;
 let _invoiceCanPay = false;
+let _invoiceCanReconcile = false;
 
 async function initInvoiceRole() {
   _invoiceCanPay = false;
+  _invoiceCanReconcile = false;
   try {
     const res = await window.bridge.call('PHAN_QUYEN_CUA_TOI');
     _invoiceRole = res?.vaiTro ?? null;
     _invoiceCanPay = _invoiceRole === 'LeTan' && res.quyen?.includes('HOA_DON_THANH_TOAN') === true;
+    _invoiceCanReconcile = res.quyen?.includes('DOI_SOAT_CHAY') === true;
   } catch { _invoiceRole = null; }
 }
 
 function canPayInvoice() {
   return _invoiceCanPay;
+}
+
+function canReconcileInvoices() {
+  return _invoiceCanReconcile;
 }
 
 function paymentMethodLabel(method) {
@@ -138,7 +145,7 @@ async function reconcileInvoices() {
   if (button) button.disabled = true;
   try {
     await initInvoiceRole();
-    if (!canPayInvoice()) return;
+    if (!canReconcileInvoices()) return;
     const result = await window.bridge.call('DOI_SOAT_CHAY', {});
     toast(result?.thongBao || (result?.khaDung === false ? 'Đối soát chưa khả dụng.' : `Đã đối soát: ${result?.soKhop ?? 0} hóa đơn khớp.`), result?.khaDung === false ? 'err' : 'ok');
     await loadInvoices();
