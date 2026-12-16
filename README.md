@@ -348,7 +348,6 @@ Không. Mã QR thanh toán dùng thông tin nhận tiền đã cấu hình; hi�
 | :--- | :--- |
 | [Kế hoạch thực thi đề tài](docs/KEHOACH_THUC_THI_DE_TAI.md) | Mục tiêu, phạm vi, thiết kế dữ liệu, giao thức TCP và phân quyền |
 | [Báo cáo đồ án](docs/Bao_cao_QuanLyPhongTro.docx) | Báo cáo tổng hợp của đồ án |
-| [Ghi chú giao diện WebView2](QuanLyTro/Assets/wwwroot/README_WEBVIEW2.md) | Nguyên tắc giao diện glassmorphism và các ID bắt buộc của shell khách thuê |
 | [Giấy phép MIT](LICENSE) | Điều khoản sử dụng mã nguồn |
 
 ## Đóng góp
